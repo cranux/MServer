@@ -1,0 +1,12 @@
+{
+  "id": "migrate-eserver-to-mserver",
+  "title": "备份并迁移 EServer 数据库、网站与 MySQL 5.7 到 MServer",
+  "status": "completed",
+  "complexity": "L+",
+  "risk": "high",
+  "domain": "operations",
+  "currentPhase": "completed",
+  "nextAction": "已完成验证并归档",
+  "createdAt": "2026-12-26T16:45:52Z",
+  "branch": "main"
+}
