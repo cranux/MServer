@@ -1,0 +1,12 @@
+{
+  "id": "remove-eserver-backups",
+  "title": "核实迁移后的环境并删除 EServer 迁移和卸载备份",
+  "status": "completed",
+  "complexity": "S",
+  "risk": "high",
+  "domain": "operations",
+  "currentPhase": "completed",
+  "nextAction": "两份备份已移除，复测通过",
+  "createdAt": "2026-12-26T17:17:09Z",
+  "branch": "main"
+}
