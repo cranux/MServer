@@ -1,5 +1,9 @@
 name: build
 on: [push, pull_request, workflow_dispatch]
+# Only the newest commit of a branch matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -63,7 +67,9 @@ jobs:
         run: sh scripts/ci-try.sh "Scan ${{ matrix.os }}" target/debug/examples/local scan
       - name: A Windows service
         if: always() && runner.os == 'Windows'
-        run: sh scripts/ci-try.sh "Windows service" target/debug/examples/local service "$RUNNER_TEMP/service-test" postgresql
+        run: |
+          powershell -Command "Get-Service postgresql* | Set-Service -StartupType Manual"
+          sh scripts/ci-try.sh "Windows service" target/debug/examples/local service "$RUNNER_TEMP/service-test" postgresql
       - name: Homebrew
         if: always() && runner.os == 'macOS'
         run: |

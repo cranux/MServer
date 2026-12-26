@@ -68,7 +68,7 @@ export component MainWindow inherits Window {
 
     HorizontalLayout {
         side := Rectangle {
-            width: 184px;
+            width: 192px;
             background: Theme.side;
             VerticalLayout {
                 padding: Theme.s3;
@@ -84,7 +84,7 @@ export component MainWindow inherits Window {
                 NavItem { index: 1; text: @tr("Websites"); icon: @image-url("../assets/icons/sites.svg"); open => { root.show-page(1); } }
                 NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); open => { root.show-page(2); } }
                 NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); open => { root.show-page(7); } }
-                NavItem { index: 8; text: @tr("On this computer"); icon: @image-url("../assets/icons/computer.svg"); open => { root.show-page(8); } }
+                NavItem { index: 8; text: @tr("This computer"); icon: @image-url("../assets/icons/computer.svg"); open => { root.show-page(8); } }
                 NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); open => { root.show-page(3); } }
                 NavItem { index: 4; text: @tr("Tools"); icon: @image-url("../assets/icons/tools.svg"); open => { root.show-page(4); } }
                 Rectangle { vertical-stretch: 1; }

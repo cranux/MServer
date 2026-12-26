@@ -173,7 +173,6 @@ pub fn started_with(pid: u32) -> Option<(Vec<String>, PathBuf)> {
 /// A Windows service that runs a program of its own.
 pub struct WinService {
     pub name: String,
-    pub label: String,
     /// Its full command line.
     pub command: String,
 }
@@ -190,13 +189,7 @@ pub fn services() -> Vec<WinService> {
             // 0x10 and 0x20: programs, as opposed to drivers.
             (k.get_value::<u32, _>("Type").ok()? & 0x30 != 0).then_some(())?;
             let command: String = k.get_value("ImagePath").ok()?;
-            let label = k.get_value::<String, _>("DisplayName").unwrap_or_default();
             Some(WinService {
-                label: if label.is_empty() || label.starts_with('@') {
-                    name.clone()
-                } else {
-                    label
-                },
                 command: expand(&command).to_string_lossy().into_owned(),
                 name,
             })

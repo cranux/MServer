@@ -252,7 +252,7 @@ msgstr "这里还没有内容。"
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "还没有安装任何软件，可以先从 Nginx、PHP 和 MySQL 开始。"
 
-msgid "On this computer"
+msgid "This computer"
 msgstr "本机软件"
 
 msgid "Only if another program starts it"

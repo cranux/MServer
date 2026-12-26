@@ -252,8 +252,8 @@ msgstr "Rien pour l'instant."
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "Rien n'est installé. Commencez par Nginx, PHP et MySQL."
 
-msgid "On this computer"
-msgstr "Sur cet ordinateur"
+msgid "This computer"
+msgstr "Cet ordinateur"
 
 msgid "Only if another program starts it"
 msgstr "Si un autre programme le démarre"

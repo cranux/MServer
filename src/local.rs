@@ -186,7 +186,7 @@ pub fn show(api: &Api, rows: &[Row]) {
                 path: r.found.exe.display().to_string().into(),
                 origin: match r.found.origin {
                     Origin::Brew { .. } => "Homebrew".into(),
-                    Origin::WinService(_) => msg!("Windows 服务", "Service", "Service").into(),
+                    Origin::WinService(_) => msg!("Windows 服务", "Windows service", "Service Windows").into(),
                     Origin::Plain => "".into(),
                 },
                 server: r.found.server,

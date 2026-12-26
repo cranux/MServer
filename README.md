@@ -41,7 +41,7 @@ PHP 5.6 需要 [Visual C++ 2012 运行库](https://learn.microsoft.com/cpp/windo
 2. 目录或上级目录里的 `.node-version`、`.nvmrc`
 3. 全局版本
 
-都没有时，使用电脑上原来的 Node。每个版本的全局 npm 包互相独立。
+都没有时，使用电脑上原来的 Node。每个版本的全局 npm 包互相独立（自己改过 npm 的 `prefix` 时，仍然用你设置的位置）。
 
 ### 本机软件
 

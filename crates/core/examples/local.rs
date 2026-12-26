@@ -83,6 +83,10 @@ fn terminal(paths: &Paths, dir: &Path, name: &str, args: &[&str]) -> Result<Outp
         .args(args)
         .current_dir(dir)
         .env("PATH", path)
+        // Settings of whoever runs this test, such as a folder for all global packages.
+        .env_remove("npm_config_prefix")
+        .env_remove("NPM_CONFIG_PREFIX")
+        .env("npm_config_userconfig", paths.root().join("npmrc"))
         .output()
         .with_context(|| exe.display().to_string())?;
     Ok(out)

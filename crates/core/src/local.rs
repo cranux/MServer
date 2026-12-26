@@ -420,7 +420,8 @@ struct Candidate {
     exe: PathBuf,
     /// By this name it was found; some programs behave according to it.
     found: PathBuf,
-    service: Option<(String, String)>,
+    /// The Windows service that runs it.
+    service: Option<String>,
     /// Seen running or registered as a service, so it is shown even without a version.
     sure: bool,
 }
@@ -446,7 +447,7 @@ pub fn scan(paths: &Paths, old: &[Found]) -> Vec<Found> {
                     spec,
                     exe: crate::service::real(&exe),
                     found: exe,
-                    service: Some((w.name, w.label)),
+                    service: Some(w.name),
                     sure: true,
                 });
             }
@@ -586,14 +587,9 @@ fn inspect(c: &Candidate, old: &[Found]) -> Option<Found> {
         launch: None,
         started: false,
     };
-    if let Some((service, label)) = &c.service {
+    if let Some(service) = &c.service {
         f.id = format!("{PREFIX}service:{service}");
-        // `MySQL80` says more than `MySQL` when there are several.
-        f.name = if label.to_lowercase().contains(&name.to_lowercase()) {
-            label.clone()
-        } else {
-            format!("{name} ({label})")
-        };
+        f.name = service_label(name, service);
         f.origin = Origin::WinService(service.clone());
     } else if f.server {
         observe(&mut f);
@@ -603,6 +599,16 @@ fn inspect(c: &Candidate, old: &[Found]) -> Option<Found> {
         }
     }
     Some(f)
+}
+
+/// `MySQL80` says more than `MySQL` when there are several.
+fn service_label(name: &str, service: &str) -> String {
+    let rest = service.get(..name.len()).filter(|s| s.eq_ignore_ascii_case(name));
+    match rest.map(|_| service.len() - name.len()) {
+        Some(0) => name.into(),
+        Some(1..=4) => service.into(),
+        _ => format!("{name} ({service})"),
+    }
 }
 
 /// Remembers how a running server was started, so that it can be started the same way again.
@@ -1228,6 +1234,20 @@ mod tests {
     }
 
     /// Something like BusyBox: answers by starting a server of its own, and leaves it behind.
+    #[test]
+    fn services_have_short_names() {
+        for (name, service, label) in [
+            ("MySQL", "MySQL80", "MySQL80"),
+            ("MongoDB", "MongoDB", "MongoDB"),
+            ("Redis", "redis", "Redis"),
+            ("Apache", "Apache2.4", "Apache2.4"),
+            ("MariaDB", "MySQL", "MariaDB (MySQL)"),
+            ("PostgreSQL", "postgresql-x64-17", "PostgreSQL (postgresql-x64-17)"),
+        ] {
+            assert_eq!(service_label(name, service), label);
+        }
+    }
+
     #[test]
     fn asking_for_a_version_leaves_nothing_running() {
         let begun = Instant::now();
