@@ -33,18 +33,22 @@ jobs:
       - run: sh scripts/bundle-macos.sh ${{ matrix.target }}
       - name: The window opens
         run: |
-          ditto -x -k dist/*.zip "$RUNNER_TEMP/app"
-          sh scripts/ci-try.sh "Mac app ${{ matrix.chip }}" sh scripts/ci-open.sh "$RUNNER_TEMP/app/MServer.app/Contents/MacOS/MServer"
+          hdiutil attach dist/*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          test "$(readlink "$RUNNER_TEMP/dmg/Applications")" = /Applications
+          cp -R "$RUNNER_TEMP/dmg/MServer.app" "$RUNNER_TEMP/MServer.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          codesign --verify --deep --strict "$RUNNER_TEMP/MServer.app"
+          sh scripts/ci-try.sh "Mac app ${{ matrix.chip }}" sh scripts/ci-open.sh "$RUNNER_TEMP/MServer.app/Contents/MacOS/MServer"
       - uses: actions/upload-artifact@v6
         if: github.ref_type != 'tag'
         with:
           name: MServer-macos-${{ matrix.chip }}
-          path: dist/*.zip
+          path: dist/*.dmg
       - name: Put it on the release page
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sh scripts/ci-try.sh "Release Mac ${{ matrix.chip }}" sh scripts/ci-release.sh dist/*.zip
+        run: sh scripts/ci-try.sh "Release Mac ${{ matrix.chip }}" sh scripts/ci-release.sh dist/*.dmg
 
   # Real Node versions, Homebrew and terminals.
   real:

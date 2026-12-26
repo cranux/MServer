@@ -70,8 +70,8 @@ fn run(args: &[String]) -> Result<()> {
                 command = Some(c);
                 operands.extend([it.next().context(HELP)?, it.next().context(HELP)?]);
             }
-            c @ ("--stop-iis" | "--install-service" | "--remove-service" | "--stop-service" | "--run-service"
-            | "--service=start" | "--service=stop") => command = Some(c),
+            c @ ("--uninstall" | "--stop-iis" | "--install-service" | "--remove-service" | "--stop-service"
+            | "--run-service" | "--service=start" | "--service=stop") => command = Some(c),
             // Finder passes arguments of its own.
             a if cfg!(target_os = "macos") && a.starts_with("-psn") => {}
             _ => anyhow::bail!(HELP),
@@ -99,6 +99,8 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         #[cfg(windows)]
+        Some("--uninstall") => uninstall(&paths),
+        #[cfg(windows)]
         Some("--stop-iis") => {
             let out = sys::command("net.exe").args(["stop", "http", "/y"]).output()?;
             anyhow::ensure!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -121,6 +123,31 @@ fn run(args: &[String]) -> Result<()> {
         Some("--run-service") => winservice::run(paths),
         Some(_) => anyhow::bail!(HELP),
     }
+}
+
+/// The uninstaller runs this first, so that nothing is left behind that needs this program.
+/// Websites, databases and settings stay.
+#[cfg(windows)]
+fn uninstall(paths: &Paths) -> Result<()> {
+    let exe = std::env::current_exe()?.display().to_string().to_lowercase();
+    let mine = |s: &sys::WinService| {
+        s.name.eq_ignore_ascii_case(mserver_core::APP_NAME) && s.command.to_lowercase().contains(&exe)
+    };
+    if sys::services().iter().any(mine) {
+        sys::run_elevated(&["--remove-service", "--data", &paths.root().display().to_string()])?;
+    }
+    let list: Vec<_> = service::all(paths).into_iter().filter(|s| !s.custom).collect();
+    for (s, e) in service::each(&list, service::stop) {
+        sys::attach_console();
+        eprintln!("{}: {e:#}", s.label);
+    }
+    let mut settings = Settings::load(paths)?;
+    if settings.enable_env {
+        settings.enable_env = false;
+        mserver_core::envvar::apply(paths, &settings)?;
+        settings.save(paths)?;
+    }
+    Ok(())
 }
 
 thread_local! {

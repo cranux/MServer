@@ -27,15 +27,13 @@ jobs:
       - run: sh scripts/ci-version.sh
       - run: cargo test --release -p mserver-core
       - run: pwsh scripts/package-windows.ps1
-      - name: The window opens
-        run: |
-          pwsh -Command "Expand-Archive (Get-Item dist/*.zip) '$RUNNER_TEMP/app'"
-          sh scripts/ci-try.sh "Windows app" sh scripts/ci-open.sh "$RUNNER_TEMP/app/MServer/MServer.exe"
+      - name: Install, open, uninstall
+        run: sh scripts/ci-try.sh "Installer" pwsh scripts/ci-installer.ps1 dist/*-setup.exe
       - name: The system PATH
         shell: pwsh
         run: |
           foreach ($do in 'add', 'remove') {
-            $p = Start-Process "$env:RUNNER_TEMP/app/MServer/MServer.exe" -ArgumentList '--system-path', $do, 'C:\mserver-test\bin' -Wait -PassThru
+            $p = Start-Process target/release/mserver.exe -ArgumentList '--system-path', $do, 'C:\mserver-test\bin' -Wait -PassThru
             $path = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
             $first = ($path -split ';')[0]
             "::notice title=System PATH::$do exit $($p.ExitCode), first entry $first"
@@ -45,12 +43,12 @@ jobs:
         if: github.ref_type != 'tag'
         with:
           name: MServer-windows-x64
-          path: dist/*.zip
+          path: dist/*-setup.exe
       - name: Put it on the release page
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sh scripts/ci-try.sh "Release Windows" sh scripts/ci-release.sh dist/*.zip
+        run: sh scripts/ci-try.sh "Release Windows" sh scripts/ci-release.sh dist/*-setup.exe
 
   # Real Node versions, a real Windows service, and the PATH of a real computer.
   real:

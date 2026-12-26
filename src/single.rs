@@ -14,7 +14,7 @@ impl Instance {
     pub fn acquire(root: &Path, wait: bool) -> Option<Self> {
         use std::hash::{Hash, Hasher};
         use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
-        use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent};
+        use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, SetEvent};
         use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
         let mut h = std::hash::DefaultHasher::new();
         root.to_string_lossy().to_lowercase().hash(&mut h);
@@ -25,6 +25,8 @@ impl Instance {
             unsafe {
                 let e = CreateEventW(std::ptr::null(), 0, 0, name.as_ptr());
                 if !e.is_null() && GetLastError() != ERROR_ALREADY_EXISTS {
+                    // The installer looks for this name; it lives as long as the program.
+                    CreateMutexW(std::ptr::null(), 0, mserver_core::sys::wide("MServer-window").as_ptr());
                     return Some(Self(e));
                 }
                 tries -= 1;

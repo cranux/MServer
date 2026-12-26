@@ -9,11 +9,11 @@ pre=
 case $v in *-*) pre=--prerelease ;; esac
 notes="| 系统 | 文件 |
 |---|---|
-| Windows 10 / 11（64 位） | \`MServer-$v-windows-x64.zip\` |
-| Mac，Apple 芯片 | \`MServer-$v-macos-apple-silicon.zip\` |
-| Mac，Intel 芯片 | \`MServer-$v-macos-intel.zip\` |
+| Windows 10 / 11（64 位） | \`MServer-$v-windows-x64-setup.exe\` |
+| Mac，Apple 芯片 | \`MServer-$v-macos-apple-silicon.dmg\` |
+| Mac，Intel 芯片 | \`MServer-$v-macos-intel.dmg\` |
 
-各系统分别打包，还没出现的文件稍后会自动加上。Windows 请解压到纯英文、不含空格的目录；Mac 第一次打开的方法见 [README](https://github.com/$GITHUB_REPOSITORY#使用)。"
+各系统分别打包，还没出现的文件稍后会自动加上。程序没有购买代码签名，第一次打开时系统会提醒，处理方法见 [README](https://github.com/$GITHUB_REPOSITORY#使用)。"
 n=0
 until gh release view "$tag" --json url --jq .url; do
   n=$((n + 1))

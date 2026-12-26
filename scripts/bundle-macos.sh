@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/MServer.app and dist/MServer-<version>-macos-<chip>.zip.
+# Builds dist/MServer.app and dist/MServer-<version>-macos-<chip>.dmg.
 # Run on a Mac: sh scripts/bundle-macos.sh [target]
 set -eu
 cd "$(dirname "$0")/.."
@@ -31,4 +31,17 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 # Signed for this machine only; other Macs ask before opening it.
 codesign --force --sign - "$app"
-(cd dist && ditto -c -k --keepParent MServer.app "MServer-$version-macos-$chip.zip")
+# The disk image shows the app beside a link to Applications, to drag it there.
+image=target/image
+rm -rf "$image"
+mkdir -p "$image"
+cp -R "$app" "$image/MServer.app"
+ln -s /Applications "$image/Applications"
+dmg=dist/MServer-$version-macos-$chip.dmg
+# Now and then the system is still busy with the files just written.
+n=0
+until hdiutil create -volname MServer -srcfolder "$image" -fs HFS+ -format UDZO -ov "$dmg"; do
+  n=$((n + 1))
+  [ $n -le 5 ] || exit 1
+  sleep 5
+done

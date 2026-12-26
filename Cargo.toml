@@ -3,7 +3,7 @@ members = ["crates/core"]
 
 [package]
 name = "mserver"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "PolyForm-Noncommercial-1.0.0"
 description = "Lightweight local web stack manager (Nginx, PHP, MySQL, Redis)"
