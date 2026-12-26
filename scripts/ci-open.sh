@@ -22,13 +22,17 @@ fi
 if [ "$(uname)" = Darwin ]; then
   cat > "$work/windows.swift" <<'SWIFT'
 import CoreGraphics
-let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]]
-for w in all where (w["kCGWindowOwnerName"] as? String) == "MServer" {
-    print("window", w["kCGWindowBounds"]!, "layer", w["kCGWindowLayer"]!, "on screen", w["kCGWindowIsOnscreen"] ?? 0)
+import Foundation
+var shown = false
+for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+where (w["kCGWindowOwnerName"] as? String) == "MServer" {
+    let size = w["kCGWindowBounds"] as! [String: NSNumber]
+    print("on screen:", size["Width"]!, "x", size["Height"]!)
+    if size["Width"]!.intValue >= 800 { shown = true }
 }
+exit(shown ? 0 : 1)
 SWIFT
-  swift "$work/windows.swift" | tr -d '\n '
-  echo
+  swift "$work/windows.swift" || { echo "its window is not on the screen"; kill $pid; exit 1; }
 fi
 ps -o time=,rss= -p $pid 2>/dev/null || true
 kill $pid

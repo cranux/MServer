@@ -29,7 +29,7 @@ jobs:
       - run: pwsh scripts/package-windows.ps1
       - name: The window opens
         run: |
-          unzip -q dist/*.zip -d "$RUNNER_TEMP/app"
+          pwsh -Command "Expand-Archive (Get-Item dist/*.zip) '$RUNNER_TEMP/app'"
           sh scripts/ci-try.sh "Windows app" sh scripts/ci-open.sh "$RUNNER_TEMP/app/MServer/MServer.exe"
       - name: The system PATH
         shell: pwsh
