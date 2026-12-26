@@ -159,12 +159,34 @@ fn between_marks(text: &str) -> Option<&str> {
     Some(text.split_once(MARKS.0)?.1.split_once(MARKS.1)?.0)
 }
 
-/// What a variable is in a new shell. A profile that hangs is given up on.
+#[cfg(any(not(windows), test))]
+fn is_fish(shell: &Path) -> bool {
+    shell.file_name().is_some_and(|n| n == "fish")
+}
+
+/// Prints a variable between the marks. PATH is a list in fish, which has to be put together.
+#[cfg(any(not(windows), test))]
+fn shell_probe_script(shell: &Path, variable: &str) -> String {
+    let value = if is_fish(shell) {
+        format!("(string join : {variable})")
+    } else {
+        format!("\"{variable}\"")
+    };
+    format!("printf '{}%s{}' {value}", MARKS.0, MARKS.1)
+}
+
+/// What a variable is in a new shell. A profile that hangs is given up on, but nvm and conda
+/// together can take seconds.
 #[cfg(not(windows))]
 fn ask_shell(shell: &Path, options: &str, variable: &str) -> Option<String> {
+    ask_shell_timeout(shell, options, variable, std::time::Duration::from_secs(5))
+}
+
+#[cfg(not(windows))]
+fn ask_shell_timeout(shell: &Path, options: &str, variable: &str, timeout: std::time::Duration) -> Option<String> {
     use std::io::Read;
     use std::process::Stdio;
-    let script = format!("printf '{}%s{}' \"{variable}\"", MARKS.0, MARKS.1);
+    let script = shell_probe_script(shell, variable);
     let mut command = crate::sys::command(shell);
     command
         .args([options, &script])
@@ -188,7 +210,7 @@ fn ask_shell(shell: &Path, options: &str, variable: &str) -> Option<String> {
             }
         }
     });
-    answered.recv_timeout(std::time::Duration::from_secs(2)).ok()
+    answered.recv_timeout(timeout).ok()
 }
 
 #[cfg(windows)]
@@ -274,11 +296,15 @@ fn profiles(home: &Path, zdotdir: Option<&Path>, shell: &Path) -> Vec<Profile> {
     let there = rc.exists();
     v.push(sh(rc, there));
     let fish = home.join(".config/fish");
-    v.push(Profile {
-        file: fish.join("conf.d/mserver.fish"),
-        fish: true,
-        used: mine("fish") || fish.is_dir(),
-    });
+    let there = is_fish(shell) || fish.is_dir();
+    // Earlier versions used the second one, which fish reads before the first.
+    v.extend(
+        [("config.fish", there), ("conf.d/mserver.fish", false)].map(|(name, used)| Profile {
+            file: fish.join(name),
+            fish: true,
+            used,
+        }),
+    );
     v
 }
 
@@ -319,20 +345,20 @@ impl Profile {
 #[cfg(any(not(windows), test))]
 const MARK: &str = "# MServer";
 
-/// `--path` keeps it out of fish's permanent variables, where removing this file would not help.
+/// `--path` keeps it out of fish's permanent variables, where removing this line would not help.
 #[cfg(any(not(windows), test))]
 fn edit_fish(old: &str, dir: &str, on: bool) -> String {
-    if on {
-        format!("fish_add_path --path --move --prepend \"{dir}\" {MARK}\n")
-    } else if old.contains(MARK) {
-        String::new()
-    } else {
-        old.into()
-    }
+    edit_line(old, &format!("fish_add_path --path --move --prepend \"{dir}\""), on)
 }
 
 #[cfg(any(not(windows), test))]
 fn edit_rc(old: &str, dir: &str, on: bool) -> String {
+    edit_line(old, &format!("export PATH=\"{dir}:$PATH\""), on)
+}
+
+/// Puts MServer's line last, after whatever else changes PATH, or removes it.
+#[cfg(any(not(windows), test))]
+fn edit_line(old: &str, line: &str, on: bool) -> String {
     let mut t: String = old
         .split_inclusive('\n')
         .filter(|l| !l.trim_end().ends_with(MARK))
@@ -341,7 +367,7 @@ fn edit_rc(old: &str, dir: &str, on: bool) -> String {
         if !t.is_empty() && !t.ends_with('\n') {
             t.push('\n');
         }
-        t += &format!("export PATH=\"{dir}:$PATH\" {MARK}\n");
+        t += &format!("{line} {MARK}\n");
     }
     t
 }
@@ -372,11 +398,19 @@ mod tests {
 
     #[test]
     fn fish_profile() {
-        let on = edit_fish("", "/x/bin", true);
-        assert_eq!(on, "fish_add_path --path --move --prepend \"/x/bin\" # MServer\n");
+        let line = "fish_add_path --path --move --prepend \"/x/bin\" # MServer\n";
+        assert_eq!(edit_fish("", "/x/bin", true), line);
+        assert_eq!(edit_fish(line, "/x/bin", false), "");
+        let on = edit_fish("set -x A b", "/x/bin", true);
+        assert_eq!(on, format!("set -x A b\n{line}"));
         assert_eq!(edit_fish(&on, "/x/bin", true), on);
-        assert_eq!(edit_fish(&on, "/x/bin", false), "");
-        assert_eq!(edit_fish("set -x A b\n", "/x/bin", false), "set -x A b\n");
+        assert_eq!(edit_fish(&on, "/x/bin", false), "set -x A b\n");
+        // Turning it on again moves it after what was added since.
+        let later = format!("{on}fnm env | source\n");
+        assert_eq!(
+            edit_fish(&later, "/x/bin", true),
+            format!("set -x A b\nfnm env | source\n{line}")
+        );
     }
 
     fn home(name: &str) -> PathBuf {
@@ -403,7 +437,7 @@ mod tests {
         assert_eq!(used(&h, None, "/bin/bash"), [".zshrc", ".bash_profile"]);
         assert_eq!(
             used(&h, None, "/opt/homebrew/bin/fish"),
-            [".zshrc", ".config/fish/conf.d/mserver.fish"]
+            [".zshrc", ".config/fish/config.fish"]
         );
         // A new .bash_profile would keep bash from reading this one.
         std::fs::write(h.join(".profile"), "").unwrap();
@@ -414,7 +448,7 @@ mod tests {
         std::fs::create_dir_all(h.join(".config/fish")).unwrap();
         assert_eq!(
             used(&h, None, "/bin/zsh"),
-            [".zshrc", ".bash_profile", ".bashrc", ".config/fish/conf.d/mserver.fish"]
+            [".zshrc", ".bash_profile", ".bashrc", ".config/fish/config.fish"]
         );
         std::fs::remove_dir_all(&h).unwrap();
     }
@@ -428,17 +462,29 @@ mod tests {
             }
         };
         let read = |f: &str| std::fs::read_to_string(h.join(f)).ok();
+        let [fish, legacy] = [".config/fish/config.fish", ".config/fish/conf.d/mserver.fish"];
         std::fs::write(h.join(".bashrc"), "alias a=b\n").unwrap();
+        std::fs::create_dir_all(h.join(".config/fish/conf.d")).unwrap();
+        std::fs::write(h.join(fish), "set -x A b\n").unwrap();
+        std::fs::write(h.join(legacy), edit_fish("", "/x/bin", true)).unwrap();
         set(true, "/usr/bin/fish");
-        for f in [".zshrc", ".bash_profile", ".bashrc", ".config/fish/conf.d/mserver.fish"] {
+        for f in [".zshrc", ".bash_profile", ".bashrc", fish] {
             assert!(read(f).unwrap().contains("/x/bin"), "{f}");
         }
+        assert_eq!(read(legacy), None, "from an earlier version");
+        std::fs::write(h.join(legacy), edit_fish("", "/x/bin", true)).unwrap();
         // Another shell by now.
         set(false, "/bin/zsh");
         assert_eq!(read(".zshrc").as_deref(), Some(""));
         assert_eq!(read(".bash_profile"), None);
         assert_eq!(read(".bashrc").as_deref(), Some("alias a=b\n"));
-        assert_eq!(read(".config/fish/conf.d/mserver.fish"), None);
+        assert_eq!(read(fish).as_deref(), Some("set -x A b\n"));
+        assert_eq!(read(legacy), None);
+        // Not MServer's.
+        std::fs::write(h.join(legacy), "set -x C d\n").unwrap();
+        set(true, "/usr/bin/fish");
+        set(false, "/usr/bin/fish");
+        assert_eq!(read(legacy).as_deref(), Some("set -x C d\n"));
         std::fs::remove_dir_all(&h).unwrap();
     }
 
@@ -469,12 +515,27 @@ mod tests {
     }
 
     #[test]
+    fn each_shell_is_asked_in_its_language() {
+        for shell in ["/bin/sh", "/bin/bash", "/bin/zsh"] {
+            assert_eq!(
+                shell_probe_script(Path::new(shell), "$PATH"),
+                "printf '<mserver>%s</mserver>' \"$PATH\""
+            );
+        }
+        assert_eq!(
+            shell_probe_script(Path::new("/opt/homebrew/bin/fish"), "$PATH"),
+            "printf '<mserver>%s</mserver>' (string join : $PATH)"
+        );
+    }
+
+    #[test]
     #[cfg(not(windows))]
     fn shells_answer() {
-        let ask = |options: &str, word: &str| ask_shell(Path::new("/bin/sh"), options, word);
-        assert!(ask("-c", "$PATH").unwrap().contains("/usr/bin"));
+        let sh = Path::new("/bin/sh");
+        assert!(ask_shell(sh, "-c", "$PATH").unwrap().contains("/usr/bin"));
         let begun = std::time::Instant::now();
-        assert_eq!(ask("-c", "$(sleep 30)"), None);
+        let second = std::time::Duration::from_secs(1);
+        assert_eq!(ask_shell_timeout(sh, "-c", "$(sleep 30)", second), None);
         assert!(begun.elapsed() < std::time::Duration::from_secs(10));
     }
 }

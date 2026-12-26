@@ -23,6 +23,26 @@ unsafe extern "C-unwind" fn should_handle_reopen(
     Bool::YES
 }
 
+/// AppKit may look up what a delegate answers only when it is set, so it is set once more.
+///
+/// # Safety
+///
+/// On the main thread, with the `NSApplication` and its present delegate.
+unsafe fn ask_again(app: &AnyObject, delegate: &AnyObject) {
+    let delegate = std::ptr::from_ref(delegate).cast_mut();
+    // SAFETY: the caller passes a live object. The application does not own its delegate, so it is
+    // kept alive here while it is not set.
+    let delegate = unsafe { objc2::ffi::objc_retain(delegate) };
+    // SAFETY: `setDelegate:` takes an object or nil and returns nothing. No event is handled
+    // between the two calls, as this is the main thread.
+    unsafe {
+        let _: () = msg_send![app, setDelegate: std::ptr::null_mut::<AnyObject>()];
+        let _: () = msg_send![app, setDelegate: delegate];
+    }
+    // SAFETY: undoes the `objc_retain` above. winit still owns the delegate.
+    unsafe { objc2::ffi::objc_release(delegate) };
+}
+
 /// `f` is called for every click on the icon, also while the window is open. Only works once the
 /// first window was made, as that is when winit sets its delegate.
 pub fn on_reopen(f: impl Fn() + Send + Sync + 'static) {
@@ -43,7 +63,7 @@ pub fn on_reopen(f: impl Fn() + Send + Sync + 'static) {
         let delegate: *mut AnyObject = msg_send![app, delegate];
         let Some(delegate) = delegate.as_ref() else { return };
         // Does nothing if winit ever has such a method itself.
-        objc2::ffi::class_addMethod(
+        let added = objc2::ffi::class_addMethod(
             std::ptr::from_ref(delegate.class()).cast_mut(),
             sel!(applicationShouldHandleReopen:hasVisibleWindows:),
             std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, Bool) -> Bool, Imp>(
@@ -51,5 +71,8 @@ pub fn on_reopen(f: impl Fn() + Send + Sync + 'static) {
             ),
             types.as_ptr(),
         );
+        if added.as_bool() {
+            ask_again(app, delegate);
+        }
     }
 }

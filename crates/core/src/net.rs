@@ -62,7 +62,8 @@ fn parse_scutil_proxy(text: &str) -> Option<String> {
             values.insert(key.trim(), value.trim());
         }
     }
-    [("HTTPS", "http"), ("HTTP", "http"), ("SOCKS", "socks5")]
+    // Like macOS itself, the `h` leaves looking up names to the proxy.
+    [("HTTPS", "http"), ("HTTP", "http"), ("SOCKS", "socks5h")]
         .iter()
         .find_map(|(kind, scheme)| {
             let get = |what: &str| values.get(format!("{kind}{what}").as_str()).copied();
@@ -208,7 +209,7 @@ mod tests {
         let no_https = all.replace("HTTPSEnable : 1", "HTTPSEnable : 0");
         assert_eq!(get(&no_https).as_deref(), Some("http://127.0.0.1:7890"));
         let socks = no_https.replace("HTTPEnable : 1", "HTTPEnable : 0");
-        assert_eq!(get(&socks).as_deref(), Some("socks5://127.0.0.1:7892"));
+        assert_eq!(get(&socks).as_deref(), Some("socks5h://127.0.0.1:7892"));
         assert_eq!(get(&socks.replace("SOCKSEnable : 1", "")), None);
         assert_eq!(get("<dictionary> {\n  HTTPEnable : 0\n}\n"), None);
         assert_eq!(get(""), None);
@@ -231,7 +232,7 @@ mod tests {
         for url in [
             "http://proxy.example.com:7891",
             "http://[::1]:8080",
-            "socks5://127.0.0.1:7892",
+            "socks5h://127.0.0.1:7892",
         ] {
             assert!(ureq::Proxy::new(url).is_ok(), "{url}");
         }

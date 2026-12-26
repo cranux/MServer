@@ -117,7 +117,7 @@ pub fn act(ctx: &Ctx, id: &str, action: &str) {
 pub fn open_file(ctx: &Ctx, id: &str, index: i32) -> Result<()> {
     let f = find(ctx, id)?;
     match f.conf().filter(|_| index > 0) {
-        Some(file) => sys::open_text(&ctx.settings().text_editor, &file),
+        Some(file) => app::open_text(ctx, &file),
         None => sys::open(f.folder()),
     }
 }

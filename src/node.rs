@@ -173,18 +173,24 @@ fn look_in_front(ctx: &Ctx, api: &Api, installed: bool, installing: bool) {
         let front = if installed { look(ctx) } else { String::new() };
         return api.set_node_in_front(front.into());
     }
-    // This starts a shell, so not on this thread, not for every step of a download, and not when
-    // nobody would see the answer.
-    if !installed || installing || !ctx.settings().enable_env {
+    static LATEST: AtomicUsize = AtomicUsize::new(0);
+    if !installed || !ctx.settings().enable_env {
+        // Also for a shell that is still being asked.
+        LATEST.fetch_add(1, Ordering::Relaxed);
+        return api.set_node_in_front("".into());
+    }
+    // This starts a shell, so not on this thread, and not for every step of a download.
+    if installing {
         return;
     }
-    static LATEST: AtomicUsize = AtomicUsize::new(0);
     let mine = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
     work(ctx, move |ctx| {
         let front = look(ctx);
-        if LATEST.load(Ordering::Relaxed) == mine {
-            on_ui(ctx, |_, _, api| api.set_node_in_front(front.into()));
-        }
+        on_ui(ctx, move |_, _, api| {
+            if LATEST.load(Ordering::Relaxed) == mine {
+                api.set_node_in_front(front.into());
+            }
+        });
         Ok(())
     });
 }
