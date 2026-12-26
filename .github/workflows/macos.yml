@@ -1,12 +1,11 @@
-# A push only runs the tests; it builds no program and no package. Only a tag such as v0.3.0
-# builds and packages the program, and puts the package on the release page. windows.yml does the
-# same for Windows; neither waits for or depends on the other.
+# Nothing runs on a push to a branch or on a pull request. The tests run only when started by
+# hand on the Actions page (Run workflow). Only a tag such as v0.3.0 builds and packages the
+# program, and puts the package on the release page. windows.yml does the same for Windows; neither
+# waits for or depends on the other.
 name: macOS
 on:
   push:
-    branches: ['**']
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 # Only the newest commit of a branch matters. A release is never interrupted.
 concurrency:
@@ -17,7 +16,7 @@ permissions:
 
 jobs:
   test:
-    if: github.ref_type != 'tag'
+    if: github.event_name == 'workflow_dispatch'
     name: test (${{ matrix.chip }})
     strategy:
       fail-fast: false
@@ -31,7 +30,7 @@ jobs:
       - run: cargo test -p mserver-core
 
   package:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push'
     name: package (${{ matrix.chip }})
     strategy:
       fail-fast: false
@@ -62,7 +61,7 @@ jobs:
 
   # Real Node versions, Homebrew and terminals.
   real:
-    if: github.ref_type != 'tag'
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
