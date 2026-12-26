@@ -1,0 +1,12 @@
+{
+  "id": "check-eserver-removal",
+  "title": "核实迁移后是否可以卸载 EServer",
+  "status": "completed",
+  "complexity": "S",
+  "risk": "low",
+  "domain": "operations",
+  "currentPhase": "completed",
+  "nextAction": "可单独移除应用。保留旧数据目录，两处开发与测试配置仍引用旧路径。已核对站点、服务与备份。",
+  "createdAt": "2026-12-26T17:06:01Z",
+  "branch": "main"
+}
