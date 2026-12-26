@@ -193,25 +193,14 @@ fn macos(arm: bool) -> Vec<App> {
 }
 
 fn tools() -> Vec<App> {
-    let pma = app(
-        "phpMyAdmin",
+    vec![app(
+        "Composer",
         Kind::Tool,
-        "phpMyAdmin",
+        "Composer",
         "",
-        "5.2.3",
-        urls(&["https://files.phpmyadmin.net/phpMyAdmin/5.2.3/phpMyAdmin-5.2.3-all-languages.zip"]),
-    );
-    vec![
-        app(
-            "Composer",
-            Kind::Tool,
-            "Composer",
-            "",
-            "",
-            urls(&["https://getcomposer.org/download/latest-stable/composer.phar"]),
-        ),
-        pma,
-    ]
+        "",
+        urls(&["https://getcomposer.org/download/latest-stable/composer.phar"]),
+    )]
 }
 
 impl App {

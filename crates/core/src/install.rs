@@ -2,8 +2,6 @@
 
 use crate::catalog::{App, Source};
 use crate::net::{self, Transfer};
-use crate::paths::slash;
-use crate::settings::write_atomic;
 use crate::{catalog, mysql, nginx, php, redis, service, sys, Paths};
 use anyhow::{bail, Context, Result};
 use std::io::{BufRead, BufReader};
@@ -50,10 +48,6 @@ const SHA256: &[(&str, &str)] = &[
     (
         "php-8.5.14-nts-Win32-vs17-x64.zip",
         "4cebe0d74f4945e2713062466d5d7cd32c50868ea38bc5606fe95360d582d8ae",
-    ),
-    (
-        "phpMyAdmin-5.2.3-all-languages.zip",
-        "2d2e13c735366d318425c78e4ee2cc8fc648d77faba3ddea2cd516e43885733f",
     ),
     (
         "Notepad3_7.26.602.1_x64_Portable.zip",
@@ -240,22 +234,20 @@ fn extract_zip(file: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Nginx, PHP and phpMyAdmin all touch the same websites, and may be installed at the same time.
+/// Nginx and PHP both touch the default website, and may be installed at the same time.
 static SITES: Mutex<()> = Mutex::new(());
 
 /// Writes the configuration a freshly installed app needs. `force` resets existing files.
 pub fn configure(paths: &Paths, app: &App, force: bool) -> Result<()> {
     let _guard = (!app.is_mysql()).then(|| SITES.lock().unwrap_or_else(|e| e.into_inner()));
     let r = if app.is_nginx() {
-        nginx::configure(paths, &app.install_dir(paths), force).and_then(|_| phpmyadmin_site(paths))
+        nginx::configure(paths, &app.install_dir(paths), force)
     } else if app.is_php() {
         php::configure(paths, app, force).and_then(|_| nginx::fill_default_php(paths))
     } else if app.is_mysql() {
         mysql::configure(paths, app, force)
     } else if app.is_redis() {
         redis::configure(paths, app, force)
-    } else if app.name == "phpMyAdmin" {
-        phpmyadmin(paths, app, force).and_then(|_| phpmyadmin_site(paths))
     } else {
         Ok(())
     };
@@ -274,38 +266,6 @@ pub fn configure_all(paths: &Paths) -> Result<()> {
     paths.prepare()?;
     for app in catalog::all().iter().filter(|a| a.installed(paths)) {
         configure(paths, app, true)?;
-    }
-    Ok(())
-}
-
-fn phpmyadmin_dir(paths: &Paths) -> PathBuf {
-    paths.type_dir(crate::Kind::Tool).join("phpMyAdmin")
-}
-
-fn phpmyadmin_site(paths: &Paths) -> Result<()> {
-    let dir = phpmyadmin_dir(paths);
-    if dir.is_dir() {
-        nginx::add_default(paths, nginx::PHPMYADMIN, 888, &dir)?;
-    }
-    Ok(())
-}
-
-fn phpmyadmin(paths: &Paths, app: &App, force: bool) -> Result<()> {
-    let f = app.install_dir(paths).join("config.inc.php");
-    if force || !f.exists() {
-        // 32 bytes that encrypt the login cookie.
-        let mut secret = String::new();
-        while secret.len() < 32 {
-            use std::hash::{BuildHasher, Hasher};
-            let n = std::collections::hash_map::RandomState::new().build_hasher().finish();
-            secret += &format!("{n:016x}");
-        }
-        let tmp = slash(paths.temp().join("php"));
-        let text = format!(
-            "<?php\n$cfg['blowfish_secret'] = '{}';\n$cfg['TempDir'] = '{tmp}';\n$cfg['Servers'][1]['auth_type'] = 'cookie';\n$cfg['Servers'][1]['host'] = '127.0.0.1';\n$cfg['Servers'][1]['AllowNoPassword'] = true;\n",
-            &secret[..32]
-        );
-        write_atomic(&f, text.as_bytes())?;
     }
     Ok(())
 }
@@ -330,9 +290,6 @@ pub fn uninstall(paths: &Paths, app: &App) -> Result<()> {
                 })?;
             }
         }
-    }
-    if app.name == "phpMyAdmin" && nginx::conf_path(paths, nginx::PHPMYADMIN).exists() {
-        nginx::remove(paths, nginx::PHPMYADMIN)?;
     }
     Ok(())
 }

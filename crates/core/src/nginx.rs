@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const LOCALHOST: &str = "localhost_80.conf";
-pub const PHPMYADMIN: &str = "localhost_888.conf";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Site {
@@ -558,8 +557,8 @@ pub fn configure(paths: &Paths, install_dir: &Path, force: bool) -> Result<()> {
     add_default(paths, LOCALHOST, 80, &home)
 }
 
-/// One of MServer's own sites, using the newest PHP there is.
-pub fn add_default(paths: &Paths, conf: &str, port: u16, root: &Path) -> Result<()> {
+/// MServer's default site, using the newest PHP there is.
+fn add_default(paths: &Paths, conf: &str, port: u16, root: &Path) -> Result<()> {
     if !paths.nginx_conf().is_dir() || conf_path(paths, conf).exists() {
         return Ok(());
     }
@@ -568,11 +567,6 @@ pub fn add_default(paths: &Paths, conf: &str, port: u16, root: &Path) -> Result<
         port,
         root: slash(root),
         php: newest_php(paths).unwrap_or_default(),
-        note: if conf == PHPMYADMIN {
-            "phpMyAdmin".into()
-        } else {
-            String::new()
-        },
         ..Default::default()
     };
     add(paths, &site).map(drop)
@@ -586,16 +580,14 @@ fn newest_php(paths: &Paths) -> Option<String> {
         .next_back()
 }
 
-/// Gives MServer's own sites a PHP version when they have none, or one that is gone.
+/// Gives MServer's default site a PHP version when it has none, or one that is gone.
 pub fn fill_default_php(paths: &Paths) -> Result<()> {
     let Some(php) = newest_php(paths) else { return Ok(()) };
-    for conf in [LOCALHOST, PHPMYADMIN] {
-        if let Ok(mut s) = site(paths, conf) {
-            let gone = catalog::find(&format!("PHP-{}", s.php)).is_some_and(|a| !a.installed(paths));
-            if s.php.is_empty() || gone {
-                s.php = php.clone();
-                update(paths, &s)?;
-            }
+    if let Ok(mut s) = site(paths, LOCALHOST) {
+        let gone = catalog::find(&format!("PHP-{}", s.php)).is_some_and(|a| !a.installed(paths));
+        if s.php.is_empty() || gone {
+            s.php = php;
+            update(paths, &s)?;
         }
     }
     Ok(())

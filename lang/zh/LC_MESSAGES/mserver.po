@@ -201,9 +201,6 @@ msgstr "维护"
 msgid "Make global"
 msgstr "设为全局"
 
-msgid "Manage MySQL in the browser"
-msgstr "在浏览器里管理 MySQL"
-
 msgid "Minutes"
 msgstr "分钟"
 

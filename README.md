@@ -7,7 +7,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 
 - **服务**：启动、停止、重启，一键启停，直接打开目录、配置文件和日志
 - **网站**：多域名、端口、PHP 版本、备注、URL 重写模板、HTTPS、强制 HTTPS、自动写 hosts
-- **软件**：安装和卸载 Nginx、PHP 5.6–8.5、MySQL、Redis、Composer、phpMyAdmin；下载进度、取消、离线安装；PHP 扩展
+- **软件**：安装和卸载 Nginx、PHP 5.6–8.5、MySQL、Redis、Composer；下载进度、取消、离线安装；PHP 扩展
 - **Node.js**：同时安装多个版本，设一个全局版本，也可以给每个项目指定版本；进入目录后 `node`、`npm`、`npx` 自动切换
 - **本机软件**：自动找出电脑上已经安装的 Nginx、Apache、MySQL、MariaDB、PostgreSQL、Redis、MongoDB、Memcached，以及 Node、Python、Go、Rust、Java、PHP 等；服务可以直接启动、停止、重启。Mac 上包括 Homebrew 安装的全部软件，并通过 Homebrew 升级
 - **自定义程序**：把已有的服务、PHP、工具加进来，带 PHP / MySQL / PostgreSQL / Node 模板
@@ -27,7 +27,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 
 | 服务 | 默认端口 |
 |---|---|
-| Nginx | 80（phpMyAdmin：888） |
+| Nginx | 80 |
 | PHP x.y | 90xy，例如 8.4 是 9084 |
 | MySQL | 3306，用户 `root`，密码 `root` |
 | Redis | 6379 |

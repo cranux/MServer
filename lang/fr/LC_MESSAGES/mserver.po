@@ -201,9 +201,6 @@ msgstr "Maintenance"
 msgid "Make global"
 msgstr "Rendre globale"
 
-msgid "Manage MySQL in the browser"
-msgstr "Gérer MySQL dans le navigateur"
-
 msgid "Minutes"
 msgstr "Minutes"
 

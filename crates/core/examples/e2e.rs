@@ -2,7 +2,7 @@
 //!
 //!     cargo run -p mserver-core --example e2e -- <new data dir> <folder with official archives> [cert key]
 //!
-//! It uses ports 80 and 888 for Nginx and moves MySQL and Redis to 13306 and 16379, so servers
+//! It uses port 80 for Nginx and moves MySQL and Redis to 13306 and 16379, so servers
 //! that already run on this computer are left alone.
 
 use anyhow::{bail, ensure, Context, Result};
@@ -113,9 +113,7 @@ fn run(paths: &Paths, archives: &Path, tls: &[String]) -> Result<()> {
     let (code, body) = http("127.0.0.1:80/index.php", "localhost")?;
     ensure!(code == 200 && body.contains("PHP Version 8.4"), "phpinfo: {code}");
     ensure!(body.contains("FPM") || body.contains("CGI/FastCGI"), "FastCGI");
-    let (code, body) = http("127.0.0.1:888/index.php", "localhost")?;
-    ensure!(code == 200 && body.contains("phpMyAdmin"), "phpMyAdmin: {code}");
-    step("PHP page and phpMyAdmin are served");
+    step("PHP page is served");
 
     let db = |password: &str| -> Result<String> {
         let f = paths.www().join("localhost/db.php");
