@@ -71,8 +71,12 @@ jobs:
           rustup target add x86_64-apple-darwin
           cargo build -p mserver-core --example local --target x86_64-apple-darwin
           sh scripts/ci-try.sh "Translated scan" target/x86_64-apple-darwin/debug/examples/local scan
+      # Homebrew has no ready-made software for Intel any more, and compiling takes too long here.
+      - name: Homebrew on Intel
+        if: always() && matrix.os == 'macos-15-intel'
+        run: sh scripts/ci-try.sh "Homebrew httpd" target/debug/examples/local brew "$RUNNER_TEMP/httpd-test" httpd
       - name: Homebrew
-        if: always()
+        if: always() && matrix.os == 'macos-15'
         run: |
           brew install redis memcached
           sh scripts/ci-try.sh "Homebrew redis" target/debug/examples/local brew "$RUNNER_TEMP/redis-test" redis

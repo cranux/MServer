@@ -21,7 +21,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 
 **Windows**：解压到一个纯英文、不含空格的目录（如 `D:\MServer`）后运行 `MServer.exe`，数据在旁边的 `data` 目录。
 
-**macOS**：Apple 芯片下载 `apple-silicon`，Intel 芯片下载 `intel`，解压后把 `MServer.app` 拖进「应用程序」。程序没有经过苹果公证，第一次打开会被拦下：到「系统设置 → 隐私与安全性」点「仍要打开」。数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://brew.sh) 安装，需要先装好 Homebrew。
+**macOS**：Apple 芯片下载 `apple-silicon`，Intel 芯片下载 `intel`，解压后把 `MServer.app` 拖进「应用程序」。程序没有经过苹果公证，第一次打开会被拦下：到「系统设置 → 隐私与安全性」点「仍要打开」。数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://brew.sh) 安装，需要先装好 Homebrew。Homebrew 已不再为 Intel Mac 提供编译好的软件，在 Intel Mac 上安装和升级会现场编译，可能需要很久。
 
 用 `--data <目录>` 或环境变量 `MSERVER_DATA` 可以指定别的数据目录。
 

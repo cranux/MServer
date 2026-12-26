@@ -389,6 +389,10 @@ fn brew(paths: &Paths, formula: &str) -> Result<()> {
     for f in &old {
         println!("newer: {} {} -> {}", f.name, f.version, f.latest);
     }
+    if cfg!(target_arch = "x86_64") {
+        println!("no upgrade: Homebrew would have to compile it");
+        return Ok(());
+    }
     // Small ones only: this is about the upgrade, not about waiting for downloads.
     let small = [
         "yq",
