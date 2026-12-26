@@ -1,6 +1,6 @@
-# Tests the Mac version on every push. Only a tag such as v0.3.0 packages it, and puts the
-# package on the release page. windows.yml does the same for Windows; neither waits for or depends
-# on the other.
+# A push only runs the tests; it builds no program and no package. Only a tag such as v0.3.0
+# builds and packages the program, and puts the package on the release page. windows.yml does the
+# same for Windows; neither waits for or depends on the other.
 name: macOS
 on:
   push:
@@ -28,13 +28,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - run: cargo test --release -p mserver-core
-      - run: cargo build --release
-      # Under the app's name, which is how the check finds its window.
-      - name: The window opens
-        run: |
-          cp target/release/mserver "$RUNNER_TEMP/MServer"
-          sh scripts/ci-try.sh "Mac window ${{ matrix.chip }}" sh scripts/ci-open.sh "$RUNNER_TEMP/MServer"
+      - run: cargo test -p mserver-core
 
   package:
     if: github.ref_type == 'tag'

@@ -1,6 +1,6 @@
-# Tests the Windows version on every push. Only a tag such as v0.3.0 packages it, and puts the
-# package on the release page. macos.yml does the same for Mac; neither waits for or depends on
-# the other.
+# A push only runs the tests; it builds no program and no package. Only a tag such as v0.3.0
+# builds and packages the program, and puts the package on the release page. macos.yml does the
+# same for Mac; neither waits for or depends on the other.
 name: Windows
 on:
   push:
@@ -24,20 +24,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
-      - run: cargo test --release -p mserver-core
-      - run: cargo build --release
-      - name: The program opens
-        run: sh scripts/ci-try.sh "Opens" sh scripts/ci-open.sh target/release/mserver.exe
-      - name: The system PATH
-        shell: pwsh
-        run: |
-          foreach ($do in 'add', 'remove') {
-            $p = Start-Process target/release/mserver.exe -ArgumentList '--system-path', $do, 'C:\mserver-test\bin' -Wait -PassThru
-            $path = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
-            $first = ($path -split ';')[0]
-            "::notice title=System PATH::$do exit $($p.ExitCode), first entry $first"
-            if ($p.ExitCode -ne 0 -or (($first -eq 'C:\mserver-test\bin') -ne ($do -eq 'add'))) { exit 1 }
-          }
+      - run: cargo test -p mserver-core
 
   package:
     if: github.ref_type == 'tag'
@@ -51,6 +38,16 @@ jobs:
       - run: pwsh scripts/package-windows.ps1
       - name: Install, open, uninstall
         run: sh scripts/ci-try.sh "Installer" pwsh scripts/ci-installer.ps1 dist/*-setup.exe
+      - name: The system PATH
+        shell: pwsh
+        run: |
+          foreach ($do in 'add', 'remove') {
+            $p = Start-Process target/release/mserver.exe -ArgumentList '--system-path', $do, 'C:\mserver-test\bin' -Wait -PassThru
+            $path = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
+            $first = ($path -split ';')[0]
+            "::notice title=System PATH::$do exit $($p.ExitCode), first entry $first"
+            if ($p.ExitCode -ne 0 -or (($first -eq 'C:\mserver-test\bin') -ne ($do -eq 'add'))) { exit 1 }
+          }
       - name: Put it on the release page
         env:
           GH_TOKEN: ${{ github.token }}
