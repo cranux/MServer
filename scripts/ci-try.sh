@@ -7,6 +7,7 @@ log=$(mktemp)
 "$@" >"$log" 2>&1
 code=$?
 cat "$log"
+echo # what follows has to start a line
 kind=notice
 [ $code = 0 ] || kind=error
 printf '::%s title=%s::exit %s%%0A' "$kind" "$title" "$code"

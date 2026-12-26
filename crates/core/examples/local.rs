@@ -5,9 +5,10 @@
 //!     cargo run -p mserver-core --example local -- plain <new data dir> <nginx.exe or redis-server.exe>…
 //!     cargo run -p mserver-core --example local -- service <new data dir> <part of a Windows service's name>
 //!     cargo run -p mserver-core --example local -- brew <new data dir> <formula with a service>
+//!     cargo run -p mserver-core --example local -- path <new data dir>
 //!
-//! `scan` changes nothing. `service` and `brew` start and stop what they are told to, so they are
-//! meant for a test machine.
+//! `scan` changes nothing. `service` and `brew` start and stop what they are told to, and `path`
+//! changes the PATH of this account and of the computer, so they are meant for a test machine.
 
 use anyhow::{bail, ensure, Context, Result};
 use mserver_core::local::{self, Action, Found, Origin};
@@ -32,6 +33,10 @@ fn main() -> Result<()> {
         ["plain", dir, exes @ ..] => plain(&fresh(dir)?, exes)?,
         ["service", dir, name] => service(&fresh(dir)?, name)?,
         ["brew", dir, formula] => brew(&fresh(dir)?, formula)?,
+        ["path", dir] => path(&fresh(dir)?)?,
+        // MServer starts itself like this with administrator rights.
+        #[cfg(windows)]
+        ["--system-path", "remove", dir] => return mserver_core::envvar::system_path(dir, false),
         _ => bail!("see the start of this file for usage"),
     }
     println!("ALL OK in {:.1} s", t.elapsed().as_secs_f32());
@@ -204,6 +209,65 @@ fn versions(paths: &Paths) -> Result<()> {
         "launchers should be gone"
     );
     std::fs::remove_dir_all(paths.root())?;
+    Ok(())
+}
+
+/// What a terminal opened now runs as `node`.
+fn new_terminal(dir: &Path) -> Result<String> {
+    #[cfg(windows)]
+    let mut c = {
+        let mut c = Command::new("cmd");
+        let folders = mserver_core::envvar::search_path();
+        c.args(["/c", "node -v"]).env("PATH", std::env::join_paths(folders)?);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut c = {
+        let mut c = Command::new("/bin/zsh");
+        c.args(["-lic", "node -v"]).env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
+        c
+    };
+    let o = c.current_dir(dir).output()?;
+    Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+/// Turns "use in terminals" on and off again.
+fn path(paths: &Paths) -> Result<()> {
+    use mserver_core::{envvar, Settings};
+    paths.prepare()?;
+    let state = || -> String {
+        #[cfg(windows)]
+        return format!("{:?}", envvar::search_path());
+        #[cfg(not(windows))]
+        return std::fs::read_to_string(Path::new(&std::env::var("HOME").unwrap()).join(".zshrc")).unwrap_or_default();
+    };
+    let (before, other) = (state(), new_terminal(paths.root())?);
+    node::install(paths, "18.20.8", &AtomicBool::new(false), &|_| ())?;
+    let set = |on| {
+        let s = Settings {
+            enable_env: on,
+            ..Default::default()
+        };
+        envvar::apply(paths, &s)
+    };
+    set(true)?;
+    let front = envvar::node_in_front(paths);
+    println!(
+        "terminals had {other:?}, now {:?}, in front {front:?}",
+        new_terminal(paths.root())?
+    );
+    #[cfg(windows)]
+    if front.is_some() {
+        envvar::system_path(&paths.bin().display().to_string(), true)?;
+        ensure!(envvar::node_in_front(paths).is_none(), "still not first");
+    }
+    let now = new_terminal(paths.root())?;
+    ensure!(now == "v18.20.8", "a new terminal uses {now:?}");
+    set(false)?;
+    let now = new_terminal(paths.root())?;
+    ensure!(now == other, "terminals had {other:?} and got {now:?}");
+    ensure!(state() == before, "not as before:\n{before}\n{}", state());
+    println!("terminals use MServer's Node, and are as before when it is turned off");
     Ok(())
 }
 

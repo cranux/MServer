@@ -31,10 +31,13 @@ jobs:
           path: target/release/mserver.exe
 
   macos:
-    runs-on: macos-15
     strategy:
+      fail-fast: false
       matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+        include:
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add ${{ matrix.target }}
@@ -52,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        os: [windows-latest, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -62,9 +65,18 @@ jobs:
       - run: cargo build -p mserver-core --example local
       - name: Node versions
         run: sh scripts/ci-try.sh "Node ${{ matrix.os }}" target/debug/examples/local node "$RUNNER_TEMP/node-test"
+      - name: Node in new terminals
+        if: always()
+        run: sh scripts/ci-try.sh "Terminal ${{ matrix.os }}" target/debug/examples/local path "$RUNNER_TEMP/path-test"
       - name: Software on this computer
         if: always()
         run: sh scripts/ci-try.sh "Scan ${{ matrix.os }}" target/debug/examples/local scan
+      - name: The Intel version on Apple silicon
+        if: always() && matrix.os == 'macos-15'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build -p mserver-core --example local --target x86_64-apple-darwin
+          sh scripts/ci-try.sh "Translated scan" target/x86_64-apple-darwin/debug/examples/local scan
       - name: A Windows service
         if: always() && runner.os == 'Windows'
         run: |

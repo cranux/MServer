@@ -337,6 +337,23 @@ pub fn uninstall(paths: &Paths, app: &App) -> Result<()> {
     Ok(())
 }
 
+fn brew_command() -> std::process::Command {
+    let exe = sys::brew_prefix().join("bin/brew");
+    // The Intel version of MServer on a Mac with Apple silicon: translated, Homebrew would
+    // download a second Ruby for itself first.
+    let mut c = if cfg!(target_arch = "x86_64") && exe.starts_with("/opt/homebrew") {
+        let mut c = sys::command("/usr/bin/arch");
+        c.arg("-arm64").arg(&exe);
+        c
+    } else {
+        sys::command(&exe)
+    };
+    c.env("HOMEBREW_NO_AUTO_UPDATE", "1")
+        .env("HOMEBREW_NO_ENV_HINTS", "1")
+        .env("HOMEBREW_NO_COLOR", "1");
+    c
+}
+
 pub fn brew(args: &[&str], cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()> {
     let exe = sys::brew_prefix().join("bin/brew");
     if !exe.exists() {
@@ -346,10 +363,8 @@ pub fn brew(args: &[&str], cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()
             "Homebrew n'est pas installé ; suivez d'abord https://brew.sh"
         ));
     }
-    let mut child = sys::command(&exe)
+    let mut child = brew_command()
         .args(args)
-        .env("HOMEBREW_NO_AUTO_UPDATE", "1")
-        .env("HOMEBREW_NO_ENV_HINTS", "1")
         .env("NONINTERACTIVE", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -377,10 +392,8 @@ pub fn brew(args: &[&str], cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()
 
 /// What a question to Homebrew answers.
 pub fn brew_output(args: &[&str]) -> Result<String> {
-    let out = sys::command(sys::brew_prefix().join("bin/brew"))
+    let out = brew_command()
         .args(args)
-        .env("HOMEBREW_NO_AUTO_UPDATE", "1")
-        .env("HOMEBREW_NO_ENV_HINTS", "1")
         .stdin(Stdio::null())
         .output()
         .context("brew")?;
