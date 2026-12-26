@@ -1,57 +1,109 @@
 import { Theme } from "theme.slint";
 import { Api, PortRow, Dialog } from "api.slint";
-import { Label, Button, Panel, Line, Header, Empty, Input, Field, Modal, Actions, Select, Editor } from "widgets.slint";
+import {
+    Icon, Label, Button, TagPill, Panel, Line, Header, Empty,
+    Input, Field, Modal, Actions, Select, Editor
+} from "widgets.slint";
 import { ListView } from "std-widgets.slint";
 
-component Tool inherits HorizontalLayout {
+component ToolCard inherits Rectangle {
     in property <string> name;
     in property <string> text;
     in property <string> action;
+    in property <image> icon;
+    in property <color> fg;
+    in property <color> bg;
     callback clicked;
-    height: 68px;
-    padding-left: Theme.s4;
-    padding-right: Theme.s4;
-    spacing: Theme.s3;
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        spacing: 2px;
-        Label { text: root.name; font-weight: 600; }
-        Label { text: root.text; muted: true; }
+
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 240px;
+    height: 204px;
+    border-radius: Theme.card-radius;
+    background: Theme.dark
+        ? (card-touch.has-hover ? #1d2331 : #181d28)
+        : (card-touch.has-hover ? #fafcff : #ffffff);
+    border-width: 1px;
+    border-color: card-touch.has-hover ? root.fg.with-alpha(0.4) : Theme.line;
+    drop-shadow-blur: Theme.dark ? 0px : (card-touch.has-hover ? 14px : 8px);
+    drop-shadow-offset-y: Theme.dark ? 0px : (card-touch.has-hover ? 4px : 2px);
+    drop-shadow-color: Theme.dark ? transparent : Theme.shadow-soft;
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    card-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
+
     VerticalLayout {
-        alignment: center;
-        Button { text: root.action; min-width: 84px; clicked => { root.clicked(); } }
+        padding: 18px;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
+                background: root.bg;
+                border-width: Theme.dark ? 1px : 0px;
+                border-color: root.fg.with-alpha(0.22);
+                Icon { source: root.icon; tint: root.fg; width: 20px; height: 20px; }
+            }
+        }
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: start;
+            spacing: 6px;
+            Label { text: root.name; font-size: 15.5px; font-weight: 700; }
+            Label { text: root.text; muted: true; font-size: 13px; wrap: word-wrap; vertical-alignment: top; }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                soft: true;
+                height: 30px;
+                min-width: 80px;
+                text: root.action;
+                clicked => { root.clicked(); }
+            }
+        }
     }
 }
 
 export component ToolsPage inherits VerticalLayout {
-    padding: Theme.s6;
+    padding: Theme.s5;
     spacing: Theme.s4;
     Header { text: @tr("Tools"); }
-    Panel {
+    HorizontalLayout {
         vertical-stretch: 0;
-        VerticalLayout {
-            Tool {
-                name: @tr("Hosts file");
-                text: @tr("Point domain names at this computer");
-                action: @tr("Edit");
-                clicked => { Api.hosts-open(); }
-            }
-            Line { }
-            Tool {
-                name: @tr("MySQL password");
-                text: @tr("Set a new password for root, without knowing the old one");
-                action: @tr("Reset");
-                clicked => { Api.mysql-open(); }
-            }
-            Line { }
-            Tool {
-                name: @tr("Ports in use");
-                text: @tr("See which program listens on a TCP port, and end it");
-                action: @tr("Show");
-                clicked => { Api.port-search = ""; Api.ports-reload(); Api.dialog = Dialog.ports; }
-            }
+        spacing: 12px;
+        ToolCard {
+            name: @tr("Hosts file");
+            text: @tr("Point domain names at this computer");
+            action: @tr("Edit");
+            icon: @image-url("../assets/icons/hosts.svg");
+            fg: Theme.brand-nginx;
+            bg: Theme.brand-nginx-bg;
+            clicked => { Api.hosts-open(); }
+        }
+        ToolCard {
+            name: @tr("MySQL password");
+            text: @tr("Set a new password for root, without knowing the old one");
+            action: @tr("Reset");
+            icon: @image-url("../assets/icons/key.svg");
+            fg: Theme.brand-mysql;
+            bg: Theme.brand-mysql-bg;
+            clicked => { Api.mysql-open(); }
+        }
+        ToolCard {
+            name: @tr("Ports in use");
+            text: @tr("See which program listens on a TCP port, and end it");
+            action: @tr("Show");
+            icon: @image-url("../assets/icons/ports.svg");
+            fg: Theme.brand-php;
+            bg: Theme.brand-php-bg;
+            clicked => { Api.port-search = ""; Api.ports-reload(); Api.dialog = Dialog.ports; }
         }
     }
     Rectangle { vertical-stretch: 1; }
@@ -65,7 +117,7 @@ export component HostsDialog inherits Modal {
     closed => { Api.dialog = Dialog.none; }
     Editor { text <=> Api.hosts-text; }
     Actions {
-        Button { text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button { soft: true; text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
         Button { primary: true; text: @tr("Save"); enabled: !Api.working; clicked => { Api.hosts-save(); } }
     }
 }
@@ -79,7 +131,7 @@ export component MysqlDialog inherits Modal {
     Field { label: @tr("New password"); Input { label: @tr("New password"); text <=> Api.mysql-password; accepted => { Api.mysql-reset(); } } }
     Label { text: @tr("MySQL restarts if it is running."); muted: true; wrap: word-wrap; }
     Actions {
-        Button { text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button { soft: true; text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
         Button {
             primary: true;
             text: Api.working ? @tr("Working…") : @tr("Set password");
@@ -103,35 +155,44 @@ export component PortsDialog inherits Modal {
             text <=> Api.port-search;
             edited => { Api.ports-reload(); }
         }
-        Button { text: @tr("Refresh"); icon: @image-url("../assets/icons/restart.svg"); clicked => { Api.ports-reload(); } }
+        Button { soft: true; text: @tr("Refresh"); icon: @image-url("../assets/icons/restart.svg"); clicked => { Api.ports-reload(); } }
     }
     Panel {
         vertical-stretch: 1;
+        clip: true;
         if Api.ports.length == 0: Empty { text: @tr("Nothing found."); }
         if Api.ports.length > 0: ListView {
             for row in Api.ports: Rectangle {
-                height: 44px;
+                height: 52px;
                 HorizontalLayout {
                     padding-left: Theme.s4;
                     padding-right: Theme.s4;
                     spacing: Theme.s3;
-                    Label { text: row.port; font-weight: 600; width: 56px; }
-                    Label { text: row.address; muted: true; width: 110px; }
-                    Label { text: row.pid; muted: true; width: 56px; }
+                    VerticalLayout {
+                        alignment: center;
+                        width: 74px;
+                        HorizontalLayout {
+                            alignment: start;
+                            TagPill { text: ":" + row.port; mono: true; fg: Theme.text; bg: Theme.subtle; }
+                        }
+                    }
+                    Label { text: row.address; mono: true; muted: true; font-size: 13px; width: 120px; }
+                    Label { text: row.pid; mono: true; muted: true; font-size: 13px; width: 60px; }
                     VerticalLayout {
                         alignment: center;
                         horizontal-stretch: 1;
                         min-width: 0px;
                         preferred-width: 0px;
-                        Label { text: row.program == "" ? @tr("System") : row.program; muted: row.program == ""; }
-                        if row.path != "": Label { text: row.path; muted: true; font-size: Theme.small; }
+                        spacing: 1px;
+                        Label { text: row.program == "" ? @tr("System") : row.program; font-weight: 600; muted: row.program == ""; }
+                        if row.path != "": Label { text: row.path; muted: true; font-size: 12.5px; }
                     }
                     VerticalLayout {
                         alignment: center;
                         HorizontalLayout {
-                            spacing: Theme.s2;
-                            Button { text: @tr("Folder"); enabled: row.path != ""; clicked => { Api.port-folder(row.path); } }
-                            Button { danger: true; text: @tr("End"); enabled: row.path != ""; clicked => { Api.port-kill(row.pid); } }
+                            spacing: 6px;
+                            Button { soft: true; height: 30px; text: @tr("Folder"); enabled: row.path != ""; clicked => { Api.port-folder(row.path); } }
+                            Button { ghost: true; danger: true; height: 30px; text: @tr("End"); enabled: row.path != ""; clicked => { Api.port-kill(row.pid); } }
                         }
                     }
                 }

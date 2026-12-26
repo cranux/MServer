@@ -1,10 +1,10 @@
 import { Theme } from "theme.slint";
 import { Api } from "api.slint";
-import { Label, Button, Panel, Line, Header } from "widgets.slint";
+import { Label, Button, TagPill, Panel, Line, Header } from "widgets.slint";
 import { AboutSlint } from "std-widgets.slint";
 
 export component AboutPage inherits VerticalLayout {
-    padding: Theme.s6;
+    padding: Theme.s5;
     spacing: Theme.s4;
     Header { text: @tr("About"); }
     Panel {
@@ -18,17 +18,30 @@ export component AboutPage inherits VerticalLayout {
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    spacing: Theme.s1;
-                    Label { text: "MServer " + Api.version; font-size: Theme.title; font-weight: 600; }
+                    spacing: 4px;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        Label { text: "MServer"; font-size: Theme.title; font-weight: 700; }
+                        VerticalLayout {
+                            alignment: center;
+                            TagPill {
+                                text: "v" + Api.version;
+                                mono: true;
+                                fg: Theme.dark ? Theme.accent.brighter(55%) : Theme.accent;
+                                bg: Theme.accent.with-alpha(Theme.dark ? 0.22 : 0.10);
+                            }
+                        }
+                    }
                     Label { text: @tr("Nginx, PHP, MySQL and Redis on your own computer"); muted: true; }
                 }
             }
             Line { }
             HorizontalLayout {
                 spacing: Theme.s3;
-                Label { text: @tr("Data folder"); muted: true; width: 130px; }
-                Label { text: Api.data-dir; horizontal-stretch: 1; }
-                Button { text: @tr("Open"); clicked => { Api.open-data-dir(); } }
+                Label { text: @tr("Data folder"); muted: true; width: 120px; }
+                Label { text: Api.data-dir; mono: true; font-size: 13px; horizontal-stretch: 1; }
+                Button { soft: true; height: 30px; text: @tr("Open"); clicked => { Api.open-data-dir(); } }
             }
             Label {
                 text: @tr("Programs are downloaded from their makers and keep their own licences.");

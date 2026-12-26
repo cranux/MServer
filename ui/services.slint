@@ -1,52 +1,250 @@
 import { Theme } from "theme.slint";
-import { Api, ServiceRow } from "api.slint";
-import { Label, Button, MenuButton, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
+import { Api, ServiceRow, ServicePair } from "api.slint";
+import {
+    Icon, Label, Button, IconButton, IconMenuButton,
+    BrandBadge, StatusPill, TagPill, Panel, Line, Empty, ScrollView
+} from "widgets.slint";
 
-component Row inherits Rectangle {
+/// Clickable or static monospace port pill inside the top runtime banner.
+component BannerPortChip inherits Rectangle {
+    in property <string> port;
+    in property <bool> clickable;
+    callback clicked;
+
+    height: 26px;
+    border-radius: 6px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    background: root.clickable && chip-touch.has-hover
+        ? (Theme.dark ? #233831 : #d9f7ea)
+        : (Theme.dark ? #192623 : #ffffff);
+    border-width: 1px;
+    border-color: root.clickable
+        ? Theme.good-line
+        : (Theme.dark ? #2a3342 : #e4e9f0);
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        alignment: center;
+        Text {
+            text: ":" + root.port;
+            font-family: Theme.mono-font;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: root.clickable ? Theme.good : Theme.text;
+            vertical-alignment: center;
+        }
+        if root.clickable: VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("../assets/icons/external.svg"); tint: Theme.good; width: 11px; height: 11px; }
+        }
+    }
+
+    chip-touch := TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A3-style spacious service card on A1's crisp pure-white surface.
+component ServiceCard inherits Rectangle {
     in property <ServiceRow> data;
     in property <bool> locked;
-    height: 52px;
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s4;
-        spacing: Theme.s2;
-        VerticalLayout {
-            alignment: center;
-            padding-right: Theme.s1;
-            Rectangle {
-                width: 8px;
-                height: 8px;
-                border-radius: 4px;
-                background: root.data.running ? Theme.good : Theme.muted.with-alpha(0.5);
+    property <bool> is-nginx: root.data.brand == "nginx";
+
+    height: 124px;
+    horizontal-stretch: 1;
+    border-radius: Theme.card-radius;
+    background: Theme.dark
+        ? (card-hover.has-hover ? #1d2331 : #181d28)
+        : (card-hover.has-hover ? #fafcff : #ffffff);
+    border-width: 1px;
+    border-color: root.data.running && !root.data.busy
+        ? (card-hover.has-hover ? Theme.good.with-alpha(0.45) : (Theme.dark ? #253835 : #dceee6))
+        : (card-hover.has-hover ? Theme.accent.with-alpha(0.35) : Theme.line);
+    drop-shadow-blur: Theme.dark ? 0px : (card-hover.has-hover ? 14px : 8px);
+    drop-shadow-offset-y: Theme.dark ? 0px : (card-hover.has-hover ? 4px : 2px);
+    drop-shadow-color: Theme.dark ? transparent : (card-hover.has-hover ? Theme.shadow : Theme.shadow-soft);
+    animate background { duration: 130ms; }
+    animate border-color { duration: 150ms; }
+
+    card-hover := TouchArea { }
+
+    VerticalLayout {
+        padding: 14px;
+        padding-bottom: 12px;
+        spacing: 12px;
+
+        // Top: Brand medallion + two-line title/subtitle + semantic status pill.
+        HorizontalLayout {
+            spacing: 11px;
+            VerticalLayout {
+                alignment: center;
+                BrandBadge {
+                    brand: root.data.brand;
+                    size: 36px;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                spacing: 2px;
+                Label { text: root.data.label; font-size: 15px; font-weight: 700; }
+                if root.data.subtitle != "": Label { text: root.data.subtitle; muted: true; font-size: 12.5px; }
+            }
+            VerticalLayout {
+                alignment: start;
+                StatusPill {
+                    running: root.data.running;
+                    busy: root.data.busy;
+                    text: root.data.busy ? @tr("Working…") : root.data.running ? @tr("Running") : @tr("Stopped");
+                }
             }
         }
-        Label { text: root.data.label; font-weight: 600; min-width: 130px; horizontal-stretch: 2; }
-        Label { text: root.data.port; muted: true; width: 60px; horizontal-stretch: 0; }
-        Label {
-            text: root.data.busy ? @tr("Working…") : root.data.running ? @tr("Running") : @tr("Stopped");
-            color: root.data.running && !root.data.busy ? Theme.good : Theme.muted;
-            min-width: 80px;
+
+        Line { }
+
+        // Bottom: Large bold tabular monospace port + clean primary/ghost action bar.
+        HorizontalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 6px;
+                if root.data.port != "": Rectangle {
+                    height: 28px;
+                    border-radius: 6px;
+                    background: root.is-nginx && Api.has-localhost && port-touch.has-hover ? Theme.good-bg : transparent;
+                    HorizontalLayout {
+                        padding-left: 2px;
+                        padding-right: 6px;
+                        spacing: 4px;
+                        alignment: center;
+                        Text {
+                            text: ":" + root.data.port;
+                            font-family: Theme.mono-font;
+                            font-size: 16px;
+                            font-weight: 700;
+                            color: root.data.running ? Theme.text : Theme.muted;
+                            vertical-alignment: center;
+                        }
+                        if root.is-nginx && Api.has-localhost && root.data.running: VerticalLayout {
+                            alignment: center;
+                            Icon { source: @image-url("../assets/icons/external.svg"); tint: Theme.good; width: 12px; height: 12px; }
+                        }
+                    }
+                    port-touch := TouchArea {
+                        enabled: root.is-nginx && Api.has-localhost;
+                        mouse-cursor: self.enabled ? pointer : default;
+                        clicked => { Api.open-localhost(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 4px;
+                    Button {
+                        text: root.data.running ? @tr("Stop") : @tr("Start");
+                        icon: root.data.running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
+                        primary: !root.data.running;
+                        soft: root.data.running;
+                        enabled: !root.data.busy && !root.locked && (root.data.running || root.data.can-start);
+                        height: 30px;
+                        min-width: 76px;
+                        clicked => { Api.service(root.data.name, root.data.running ? "stop" : "start"); }
+                    }
+                    IconButton {
+                        size: 30px;
+                        icon: @image-url("../assets/icons/restart.svg");
+                        label: @tr("Restart");
+                        enabled: root.data.running && root.data.can-start && !root.data.busy && !root.locked;
+                        clicked => { Api.service(root.data.name, "restart"); }
+                    }
+                    IconMenuButton {
+                        size: 30px;
+                        icon: @image-url("../assets/icons/folder.svg");
+                        label: @tr("Files");
+                        items: root.data.files;
+                        picked(i) => { Api.service-file(root.data.name, i); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Compact full-width pure-white row for local services already installed on this computer.
+component LocalServiceRow inherits Rectangle {
+    in property <ServiceRow> data;
+    height: 62px;
+    background: row-hover.has-hover ? Theme.subtle.with-alpha(0.7) : transparent;
+    animate background { duration: 110ms; }
+    row-hover := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            BrandBadge {
+                brand: root.data.brand;
+                size: 32px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
             horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            spacing: 2px;
+            Label { text: root.data.label; font-weight: 600; }
+            if root.data.subtitle != "": Label { text: root.data.subtitle; muted: true; font-size: 12.5px; }
+        }
+        if root.data.port != "": VerticalLayout {
+            alignment: center;
+            TagPill { text: ":" + root.data.port; mono: true; fg: Theme.text; bg: Theme.subtle; }
+        }
+        VerticalLayout {
+            alignment: center;
+            StatusPill {
+                running: root.data.running;
+                busy: root.data.busy;
+                text: root.data.busy ? @tr("Working…") : root.data.running ? @tr("Running") : @tr("Stopped");
+            }
         }
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
-                spacing: Theme.s2;
+                spacing: 4px;
                 Button {
                     text: root.data.running ? @tr("Stop") : @tr("Start");
                     icon: root.data.running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
-                    enabled: !root.data.busy && !root.locked && (root.data.running || root.data.can-start);
-                    min-width: 84px;
+                    primary: !root.data.running;
+                    soft: root.data.running;
+                    enabled: !root.data.busy && (root.data.running || root.data.can-start);
+                    height: 30px;
+                    min-width: 76px;
                     clicked => { Api.service(root.data.name, root.data.running ? "stop" : "start"); }
                 }
-                Button {
-                    text: @tr("Restart");
+                IconButton {
+                    size: 30px;
                     icon: @image-url("../assets/icons/restart.svg");
-                    enabled: root.data.running && root.data.can-start && !root.data.busy && !root.locked;
+                    label: @tr("Restart");
+                    enabled: root.data.running && root.data.can-start && !root.data.busy;
                     clicked => { Api.service(root.data.name, "restart"); }
                 }
-                MenuButton {
-                    text: @tr("Files");
+                IconMenuButton {
+                    size: 30px;
+                    icon: @image-url("../assets/icons/folder.svg");
+                    label: @tr("Files");
                     items: root.data.files;
                     picked(i) => { Api.service-file(root.data.name, i); }
                 }
@@ -56,73 +254,183 @@ component Row inherits Rectangle {
 }
 
 export component ServicesPage inherits VerticalLayout {
-    padding: Theme.s6;
+    padding: Theme.s5;
+    padding-right: 0px;
     spacing: Theme.s4;
-    Header {
-        text: @tr("Services");
-        Button {
-            text: @tr("Data folder");
-            icon: @image-url("../assets/icons/folder.svg");
-            clicked => { Api.open-data-dir(); }
-        }
-        if Api.has-localhost: Button {
-            text: @tr("Open localhost");
-            clicked => { Api.open-localhost(); }
-        }
-        if Api.services.length > 0 && !Api.by-windows: Button {
-            primary: true;
-            enabled: !Api.one-click-busy;
-            text: Api.any-running ? @tr("Stop all") : @tr("Start all");
-            icon: Api.any-running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
-            clicked => { Api.one-click(!Api.any-running); }
+
+    // A3 Hero Runtime Banner rendered in A1 pure-white luminous palette.
+    VerticalLayout {
+        padding-right: Theme.s5;
+        banner := Rectangle {
+            min-height: 76px;
+            border-radius: Theme.card-radius;
+            border-width: 1px;
+            border-color: Api.running-count > 0 ? Theme.good-line : Theme.line;
+            background: Api.running-count > 0
+                ? (Theme.dark
+                    ? @linear-gradient(108deg, #102a22 0%, #151c26 48%, #181d28 100%)
+                    : @linear-gradient(108deg, #ecfdf5 0%, #f6fefb 36%, #f8fafc 100%))
+                : (Theme.dark
+                    ? @linear-gradient(108deg, #171c26 0%, #141821 100%)
+                    : @linear-gradient(108deg, #f6f8fb 0%, #ffffff 100%));
+
+            HorizontalLayout {
+                padding: 16px;
+                padding-left: 18px;
+                padding-right: 16px;
+                spacing: Theme.s4;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Text {
+                            text: Api.total-count == 0
+                                ? @tr("Services")
+                                : Api.running-count > 0
+                                    ? Api.running-count + "/" + Api.total-count + " " + @tr("Services running")
+                                    : @tr("All services stopped");
+                            color: Theme.text;
+                            font-size: 18.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // Active port pills row (clickable localhost + monospace ports).
+                    HorizontalLayout {
+                        spacing: 0px;
+                        alignment: start;
+                        if Api.has-localhost && Api.running-count == 0: HorizontalLayout {
+                            padding-right: 6px;
+                            BannerPortChip {
+                                port: Api.localhost-port;
+                                clickable: true;
+                                clicked => { Api.open-localhost(); }
+                            }
+                        }
+                        for s in Api.services: HorizontalLayout {
+                            if s.running && s.port != "": HorizontalLayout {
+                                padding-right: 6px;
+                                BannerPortChip {
+                                    port: s.port;
+                                    clickable: s.brand == "nginx" && Api.has-localhost;
+                                    clicked => { Api.open-localhost(); }
+                                }
+                            }
+                        }
+                        if Api.total-count > 0 && Api.running-count == 0 && !Api.has-localhost: Label {
+                            text: @tr("Click Start all or start any service below");
+                            muted: true;
+                            font-size: 13px;
+                        }
+                        if Api.total-count == 0: Label {
+                            text: @tr("Nginx, PHP, MySQL and Redis on your own computer");
+                            muted: true;
+                            font-size: 13px;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            ghost: true;
+                            height: 34px;
+                            text: @tr("Data folder");
+                            icon: @image-url("../assets/icons/folder.svg");
+                            clicked => { Api.open-data-dir(); }
+                        }
+                        if Api.services.length > 0 && !Api.by-windows: Button {
+                            primary: true;
+                            enabled: !Api.one-click-busy;
+                            height: 34px;
+                            text: Api.any-running ? @tr("Stop all") : @tr("Start all");
+                            icon: Api.any-running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
+                            clicked => { Api.one-click(!Api.any-running); }
+                        }
+                    }
+                }
+            }
         }
     }
-    if Api.loaded && Api.services.length == 0 && Api.local-services.length == 0: Panel {
+
+    if Api.loaded && Api.services.length == 0 && Api.local-services.length == 0: VerticalLayout {
         vertical-stretch: 1;
-        Empty {
-            text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start.");
-            Button {
-                primary: true;
-                text: @tr("Choose software");
-                clicked => { Api.store-filter = 1; Api.page = 2; }
+        padding-right: Theme.s5;
+        Panel {
+            vertical-stretch: 1;
+            Empty {
+                text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start.");
+                Button {
+                    primary: true;
+                    text: @tr("Choose software");
+                    clicked => { Api.store-filter = 1; Api.page = 2; }
+                }
             }
         }
     }
-    if Api.by-windows: Panel {
-        vertical-stretch: 0;
-        HorizontalLayout {
-            padding: Theme.s3;
-            padding-left: Theme.s4;
-            spacing: Theme.s3;
-            Label {
-                text: @tr("The Windows service runs these programs. Stop it to control them here.");
-                horizontal-stretch: 1;
-                wrap: word-wrap;
+
+    if Api.by-windows: VerticalLayout {
+        padding-right: Theme.s5;
+        Rectangle {
+            border-radius: Theme.card-radius;
+            background: Theme.warn-bg;
+            border-width: 1px;
+            border-color: Theme.warn.with-alpha(0.3);
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 16px;
+                spacing: Theme.s3;
+                Label {
+                    text: @tr("The Windows service runs these programs. Stop it to control them here.");
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+                Button { text: @tr("Stop the Windows service"); clicked => { Api.winservice-stop(); } }
             }
-            Button { text: @tr("Stop the Windows service"); clicked => { Api.winservice-stop(); } }
         }
     }
+
     if Api.services.length + Api.local-services.length > 0: ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            spacing: Theme.s4;
-            if Api.services.length > 0: Panel {
-                VerticalLayout {
-                    for row[i] in Api.services: VerticalLayout {
-                        if i > 0: Line { }
-                        Row { data: row; locked: Api.by-windows; }
-                    }
-                }
+            spacing: 12px;
+            padding-right: Theme.s5;
+            padding-bottom: Theme.s3;
+
+            // A3 2-column rich service cards grid.
+            for pair in Api.service-pairs: HorizontalLayout {
+                spacing: 12px;
+                ServiceCard { data: pair.left; locked: Api.by-windows; }
+                if pair.has-right: ServiceCard { data: pair.right; locked: Api.by-windows; }
+                if !pair.has-right: Rectangle { horizontal-stretch: 1; }
             }
+
+            // Local services strip cleanly tucked below.
             if Api.local-services.length > 0: VerticalLayout {
-                spacing: Theme.s2;
-                Label { text: @tr("Already on this computer"); muted: true; font-size: Theme.small; font-weight: 600; height: 18px; }
+                padding-top: 6px;
+                spacing: 8px;
+                Label {
+                    text: @tr("Already on this computer");
+                    muted: true;
+                    font-size: 13px;
+                    font-weight: 600;
+                    height: 20px;
+                }
                 Panel {
+                    clip: true;
                     VerticalLayout {
                         for row[i] in Api.local-services: VerticalLayout {
                             if i > 0: Line { }
-                            Row { data: row; }
+                            LocalServiceRow { data: row; }
                         }
                     }
                 }

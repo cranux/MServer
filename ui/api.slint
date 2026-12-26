@@ -3,12 +3,20 @@
 export struct ServiceRow {
     name: string,
     label: string,
+    subtitle: string,
+    brand: string,
     port: string,
     running: bool,
     busy: bool,
     can-start: bool,
     // "Open folder", then its config and log files.
     files: [string],
+}
+
+export struct ServicePair {
+    left: ServiceRow,
+    has-right: bool,
+    right: ServiceRow,
 }
 
 export struct NodeRow {
@@ -83,6 +91,7 @@ export struct SiteForm {
 export struct AppRow {
     name: string,
     version: string,
+    latest: string,
     installed: bool,
     busy: bool,
     can-cancel: bool,
@@ -158,6 +167,7 @@ export global Api {
     in property <string> website-default;
 
     in-out property <int> page;
+    in-out property <bool> sidebar-collapsed;
     in-out property <Dialog> dialog;
     // The dialog's work is under way.
     in-out property <bool> working;
@@ -175,9 +185,13 @@ export global Api {
     // ---- services ----
     in property <bool> loaded;
     in property <[ServiceRow]> services;
+    in property <[ServicePair]> service-pairs;
+    in property <int> running-count;
+    in property <int> total-count;
     in property <bool> any-running;
     in property <bool> one-click-busy;
     in property <bool> has-localhost;
+    in property <string> localhost-port: "80";
     // The Windows service runs them, so they cannot be controlled one by one.
     in property <bool> by-windows;
     callback winservice-stop();
@@ -247,6 +261,7 @@ export global Api {
     in property <[AppRow]> apps;
     callback store-reload();
     callback app-install(name: string);
+    callback app-upgrade(name: string);
     callback app-cancel(name: string);
     callback app-uninstall(name: string);
     callback app-folder(name: string);

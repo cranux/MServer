@@ -65,7 +65,10 @@ pub fn scan(ctx: &Ctx) {
         ctx.scanning.store(false, Ordering::Relaxed);
         store(&ctx);
         ctx.wake();
-        on_ui(&ctx, |_, _, api| api.set_scanning(false));
+        on_ui(&ctx, |ctx, _, api| {
+            api.set_scanning(false);
+            crate::store::reload(ctx);
+        });
     });
 }
 
@@ -127,9 +130,19 @@ fn upgrade(ctx: &Ctx, id: &str) {
     if lock(&ctx.busy).contains(&id) {
         return;
     }
-    with_busy(ctx, vec![id.clone()], move |ctx| {
+    let mut busy = vec![id.clone()];
+    if let Ok(f) = find(ctx, &id) {
+        busy.extend(
+            mserver_core::catalog::all()
+                .into_iter()
+                .filter(|a| f.matches_app(&ctx.paths, a))
+                .map(|a| a.name),
+        );
+    }
+    with_busy(ctx, busy, move |ctx| {
         let f = find(ctx, &id)?;
-        let r = local::upgrade(&f, &|line| {
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let r = local::upgrade(&ctx.paths, &f, &cancel, &|line| {
             lock(&ctx.local_status).insert(id.clone(), line.to_string());
             ctx.wake();
         });
@@ -217,20 +230,40 @@ pub fn show(api: &Api, rows: &[Row]) {
         .iter()
         .filter(|r| r.found.server && !r.ours)
         .enumerate()
-        .map(|(i, r)| ServiceRow {
-            name: r.found.id.as_str().into(),
-            label: if r.found.kind.is_empty() || r.found.name.contains(char::is_numeric) {
-                r.found.name.clone()
+        .map(|(i, r)| {
+            let origin = match r.found.origin {
+                Origin::Brew { .. } => "Homebrew".to_string(),
+                Origin::WinService(_) => msg!("Windows 服务", "Windows service", "Service Windows"),
+                Origin::Plain => String::new(),
+            };
+            let subtitle = match (origin.is_empty(), r.found.version.is_empty()) {
+                (false, false) => format!("{origin} · {}", r.found.version),
+                (false, true) => origin,
+                (true, false) => r.found.version.clone(),
+                (true, true) => String::new(),
+            };
+            let brand = if r.found.kind.is_empty() {
+                crate::services::brand_of(&r.found.name)
             } else {
-                format!("{} {}", r.found.name, r.found.version)
+                crate::services::brand_of(&r.found.kind)
+            };
+            ServiceRow {
+                name: r.found.id.as_str().into(),
+                label: if r.found.kind.is_empty() || r.found.name.contains(char::is_numeric) {
+                    r.found.name.clone()
+                } else {
+                    format!("{} {}", r.found.name, r.found.version)
+                }
+                .trim()
+                .into(),
+                subtitle: subtitle.into(),
+                brand: brand.into(),
+                port: port(r).into(),
+                running: r.state.running,
+                busy: r.busy,
+                can_start: r.found.can_start(),
+                files: files(old.row_data(i).map(|o| o.files), r),
             }
-            .trim()
-            .into(),
-            port: port(r).into(),
-            running: r.state.running,
-            busy: r.busy,
-            can_start: r.found.can_start(),
-            files: files(old.row_data(i).map(|o| o.files), r),
         })
         .collect();
     app::sync(old, list, |m| api.set_local_services(m));

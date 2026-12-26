@@ -4,9 +4,10 @@ import { Label, Button, Panel, Line, Header, Input, Select, Switch, Segments, Ch
 
 component Section inherits VerticalLayout {
     in property <string> title;
-    spacing: Theme.s2;
-    Label { text: root.title; muted: true; font-size: Theme.small; font-weight: 600; height: 18px; }
+    spacing: 6px;
+    Label { text: root.title; muted: true; font-size: 13px; font-weight: 600; height: 20px; }
     Panel {
+        clip: true;
         VerticalLayout {
             padding-top: Theme.s1;
             padding-bottom: Theme.s1;
@@ -20,7 +21,7 @@ component Item inherits HorizontalLayout {
     in property <string> label;
     in property <string> hint;
     in property <length> control-width;
-    min-height: 46px;
+    min-height: 52px;
     padding-left: Theme.s4;
     padding-right: Theme.s4;
     spacing: Theme.s4;
@@ -28,8 +29,8 @@ component Item inherits HorizontalLayout {
         alignment: center;
         horizontal-stretch: 1;
         spacing: 2px;
-        Label { text: root.label; }
-        if root.hint != "": Label { text: root.hint; muted: true; font-size: Theme.small; }
+        Label { text: root.label; font-weight: 500; }
+        if root.hint != "": Label { text: root.hint; muted: true; font-size: 12.5px; }
     }
     VerticalLayout {
         alignment: center;
@@ -57,16 +58,17 @@ component Chips inherits VerticalLayout {
 }
 
 export component SettingsPage inherits VerticalLayout {
-    padding: Theme.s6;
+    padding: Theme.s5;
     padding-right: 0px;
     spacing: Theme.s4;
-    Header { text: @tr("Settings"); padding-right: Theme.s6; }
+    Header { text: @tr("Settings"); padding-right: Theme.s5; }
     ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
             spacing: Theme.s4;
-            padding-right: Theme.s6;
+            padding-right: Theme.s5;
+            padding-bottom: Theme.s3;
 
             Section {
                 title: @tr("Appearance");
@@ -80,6 +82,7 @@ export component SettingsPage inherits VerticalLayout {
                         picked => { Api.prefs-changed(); }
                     }
                 }
+                Line { }
                 Item {
                     label: @tr("Theme");
                     Segments {
@@ -88,6 +91,7 @@ export component SettingsPage inherits VerticalLayout {
                         picked => { Api.prefs-changed(); }
                     }
                 }
+                Line { }
                 Item {
                     label: @tr("Colour");
                     for c[i] in Api.colors: Rectangle {
@@ -145,8 +149,10 @@ export component SettingsPage inherits VerticalLayout {
                 Item {
                     label: Api.winservice == 2 ? @tr("Installed and running") : Api.winservice == 1 ? @tr("Installed") : @tr("Not installed");
                     hint: @tr("Starts the services above with Windows, before anyone signs in");
-                    Button { text: @tr("Windows services"); clicked => { Api.winservice-manage(); } }
+                    Button { soft: true; text: @tr("Windows services"); clicked => { Api.winservice-manage(); } }
                     Button {
+                        soft: Api.winservice == 0;
+                        ghost: Api.winservice > 0;
                         text: Api.winservice > 0 ? @tr("Remove") : @tr("Install");
                         danger: Api.winservice > 0;
                         enabled: !Api.working;
@@ -179,15 +185,15 @@ export component SettingsPage inherits VerticalLayout {
                 Item {
                     label: @tr("Text editor");
                     hint: Api.prefs.text-editor == "" ? @tr("The system's own") : Api.prefs.text-editor;
-                    if Api.prefs.text-editor != "": Button { text: @tr("Default"); clicked => { Api.clear-editor(); } }
-                    Button { text: @tr("Browse"); clicked => { Api.pick-editor(); } }
+                    if Api.prefs.text-editor != "": Button { ghost: true; text: @tr("Default"); clicked => { Api.clear-editor(); } }
+                    Button { soft: true; text: @tr("Browse"); clicked => { Api.pick-editor(); } }
                 }
                 Line { }
                 Item {
                     label: @tr("Folder for new websites");
                     hint: Api.prefs.website-dir == "" ? Api.website-default : Api.prefs.website-dir;
-                    if Api.prefs.website-dir != "": Button { text: @tr("Default"); clicked => { Api.clear-website-dir(); } }
-                    Button { text: @tr("Browse"); clicked => { Api.pick-website-dir(); } }
+                    if Api.prefs.website-dir != "": Button { ghost: true; text: @tr("Default"); clicked => { Api.clear-website-dir(); } }
+                    Button { soft: true; text: @tr("Browse"); clicked => { Api.pick-website-dir(); } }
                 }
             }
 
@@ -196,17 +202,16 @@ export component SettingsPage inherits VerticalLayout {
                 Item {
                     label: @tr("Reset configuration files");
                     hint: @tr("Restores the original settings of every installed program; websites and databases stay");
-                    Button { danger: true; text: @tr("Reset"); enabled: !Api.working; clicked => { Api.reset-configs(); } }
+                    Button { ghost: true; danger: true; text: @tr("Reset"); enabled: !Api.working; clicked => { Api.reset-configs(); } }
                 }
                 Line { }
                 Item {
                     label: "MServer";
                     hint: @tr("Running services stay on when MServer exits");
-                    Button { text: @tr("Restart MServer"); clicked => { Api.restart-app(); } }
-                    Button { text: @tr("Exit"); clicked => { Api.exit-app(); } }
+                    Button { soft: true; text: @tr("Restart MServer"); clicked => { Api.restart-app(); } }
+                    Button { ghost: true; text: @tr("Exit"); clicked => { Api.exit-app(); } }
                 }
             }
-            Rectangle { height: Theme.s2; }
         }
     }
 }

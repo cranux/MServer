@@ -196,6 +196,7 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     });
 
     ui.set_ui_font(if cfg!(windows) { "Microsoft YaHei UI" } else { "" }.into());
+    ui.set_mono_font(if cfg!(windows) { "Consolas" } else { "SF Mono" }.into());
     prefs::apply_look(&ctx, &ui, true);
     let api = ui.global::<Api>();
     api.set_windows(cfg!(windows));

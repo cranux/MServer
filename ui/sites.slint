@@ -1,16 +1,20 @@
 import { Theme } from "theme.slint";
 import { Api, SiteRow, Dialog } from "api.slint";
-import { Label, Button, MenuButton, Panel, Line, Header, Empty, Input, Field, Modal, Actions, Select, Switch, Segments, Editor } from "widgets.slint";
-import { ListView } from "std-widgets.slint";
+import {
+    Icon, IconButton, Label, Button, MenuButton, TagPill, Panel, Line,
+    Header, Empty, Input, Field, Modal, Actions, Select, Switch, Segments, Editor, ScrollView
+} from "widgets.slint";
 
 export component SitesPage inherits VerticalLayout {
-    padding: Theme.s6;
+    padding: Theme.s5;
+    padding-right: 0px;
     spacing: Theme.s4;
     Header {
         text: @tr("Websites");
+        padding-right: Theme.s5;
         if Api.site-total > 0: Input {
             horizontal-stretch: 0;
-            width: 200px;
+            width: 210px;
             icon: @image-url("../assets/icons/search.svg");
             placeholder: @tr("Domain, port or note");
             label: @tr("Search");
@@ -24,60 +28,144 @@ export component SitesPage inherits VerticalLayout {
             clicked => { Api.site-new(); }
         }
     }
-    Panel {
+    if Api.sites.length == 0: VerticalLayout {
         vertical-stretch: 1;
-        if Api.sites.length == 0: Empty {
-            text: Api.site-total == 0 ? @tr("No websites yet. Install Nginx, then add the first one.") : @tr("No website matches the search.");
-        }
-        if Api.sites.length > 0: VerticalLayout {
-            padding: 1px;
-            HorizontalLayout {
-                height: 34px;
-                padding-left: Theme.s4;
-                padding-right: Theme.s4;
-                spacing: Theme.s3;
-                Label { text: @tr("Domain"); muted: true; font-size: Theme.small; horizontal-stretch: 3; min-width: 0px; preferred-width: 0px; }
-                Label { text: @tr("Port"); muted: true; font-size: Theme.small; width: 90px; }
-                Label { text: @tr("PHP"); muted: true; font-size: Theme.small; width: 80px; }
-                Label { text: @tr("Note"); muted: true; font-size: Theme.small; horizontal-stretch: 2; min-width: 0px; preferred-width: 0px; }
-                Rectangle { width: 176px; }
+        padding-right: Theme.s5;
+        Panel {
+            vertical-stretch: 1;
+            Empty {
+                text: Api.site-total == 0 ? @tr("No websites yet. Install Nginx, then add the first one.") : @tr("No website matches the search.");
+                if Api.site-total == 0: Button {
+                    primary: true;
+                    text: @tr("Add website");
+                    icon: @image-url("../assets/icons/plus.svg");
+                    clicked => { Api.site-new(); }
+                }
             }
-            Line { }
-            ListView {
-                vertical-stretch: 1;
-                for row in Api.sites: Rectangle {
-                    height: 50px;
-                    HorizontalLayout {
-                        padding-left: Theme.s4;
-                        padding-right: Theme.s4;
-                        spacing: Theme.s3;
-                        VerticalLayout {
-                            horizontal-stretch: 3;
-                            min-width: 0px;
-                            preferred-width: 0px;
-                            alignment: center;
-                            Label { text: row.name; font-weight: 600; }
-                            if row.aliases != "": Label { text: row.aliases; muted: true; font-size: Theme.small; }
+        }
+    }
+    if Api.sites.length > 0: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            padding-right: Theme.s5;
+            padding-bottom: Theme.s3;
+            Panel {
+                clip: true;
+                VerticalLayout {
+                    Rectangle {
+                        height: 36px;
+                        background: Theme.subtle;
+                        HorizontalLayout {
+                            padding-left: Theme.s4;
+                            padding-right: Theme.s4;
+                            spacing: Theme.s3;
+                            Label { text: @tr("Domain"); muted: true; font-size: 12.5px; font-weight: 600; horizontal-stretch: 3; min-width: 0px; preferred-width: 0px; }
+                            Label { text: @tr("Port"); muted: true; font-size: 12.5px; font-weight: 600; width: 128px; }
+                            Label { text: @tr("PHP"); muted: true; font-size: 12.5px; font-weight: 600; width: 84px; }
+                            Label { text: @tr("Note"); muted: true; font-size: 12.5px; font-weight: 600; horizontal-stretch: 2; min-width: 0px; preferred-width: 0px; }
+                            Rectangle { width: 204px; }
                         }
-                        Label { text: row.port + (row.ssl ? "  HTTPS" : ""); width: 90px; }
-                        Label { text: row.php == "" ? @tr("Static") : row.php; muted: row.php == ""; width: 80px; }
-                        Label { text: row.note; muted: true; horizontal-stretch: 2; min-width: 0px; preferred-width: 0px; }
-                        VerticalLayout {
-                            width: 176px;
-                            alignment: center;
+                    }
+                    Line { }
+                    for row[i] in Api.sites: VerticalLayout {
+                        if i > 0: Line { }
+                        Rectangle {
+                            height: 62px;
+                            background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
+                            animate background { duration: 110ms; }
+                            row-touch := TouchArea { }
                             HorizontalLayout {
-                                alignment: end;
-                                spacing: Theme.s2;
-                                Button { text: @tr("Edit"); clicked => { Api.site-open(row.conf); } }
-                                MenuButton {
-                                    text: @tr("More");
-                                    items: Api.site-menu;
-                                    picked(i) => { Api.site-action(row.conf, i); }
+                                padding-left: Theme.s4;
+                                padding-right: Theme.s4;
+                                spacing: Theme.s3;
+                                HorizontalLayout {
+                                    horizontal-stretch: 3;
+                                    min-width: 0px;
+                                    preferred-width: 0px;
+                                    spacing: 10px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 30px;
+                                            height: 30px;
+                                            border-radius: 8px;
+                                            background: row.ssl ? Theme.good-bg : Theme.accent.with-alpha(Theme.dark ? 0.22 : 0.10);
+                                            Icon {
+                                                width: 15px;
+                                                height: 15px;
+                                                source: row.ssl ? @image-url("../assets/icons/lock.svg") : @image-url("../assets/icons/sites.svg");
+                                                tint: row.ssl ? Theme.good : (Theme.dark ? Theme.accent.brighter(55%) : Theme.accent);
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        preferred-width: 0px;
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Label { text: row.name; font-weight: 600; }
+                                        if row.aliases != "": Label { text: row.aliases; muted: true; font-size: 12.5px; }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    width: 128px;
+                                    spacing: 5px;
+                                    alignment: start;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        TagPill { text: ":" + row.port; mono: true; fg: Theme.text; bg: Theme.subtle; }
+                                    }
+                                    if row.ssl: VerticalLayout {
+                                        alignment: center;
+                                        TagPill { text: "HTTPS"; fg: Theme.good; bg: Theme.good-bg; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    width: 84px;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        TagPill {
+                                            text: row.php == "" ? @tr("Static") : "PHP " + row.php;
+                                            mono: row.php != "";
+                                            fg: row.php == "" ? Theme.muted : Theme.brand-php;
+                                            bg: row.php == "" ? Theme.subtle : Theme.brand-php-bg;
+                                        }
+                                    }
+                                }
+                                Label { text: row.note; muted: true; font-size: 13px; horizontal-stretch: 2; min-width: 0px; preferred-width: 0px; }
+                                VerticalLayout {
+                                    width: 204px;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        alignment: end;
+                                        spacing: 6px;
+                                        IconButton {
+                                            size: 30px;
+                                            icon: @image-url("../assets/icons/external.svg");
+                                            label: @tr("Open in browser");
+                                            clicked => { Api.site-action(row.conf, 0); }
+                                        }
+                                        Button {
+                                            soft: true;
+                                            height: 30px;
+                                            text: @tr("Edit");
+                                            clicked => { Api.site-open(row.conf); }
+                                        }
+                                        MenuButton {
+                                            soft: true;
+                                            height: 30px;
+                                            text: @tr("More");
+                                            items: Api.site-menu;
+                                            picked(i) => { Api.site-action(row.conf, i); }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    Line { y: parent.height - 1px; }
                 }
             }
         }
@@ -109,7 +197,7 @@ component Basics inherits VerticalLayout {
         HorizontalLayout {
             spacing: Theme.s2;
             Input { label: @tr("Website folder"); text <=> Api.site.root; }
-            Button { text: @tr("Browse"); clicked => { Api.pick-site-root(); } }
+            Button { soft: true; text: @tr("Browse"); clicked => { Api.pick-site-root(); } }
         }
     }
     Field {
@@ -133,7 +221,7 @@ export component SiteAdd inherits Modal {
     closed => { Api.dialog = Dialog.none; }
     Basics { }
     Actions {
-        Button { text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button { soft: true; text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
         Button { primary: true; text: @tr("Add"); enabled: !Api.working; clicked => { Api.site-save(); } }
     }
 }
@@ -156,6 +244,7 @@ export component SiteEdit inherits Modal {
         HorizontalLayout {
             alignment: start;
             MenuButton {
+                soft: true;
                 text: @tr("Start from a template");
                 items: Api.rewrite-names;
                 picked(i) => { Api.rewrite-template(i); }
@@ -180,7 +269,7 @@ export component SiteEdit inherits Modal {
             HorizontalLayout {
                 spacing: Theme.s2;
                 Input { label: @tr("Certificate"); placeholder: "*.pem, *.crt"; enabled: Api.site.ssl; text <=> Api.site.cert; }
-                Button { text: @tr("Browse"); enabled: Api.site.ssl; clicked => { Api.pick-cert(); } }
+                Button { soft: true; text: @tr("Browse"); enabled: Api.site.ssl; clicked => { Api.pick-cert(); } }
             }
         }
         Field {
@@ -188,7 +277,7 @@ export component SiteEdit inherits Modal {
             HorizontalLayout {
                 spacing: Theme.s2;
                 Input { label: @tr("Private key"); placeholder: "*.key, *.pem"; enabled: Api.site.ssl; text <=> Api.site.key; }
-                Button { text: @tr("Browse"); enabled: Api.site.ssl; clicked => { Api.pick-key(); } }
+                Button { soft: true; text: @tr("Browse"); enabled: Api.site.ssl; clicked => { Api.pick-key(); } }
             }
         }
         Field {
@@ -201,7 +290,7 @@ export component SiteEdit inherits Modal {
         }
     }
     Actions {
-        Button { text: @tr("Close"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button { soft: true; text: @tr("Close"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
         Button { primary: true; text: @tr("Save"); enabled: !Api.working; clicked => { Api.site-save(); } }
     }
 }

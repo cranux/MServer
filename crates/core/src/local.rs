@@ -687,20 +687,23 @@ impl Found {
         }
     }
 
-    /// Whether MServer's own list of services already has it.
-    pub fn is_ours(&self, paths: &Paths) -> bool {
+    /// Whether this entry is the same Homebrew formula behind `app`.
+    pub fn matches_app(&self, paths: &Paths, app: &crate::catalog::App) -> bool {
         let Origin::Brew { formula, cask: false } = &self.origin else {
             return false;
         };
+        let crate::catalog::Source::Brew(f) = &app.source else {
+            return false;
+        };
         let dir = opt_dir(formula);
-        crate::catalog::all().iter().any(|a| match &a.source {
-            // `php@8.4` is offered by more than one tap, and may only be another name of `php`.
-            crate::catalog::Source::Brew(f) => {
-                (short_name(f) == short_name(formula) || sys::same_path(&a.install_dir(paths), &dir))
-                    && a.installed(paths)
-            }
-            _ => false,
-        })
+        short_name(f) == short_name(formula) || sys::same_path(&app.install_dir(paths), &dir)
+    }
+
+    /// Whether MServer's own list of services already has it.
+    pub fn is_ours(&self, paths: &Paths) -> bool {
+        crate::catalog::all()
+            .iter()
+            .any(|a| self.matches_app(paths, a) && a.installed(paths))
     }
 
     /// The main configuration file, where it can be told.
@@ -1135,22 +1138,52 @@ pub fn check_updates() -> Result<()> {
     brew_run(&["update"])
 }
 
-pub fn upgrade(f: &Found, log: &dyn Fn(&str)) -> Result<()> {
+/// MServer-managed services (catalog or custom) backed by this Homebrew formula.
+fn matching_services(paths: &Paths, formula: &str) -> Vec<crate::Service> {
+    let opt = opt_dir(formula);
+    let cellar = keg(formula);
+    crate::service::all(paths)
+        .into_iter()
+        .filter(|s| {
+            sys::same_path(&s.dir, &opt) || s.exe.starts_with(&opt) || crate::service::real(&s.exe).starts_with(&cellar)
+        })
+        .collect()
+}
+
+pub fn upgrade(paths: &Paths, f: &Found, cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()> {
     let Origin::Brew { formula, cask } = &f.origin else {
         bail!("{}", f.name)
     };
     let mut now = f.clone();
     ask_homebrew(&mut now);
-    let none = AtomicBool::new(false);
     if *cask {
-        return install::brew(&["upgrade", "--cask", formula], &none, log);
+        return install::brew(&["upgrade", "--cask", formula], cancel, log);
     }
-    install::brew(&["upgrade", "--formula", formula], &none, log)?;
+    // Services MServer started itself run from the old Cellar directory; stopping them first
+    // lets `service::stop` find the exact binary and cleanly restart them on the upgraded build.
+    let running: Vec<crate::Service> = if now.started {
+        vec![]
+    } else {
+        matching_services(paths, formula)
+            .into_iter()
+            .filter(|s| crate::service::pid(s).is_some())
+            .collect()
+    };
+    for s in &running {
+        crate::service::stop(s)?;
+    }
+    let r = install::brew(&["upgrade", "--formula", formula], cancel, log);
     // The old version would otherwise keep running, from a folder that is about to go.
-    if now.started {
+    if r.is_ok() && now.started {
         brew_run(&["services", "restart", formula])?;
     }
-    Ok(())
+    for s in &running {
+        let started = crate::service::start(paths, s);
+        if r.is_ok() {
+            started?;
+        }
+    }
+    r
 }
 
 // ---- the last result, so the list is there at once ------------------------------------------
@@ -1374,5 +1407,34 @@ mod tests {
         assert_eq!(f[2].latest, "", "pinned software is not offered");
         assert_eq!((c[0].token.as_str(), c[0].latest.as_str()), ("temurin@21", "21.0.9,10"));
         assert!(parse_brew("", "", Path::new("/")).0.is_empty());
+    }
+
+    #[test]
+    fn homebrew_matches_catalog_app() {
+        let paths = Paths::new(std::env::temp_dir().join("mserver-match-app"));
+        let brew = |formula: &str| Found {
+            id: format!("{PREFIX}brew:{formula}"),
+            name: short_name(formula).into(),
+            kind: String::new(),
+            version: "8.4.5".into(),
+            exe: PathBuf::new(),
+            origin: Origin::Brew {
+                formula: formula.into(),
+                cask: false,
+            },
+            server: true,
+            latest: "8.4.6".into(),
+            launch: None,
+            started: false,
+        };
+        let mac = crate::catalog::macos(true, 15);
+        let php84 = mac.iter().find(|a| a.name == "PHP-8.4").unwrap();
+        let mysql84 = mac.iter().find(|a| a.name == "MySQL-8.4").unwrap();
+        // Matches both shivammathur tap and homebrew-core php@8.4, preserving the user's formula.
+        assert!(brew("shivammathur/php/php@8.4").matches_app(&paths, php84));
+        assert!(brew("php@8.4").matches_app(&paths, php84));
+        assert!(!brew("php@8.3").matches_app(&paths, php84));
+        // Official-archive apps (MySQL on macOS) are never matched to Homebrew formulas.
+        assert!(!brew("mysql@8.4").matches_app(&paths, mysql84));
     }
 }

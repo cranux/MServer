@@ -409,7 +409,8 @@ fn brew(paths: &Paths, formula: &str) -> Result<()> {
         println!("nothing small to upgrade");
         return Ok(());
     };
-    local::upgrade(f, &|line| println!("  {line}"))?;
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    local::upgrade(paths, f, &cancel, &|line| println!("  {line}"))?;
     let new = local::scan(paths, &list);
     let now = new.iter().find(|g| g.id == f.id).context("gone after the upgrade")?;
     println!("upgraded {} {} -> {}", f.name, f.version, now.version);

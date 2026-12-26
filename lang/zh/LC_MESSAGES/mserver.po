@@ -503,3 +503,30 @@ msgstr "处理中…"
 
 msgid "minutes"
 msgstr "分钟"
+
+msgid "Run"
+msgstr "运行"
+
+msgid "Extend"
+msgstr "扩展"
+
+msgid "Expand sidebar"
+msgstr "展开侧栏"
+
+msgid "Collapse sidebar"
+msgstr "收起侧栏"
+
+msgid "No services"
+msgstr "暂无服务"
+
+msgid "Services running"
+msgstr "服务运行中"
+
+msgid "All services stopped"
+msgstr "服务均已停止"
+
+msgid "Click Start all or start any service below"
+msgstr "点击「一键启动」或单独启动下方服务"
+
+msgid "Open in browser"
+msgstr "打开网址"

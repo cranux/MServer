@@ -503,3 +503,30 @@ msgstr "En cours…"
 
 msgid "minutes"
 msgstr "minutes"
+
+msgid "Run"
+msgstr "Exécution"
+
+msgid "Extend"
+msgstr "Extensions"
+
+msgid "Expand sidebar"
+msgstr "Déplier la barre"
+
+msgid "Collapse sidebar"
+msgstr "Replier la barre"
+
+msgid "No services"
+msgstr "Aucun service"
+
+msgid "Services running"
+msgstr "services actifs"
+
+msgid "All services stopped"
+msgstr "Tous les services sont arrêtés"
+
+msgid "Click Start all or start any service below"
+msgstr "Cliquez sur Tout démarrer ou lancez un service ci-dessous"
+
+msgid "Open in browser"
+msgstr "Ouvrir dans le navigateur"

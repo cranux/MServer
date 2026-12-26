@@ -1,7 +1,7 @@
 //! The services page and everything that starts or stops servers.
 
 use crate::app::{self, fail, lock, on_ui, work, Ctx};
-use crate::{winservice, Api, MainWindow, ServiceRow};
+use crate::{winservice, Api, MainWindow, ServicePair, ServiceRow};
 use anyhow::{Context, Result};
 use mserver_core::{local, msg, nginx, service, sys, Service};
 use slint::{ComponentHandle, Model};
@@ -13,10 +13,52 @@ use std::time::Duration;
 struct Row {
     name: String,
     label: String,
+    subtitle: String,
+    brand: String,
     port: String,
     running: bool,
     busy: bool,
     files: Vec<String>,
+}
+
+pub fn brand_of(name: &str) -> &'static str {
+    let low = name.to_ascii_lowercase();
+    if low.starts_with("nginx") {
+        "nginx"
+    } else if low.starts_with("php") {
+        "php"
+    } else if low.starts_with("mysql") || low.starts_with("mariadb") {
+        "mysql"
+    } else if low.starts_with("redis") {
+        "redis"
+    } else if low.starts_with("postgres") {
+        "postgres"
+    } else {
+        "other"
+    }
+}
+
+fn subtitle_of(s: &Service) -> String {
+    if s.custom {
+        return msg!("自定义服务", "Custom service", "Service personnalisé");
+    }
+    match brand_of(&s.name) {
+        "nginx" => {
+            if cfg!(windows) {
+                "HTTP / HTTPS".into()
+            } else {
+                "Homebrew · HTTP / HTTPS".into()
+            }
+        }
+        "php" => msg!(
+            "FastCGI · 网站运行环境",
+            "FastCGI · PHP runtime",
+            "FastCGI · Moteur PHP"
+        ),
+        "mysql" => msg!("关系型数据库 · InnoDB", "Database · InnoDB", "Base de données · InnoDB"),
+        "redis" => msg!("内存缓存", "In-memory cache", "Cache en mémoire"),
+        _ => String::new(),
+    }
 }
 
 pub fn connect(ctx: &Ctx, ui: &MainWindow) {
@@ -150,8 +192,8 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
     let mut seen = None;
     let (mut running, mut by_windows, mut states) = (vec![], false, vec![]);
     loop {
-        let page = ctx.page.load(Ordering::Relaxed);
-        let watching = app::is_visible(&ctx) && (page == 0 || page == crate::local::PAGE);
+        // Keep the sidebar health pill current on every page while the window is visible.
+        let watching = app::is_visible(&ctx);
         if shown.is_some() {
             if watching {
                 let _ = wake.recv_timeout(Duration::from_secs(4));
@@ -189,6 +231,8 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             .map(|(s, on)| Row {
                 name: s.name.clone(),
                 label: s.label.clone(),
+                subtitle: subtitle_of(s),
+                brand: brand_of(&s.name).into(),
                 port: s.port.map(|p| p.to_string()).unwrap_or_default(),
                 running: *on,
                 busy: busy.contains(&s.name),
@@ -198,17 +242,22 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             })
             .collect();
         let localhost = nginx::localhost(&ctx.paths).is_some();
+        let localhost_port = nginx::default_port(&ctx.paths).to_string();
         let found = crate::local::rows(&ctx, &found, &states, &busy);
         let one_click_busy = ctx.one_click_busy.load(Ordering::Relaxed);
-        let now = (rows, one_click_busy, localhost, by_windows, found);
+        let now = (rows, one_click_busy, localhost, localhost_port, by_windows, found);
         if shown.as_ref() == Some(&now) {
             continue;
         }
         shown = Some(now.clone());
         on_ui(&ctx, move |ctx, _, api| {
             let one_click = service::one_click(&ctx.paths, &ctx.settings());
-            let (rows, busy, localhost, by_windows, found) = now;
+            let (rows, busy, localhost, localhost_port, by_windows, found) = now;
             crate::local::show(&api, &found);
+            let running_count = rows.iter().filter(|r| r.running).count() as i32;
+            let total_count = rows.len() as i32;
+            api.set_running_count(running_count);
+            api.set_total_count(total_count);
             api.set_any_running(
                 rows.iter()
                     .any(|r| r.running && one_click.iter().any(|s| s.name == r.name)),
@@ -216,6 +265,7 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             show(&api, rows);
             api.set_one_click_busy(busy);
             api.set_has_localhost(localhost);
+            api.set_localhost_port(localhost_port.into());
             api.set_by_windows(by_windows);
             api.set_loaded(true);
         });
@@ -230,6 +280,8 @@ fn show(api: &Api, rows: Vec<Row>) {
         .map(|(i, r)| ServiceRow {
             name: r.name.into(),
             label: r.label.into(),
+            subtitle: r.subtitle.into(),
+            brand: r.brand.into(),
             port: r.port.into(),
             running: r.running,
             busy: r.busy,
@@ -237,7 +289,16 @@ fn show(api: &Api, rows: Vec<Row>) {
             files: app::keep_strings(old.row_data(i).map(|o| o.files), r.files),
         })
         .collect();
+    let pairs: Vec<ServicePair> = rows
+        .chunks(2)
+        .map(|c| ServicePair {
+            left: c[0].clone(),
+            has_right: c.len() > 1,
+            right: c.get(1).cloned().unwrap_or_default(),
+        })
+        .collect();
     app::sync(old, rows, |m| api.set_services(m));
+    app::sync(api.get_service_pairs(), pairs, |m| api.set_service_pairs(m));
 }
 
 /// Restarts the chosen services at a fixed interval.

@@ -4,7 +4,7 @@ use crate::app::{self, fail, lock, on_ui, toast, work, Ctx};
 use crate::{Api, AppRow, Dialog, ExtRow, MainWindow};
 use anyhow::{Context, Result};
 use mserver_core::install::{self, Step};
-use mserver_core::{catalog, custom, msg, nginx, php, service, sys, App, Kind};
+use mserver_core::{catalog, custom, local, msg, nginx, php, service, sys, App, Kind};
 use slint::ComponentHandle;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,6 +27,12 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     api.on_app_install(move |name| {
         if let Some(app) = catalog::find(&name) {
             start_install(&c, app);
+        }
+    });
+    let c = ctx.clone();
+    api.on_app_upgrade(move |name| {
+        if let Some(app) = catalog::find(&name) {
+            start_upgrade(&c, app);
         }
     });
     let c = ctx.clone();
@@ -72,6 +78,7 @@ pub fn reload(ctx: &Ctx) {
     let api = ui.global::<Api>();
     let filter = api.get_store_filter();
     let jobs = lock(&ctx.jobs).clone();
+    let local_list = lock(&ctx.local).clone();
     let mut all = catalog::all();
     if filter == 2 {
         // The newest PHP is the one most people want.
@@ -88,10 +95,20 @@ pub fn reload(ctx: &Ctx) {
         })
         .map(|(installed, a)| {
             let job = jobs.get(&a.name);
+            let brew = installed
+                .then(|| local_list.iter().find(|f| f.matches_app(&ctx.paths, &a)))
+                .flatten();
+            let version = if !a.version.is_empty() {
+                a.version.clone()
+            } else {
+                brew.map(|f| f.version.clone()).unwrap_or_default()
+            };
+            let latest = brew.map(|f| f.latest.clone()).unwrap_or_default();
             AppRow {
                 has_program: a.open_path(&ctx.paths).is_some(),
                 name: a.name.into(),
-                version: a.version.into(),
+                version: version.into(),
+                latest: latest.into(),
                 installed,
                 busy: job.is_some(),
                 can_cancel: job.is_some_and(|j| j.can_cancel),
@@ -175,6 +192,52 @@ fn start_install(ctx: &Ctx, app: App) {
     });
 }
 
+fn start_upgrade(ctx: &Ctx, app: App) {
+    let found = {
+        let list = lock(&ctx.local);
+        list.iter().find(|f| f.matches_app(&ctx.paths, &app)).cloned()
+    };
+    let Some(found) = found else { return };
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut jobs = lock(&ctx.jobs);
+        if jobs.contains_key(&app.name) {
+            return;
+        }
+        jobs.insert(
+            app.name.clone(),
+            Job {
+                status: msg!("处理中…", "Working…", "En cours…"),
+                progress: -1.0,
+                can_cancel: true,
+                cancel: cancel.clone(),
+            },
+        );
+    }
+    let busy_names = [app.name.clone(), found.id.clone()];
+    lock(&ctx.busy).extend(busy_names.iter().cloned());
+    reload(ctx);
+    ctx.wake();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let r = local::upgrade(&ctx.paths, &found, &cancel, &|line| {
+            set_job(&ctx, &app.name, |j| {
+                j.status = line.to_string();
+                j.progress = -1.0;
+                j.can_cancel = true;
+            });
+        });
+        lock(&ctx.busy).retain(|n| !busy_names.contains(n));
+        end_job(&ctx, &app.name);
+        crate::local::scan(&ctx);
+        match r {
+            Ok(()) => toast(&ctx, msg!("{} 已升级", "{} is upgraded", "{} est à jour", app.name)),
+            Err(_) if cancel.load(Ordering::Relaxed) => {}
+            Err(e) => fail(&ctx, &e.context(app.name)),
+        }
+    });
+}
+
 fn install_file(ctx: &Ctx, file: PathBuf) {
     let ctx = ctx.clone();
     on_ui(&ctx, |_, _, api| api.set_working(true));
@@ -196,6 +259,9 @@ fn install_file(ctx: &Ctx, file: PathBuf) {
 
 fn installed(ctx: &Ctx, app: &App) {
     toast(ctx, msg!("{} 已安装", "{} is installed", "{} est installé", app.name));
+    if matches!(app.source, catalog::Source::Brew(_)) {
+        crate::local::scan(ctx);
+    }
     if app.kind != Kind::Server {
         return;
     }
