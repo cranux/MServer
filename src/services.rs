@@ -3,7 +3,7 @@
 use crate::app::{self, fail, lock, on_ui, work, Ctx};
 use crate::{winservice, Api, MainWindow, ServiceRow};
 use anyhow::{Context, Result};
-use mserver_core::{msg, nginx, service, sys, Service};
+use mserver_core::{local, msg, nginx, service, sys, Service};
 use slint::{ComponentHandle, Model};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
@@ -29,6 +29,9 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     api.on_service_file(move |name, i| {
         let name = name.to_string();
         work(&c, move |ctx| {
+            if name.starts_with(local::PREFIX) {
+                return crate::local::open_file(ctx, &name, i);
+            }
             let s = service::find(&ctx.paths, &name).context(name)?;
             match s.files.get((i as usize).wrapping_sub(1)) {
                 None => sys::open(&s.dir),
@@ -73,6 +76,9 @@ pub fn with_busy(ctx: &Ctx, names: Vec<String>, f: impl FnOnce(&Ctx) -> Result<(
 fn act(ctx: &Ctx, name: &str, action: &str) {
     if lock(&ctx.busy).contains(name) {
         return;
+    }
+    if name.starts_with(local::PREFIX) {
+        return crate::local::act(ctx, name, action);
     }
     let (name, action) = (name.to_string(), action.to_string());
     with_busy(ctx, vec![name.clone()], move |ctx| {
@@ -135,11 +141,12 @@ pub fn one_click(ctx: &Ctx, start: bool) {
 
 /// Keeps the services page current. Sleeps while nobody can see it.
 pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
-    let mut shown: Option<(Vec<Row>, bool, bool, bool)> = None;
+    let mut shown = None;
     let mut seen = None;
-    let (mut running, mut by_windows) = (vec![], false);
+    let (mut running, mut by_windows, mut states) = (vec![], false, vec![]);
     loop {
-        let watching = app::is_visible(&ctx) && ctx.page.load(Ordering::Relaxed) == 0;
+        let page = ctx.page.load(Ordering::Relaxed);
+        let watching = app::is_visible(&ctx) && (page == 0 || page == crate::local::PAGE);
         if shown.is_some() {
             if watching {
                 let _ = wake.recv_timeout(Duration::from_secs(4));
@@ -149,11 +156,13 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             while wake.try_recv().is_ok() {}
         }
         let list = service::all(&ctx.paths);
+        let found = lock(&ctx.local).clone();
         // Looking up every process costs most; needless while none started or ended.
         let now = (
             sys::process_ids(),
             sys::listeners(),
             list.iter().map(|s| (s.exe.clone(), s.port)).collect::<Vec<_>>(),
+            found.clone(),
         );
         if seen.as_ref() != Some(&now) {
             // Another account runs these; only their ports can be seen from here.
@@ -165,6 +174,7 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             } else {
                 service::pids(&list).iter().map(Option::is_some).collect()
             };
+            states = local::states(&found);
             seen = Some(now);
         }
         let busy = lock(&ctx.busy).clone();
@@ -183,14 +193,17 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             })
             .collect();
         let localhost = nginx::conf_path(&ctx.paths, nginx::LOCALHOST).exists();
-        let now = (rows, ctx.one_click_busy.load(Ordering::Relaxed), localhost, by_windows);
+        let found = crate::local::rows(&ctx, &found, &states, &busy);
+        let one_click_busy = ctx.one_click_busy.load(Ordering::Relaxed);
+        let now = (rows, one_click_busy, localhost, by_windows, found);
         if shown.as_ref() == Some(&now) {
             continue;
         }
         shown = Some(now.clone());
         on_ui(&ctx, move |ctx, _, api| {
             let one_click = service::one_click(&ctx.paths, &ctx.settings());
-            let (rows, busy, localhost, by_windows) = now;
+            let (rows, busy, localhost, by_windows, found) = now;
+            crate::local::show(&api, &found);
             api.set_any_running(
                 rows.iter()
                     .any(|r| r.running && one_click.iter().any(|s| s.name == r.name)),
@@ -209,20 +222,14 @@ fn show(api: &Api, rows: Vec<Row>) {
     let rows: Vec<ServiceRow> = rows
         .into_iter()
         .enumerate()
-        .map(|(i, r)| {
-            // An unchanged list keeps its identity, or an open menu would be rebuilt.
-            let before = old.row_data(i).map(|o| o.files);
-            let same = before
-                .as_ref()
-                .is_some_and(|m| m.iter().map(|s| s.to_string()).eq(r.files.iter().cloned()));
-            ServiceRow {
-                name: r.name.into(),
-                label: r.label.into(),
-                port: r.port.into(),
-                running: r.running,
-                busy: r.busy,
-                files: before.filter(|_| same).unwrap_or_else(|| app::strings(r.files)),
-            }
+        .map(|(i, r)| ServiceRow {
+            name: r.name.into(),
+            label: r.label.into(),
+            port: r.port.into(),
+            running: r.running,
+            busy: r.busy,
+            can_start: true,
+            files: app::keep_strings(old.row_data(i).map(|o| o.files), r.files),
         })
         .collect();
     app::sync(old, rows, |m| api.set_services(m));

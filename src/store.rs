@@ -13,10 +13,10 @@ use std::sync::Arc;
 /// An installation or removal under way.
 #[derive(Clone, Default)]
 pub struct Job {
-    status: String,
-    progress: f32,
-    can_cancel: bool,
-    cancel: Arc<AtomicBool>,
+    pub status: String,
+    pub progress: f32,
+    pub can_cancel: bool,
+    pub cancel: Arc<AtomicBool>,
 }
 
 pub fn connect(ctx: &Ctx, ui: &MainWindow) {
@@ -114,7 +114,7 @@ fn end_job(ctx: &Ctx, name: &str) {
     });
 }
 
-fn describe(step: Step) -> (String, f32, bool) {
+pub fn describe(step: Step) -> (String, f32, bool) {
     let mb = |b: u64| b as f64 / 1048576.0;
     match step {
         Step::Downloading(t) => {

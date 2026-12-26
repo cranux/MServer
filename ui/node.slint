@@ -1,0 +1,216 @@
+import { Theme } from "theme.slint";
+import { Api, NodeRow, ReleaseRow, ProjectRow, Dialog } from "api.slint";
+import { Label, Button, Panel, Line, Bar, Header, Empty, Input, Modal, Actions, Select, ScrollView } from "widgets.slint";
+import { ListView } from "std-widgets.slint";
+
+component Title inherits HorizontalLayout {
+    in property <string> text;
+    height: 30px;
+    Label { text: root.text; muted: true; font-size: Theme.small; font-weight: 600; horizontal-stretch: 1; }
+    @children
+}
+
+component Notice inherits Panel {
+    in property <string> text;
+    in property <string> action;
+    callback clicked;
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding: Theme.s3;
+        padding-left: Theme.s4;
+        spacing: Theme.s3;
+        Label { text: root.text; horizontal-stretch: 1; wrap: word-wrap; }
+        VerticalLayout {
+            alignment: center;
+            Button { text: root.action; enabled: !Api.working; clicked => { root.clicked(); } }
+        }
+    }
+}
+
+component VersionRow inherits HorizontalLayout {
+    in property <NodeRow> data;
+    height: 50px;
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    spacing: Theme.s3;
+    Label { text: root.data.version; font-weight: 600; width: 90px; }
+    Label { text: root.data.lts == "" ? "" : "LTS " + root.data.lts; muted: true; width: 110px; }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: Theme.s1;
+        if root.data.busy: Label { text: root.data.status; muted: true; }
+        if root.data.busy: Bar { value: root.data.progress; }
+        if !root.data.busy && root.data.global: Label { text: @tr("Global version"); color: Theme.good; }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: Theme.s2;
+            if root.data.busy && root.data.can-cancel: Button { text: @tr("Cancel"); clicked => { Api.node-cancel(root.data.version); } }
+            if !root.data.busy && !root.data.global: Button { text: @tr("Make global"); clicked => { Api.node-global(root.data.version); } }
+            if !root.data.busy: Button { text: @tr("Folder"); clicked => { Api.node-folder(root.data.version); } }
+            if !root.data.busy: Button { danger: true; text: @tr("Uninstall"); clicked => { Api.node-uninstall(root.data.version); } }
+        }
+    }
+}
+
+component Project inherits HorizontalLayout {
+    in property <ProjectRow> data;
+    height: 54px;
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    spacing: Theme.s3;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+        Label { text: root.data.name; font-weight: 600; }
+        Label { text: root.data.dir; muted: true; font-size: Theme.small; }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 0;
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: Theme.s2;
+            Select {
+                label: @tr("Node version for {}", root.data.name);
+                width: 170px;
+                items: root.data.choices;
+                controlled: true;
+                index: root.data.index;
+                picked(i) => { Api.project-version(root.data.dir, i); }
+            }
+            Button { text: @tr("Folder"); clicked => { Api.project-folder(root.data.dir); } }
+            Button { danger: true; text: @tr("Remove"); clicked => { Api.project-remove(root.data.dir); } }
+        }
+    }
+}
+
+export component NodePage inherits VerticalLayout {
+    padding: Theme.s6;
+    padding-right: 0px;
+    spacing: Theme.s4;
+    Header {
+        text: "Node.js";
+        padding-right: Theme.s6;
+        Button {
+            primary: true;
+            text: @tr("Install a version");
+            icon: @image-url("../assets/icons/plus.svg");
+            clicked => { Api.releases-open(); }
+        }
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.s4;
+            padding-right: Theme.s6;
+
+            if Api.nodes.length > 0 && !Api.prefs.env: Notice {
+                text: @tr("Terminals do not use these versions yet. MServer's bin folder has to be on your PATH.");
+                action: @tr("Use in terminals");
+                clicked => { Api.node-terminal(); }
+            }
+            if Api.nodes.length > 0 && Api.prefs.env && Api.node-in-front != "": Notice {
+                text: @tr("Terminals still find another Node first: {}", Api.node-in-front);
+                action: @tr("Put MServer first");
+                clicked => { Api.node-first(); }
+            }
+
+            VerticalLayout {
+                Title { text: @tr("Versions"); }
+                Panel {
+                    VerticalLayout {
+                        if Api.nodes.length == 0: VerticalLayout {
+                            padding: Theme.s6;
+                            Label {
+                                text: @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
+                                muted: true;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                        for row[i] in Api.nodes: VerticalLayout {
+                            if i > 0: Line { }
+                            VersionRow { data: row; }
+                        }
+                    }
+                }
+            }
+
+            if Api.nodes.length > 0: VerticalLayout {
+                Title {
+                    text: @tr("Projects");
+                    VerticalLayout {
+                        alignment: center;
+                        Button { text: @tr("Add project"); height: 26px; clicked => { Api.project-add(); } }
+                    }
+                }
+                Rectangle { height: Theme.s1; }
+                Panel {
+                    VerticalLayout {
+                        if Api.projects.length == 0: VerticalLayout {
+                            padding: Theme.s6;
+                            Label {
+                                text: @tr("Add a project folder to give it a Node version of its own. Folders with a .nvmrc or .node-version file need no entry here.");
+                                muted: true;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                        for row[i] in Api.projects: VerticalLayout {
+                            if i > 0: Line { }
+                            Project { data: row; }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: Theme.s2; }
+        }
+    }
+}
+
+export component ReleasesDialog inherits Modal {
+    title: @tr("Install a Node version");
+    panel-width: 600px;
+    panel-height: 560px;
+    closed => { Api.dialog = Dialog.none; }
+    Input {
+        icon: @image-url("../assets/icons/search.svg");
+        label: @tr("Search");
+        placeholder: @tr("Any version, such as 18 or 20.11.1");
+        text <=> Api.release-search;
+        edited => { Api.releases-filter(); }
+    }
+    Panel {
+        vertical-stretch: 1;
+        if Api.releases.length == 0: Empty { text: Api.working ? @tr("Loading…") : @tr("Nothing found."); }
+        if Api.releases.length > 0: ListView {
+            for row in Api.releases: Rectangle {
+                height: 46px;
+                HorizontalLayout {
+                    padding-left: Theme.s4;
+                    padding-right: Theme.s4;
+                    spacing: Theme.s3;
+                    Label { text: row.version; font-weight: 600; width: 90px; }
+                    Label { text: row.lts == "" ? "" : "LTS " + row.lts; color: Theme.good; width: 110px; }
+                    Label { text: row.date; muted: true; horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        if row.state == 0: Button { text: @tr("Install"); clicked => { Api.node-install(row.version); } }
+                        if row.state == 1: Label { text: @tr("Installing…"); muted: true; }
+                        if row.state == 2: Label { text: @tr("Installed"); color: Theme.good; }
+                    }
+                }
+                Line { y: parent.height - 1px; }
+            }
+        }
+    }
+    Actions {
+        Button { text: @tr("Close"); clicked => { Api.dialog = Dialog.none; } }
+    }
+}

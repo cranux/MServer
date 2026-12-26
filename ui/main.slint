@@ -8,6 +8,8 @@ import { CustomPage, CustomEdit } from "custom.slint";
 import { ToolsPage, HostsDialog, MysqlDialog, PortsDialog } from "tools.slint";
 import { SettingsPage } from "settings.slint";
 import { AboutPage } from "about.slint";
+import { NodePage, ReleasesDialog } from "node.slint";
+import { LocalPage } from "local.slint";
 import { Palette } from "std-widgets.slint";
 
 component NavItem inherits Rectangle {
@@ -81,6 +83,8 @@ export component MainWindow inherits Window {
                 NavItem { index: 0; text: @tr("Services"); icon: @image-url("../assets/icons/services.svg"); open => { root.show-page(0); } }
                 NavItem { index: 1; text: @tr("Websites"); icon: @image-url("../assets/icons/sites.svg"); open => { root.show-page(1); } }
                 NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); open => { root.show-page(2); } }
+                NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); open => { root.show-page(7); } }
+                NavItem { index: 8; text: @tr("On this computer"); icon: @image-url("../assets/icons/computer.svg"); open => { root.show-page(8); } }
                 NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); open => { root.show-page(3); } }
                 NavItem { index: 4; text: @tr("Tools"); icon: @image-url("../assets/icons/tools.svg"); open => { root.show-page(4); } }
                 Rectangle { vertical-stretch: 1; }
@@ -98,6 +102,8 @@ export component MainWindow inherits Window {
             if Api.page == 4: ToolsPage { width: 100%; height: 100%; }
             if Api.page == 5: SettingsPage { width: 100%; height: 100%; }
             if Api.page == 6: AboutPage { width: 100%; height: 100%; }
+            if Api.page == 7: NodePage { width: 100%; height: 100%; }
+            if Api.page == 8: LocalPage { width: 100%; height: 100%; }
         }
     }
 
@@ -115,6 +121,7 @@ export component MainWindow inherits Window {
     if Api.dialog == Dialog.ports: PortsDialog { width: 100%; height: 100%; }
     if Api.dialog == Dialog.custom: CustomEdit { width: 100%; height: 100%; }
     if Api.dialog == Dialog.extensions: Extensions { width: 100%; height: 100%; }
+    if Api.dialog == Dialog.releases: ReleasesDialog { width: 100%; height: 100%; }
 
     if Api.alert-open: Modal {
         width: 100%;

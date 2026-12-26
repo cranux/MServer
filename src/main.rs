@@ -2,6 +2,8 @@
 
 mod app;
 mod customs;
+mod local;
+mod node;
 mod prefs;
 mod services;
 mod single;
@@ -49,7 +51,7 @@ fn main() {
 fn run(args: &[String]) -> Result<()> {
     let mut paths = None;
     let mut command = None;
-    let mut operand = None;
+    let mut operands: Vec<&String> = vec![];
     let mut restarted = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -61,7 +63,12 @@ fn run(args: &[String]) -> Result<()> {
             "--restarted" => restarted = true,
             "--write-hosts" => {
                 command = Some("--write-hosts");
-                operand = Some(it.next().context(HELP)?);
+                operands.push(it.next().context(HELP)?);
+            }
+            // A word, then what it applies to.
+            c @ ("--control-service" | "--system-path") => {
+                command = Some(c);
+                operands.extend([it.next().context(HELP)?, it.next().context(HELP)?]);
             }
             c @ ("--stop-iis" | "--install-service" | "--remove-service" | "--stop-service" | "--run-service"
             | "--service=start" | "--service=stop") => command = Some(c),
@@ -76,7 +83,7 @@ fn run(args: &[String]) -> Result<()> {
     };
     match command {
         None => window(paths, restarted),
-        Some("--write-hosts") => hosts::install_from(Path::new(operand.context(HELP)?)),
+        Some("--write-hosts") => hosts::install_from(Path::new(operands[0])),
         Some(c @ ("--service=start" | "--service=stop")) => {
             let settings = Settings::load(&paths)?;
             i18n::set(prefs::language(&settings));
@@ -97,6 +104,13 @@ fn run(args: &[String]) -> Result<()> {
             anyhow::ensure!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
             Ok(())
         }
+        #[cfg(windows)]
+        Some("--control-service") => {
+            let action = mserver_core::local::Action::parse(operands[0]).context(HELP)?;
+            mserver_core::local::control_service(operands[1], action).with_context(|| operands[1].clone())
+        }
+        #[cfg(windows)]
+        Some("--system-path") => mserver_core::envvar::system_path(operands[1], operands[0] == "add"),
         #[cfg(windows)]
         Some("--install-service") => winservice::install(&paths),
         #[cfg(windows)]
@@ -145,6 +159,11 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         jobs: Default::default(),
         cancel: Default::default(),
         alerts: Default::default(),
+        releases: Default::default(),
+        local: Default::default(),
+        scanned: Default::default(),
+        scanning: Default::default(),
+        local_status: Default::default(),
     });
 
     ui.set_ui_font(if cfg!(windows) { "Microsoft YaHei UI" } else { "" }.into());
@@ -186,6 +205,8 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     customs::connect(&ctx, &ui);
     tools::connect(&ctx, &ui);
     prefs::connect(&ctx, &ui);
+    node::connect(&ctx, &ui);
+    local::connect(&ctx, &ui);
 
     let c = ctx.clone();
     ui.on_page_opened(move |page| {
@@ -196,6 +217,11 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
             2 => store::reload(&c),
             3 => customs::reload(&c),
             5 => prefs::show(&c),
+            node::PAGE => {
+                prefs::show(&c);
+                node::show(&c);
+            }
+            local::PAGE => local::opened(&c),
             _ => {}
         }
     });
@@ -238,6 +264,8 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         let _ = slint::invoke_from_event_loop(show);
     });
 
+    local::start(&ctx);
+    node::start(&ctx);
     let c = ctx.clone();
     service::on_exit(move || c.wake());
     let c = ctx.clone();

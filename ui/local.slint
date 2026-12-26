@@ -1,0 +1,121 @@
+import { Theme } from "theme.slint";
+import { Api, LocalRow } from "api.slint";
+import { Label, Button, MenuButton, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
+
+component Row inherits HorizontalLayout {
+    in property <LocalRow> data;
+    height: 56px;
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    spacing: Theme.s3;
+    if root.data.server: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: root.data.running ? Theme.good : Theme.muted.with-alpha(0.5);
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.s2;
+            Label { text: root.data.name; font-weight: 600; }
+            Label { text: root.data.version; muted: true; }
+            if root.data.origin != "": Label { text: root.data.origin; muted: true; font-size: Theme.small; }
+        }
+        Label { text: root.data.busy && root.data.status != "" ? root.data.status : root.data.path; muted: true; font-size: Theme.small; }
+    }
+    if root.data.server: Label { text: root.data.port; muted: true; width: 48px; }
+    if root.data.server: Label {
+        text: root.data.busy ? @tr("Working…") : root.data.running ? @tr("Running") : @tr("Stopped");
+        color: root.data.running && !root.data.busy ? Theme.good : Theme.muted;
+        width: 60px;
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: Theme.s2;
+            if root.data.latest != "": Button {
+                primary: true;
+                text: root.data.busy ? @tr("Working…") : @tr("Upgrade to {}", root.data.latest);
+                enabled: !root.data.busy;
+                clicked => { Api.local-upgrade(root.data.id); }
+            }
+            if root.data.server: Button {
+                text: root.data.running ? @tr("Stop") : @tr("Start");
+                enabled: !root.data.busy && (root.data.running || root.data.can-start);
+                clicked => { Api.service(root.data.id, root.data.running ? "stop" : "start"); }
+            }
+            if root.data.server: Button {
+                text: @tr("Restart");
+                enabled: !root.data.busy && root.data.running && root.data.can-start;
+                clicked => { Api.service(root.data.id, "restart"); }
+            }
+            if root.data.server: MenuButton {
+                text: @tr("Files");
+                items: root.data.files;
+                picked(i) => { Api.service-file(root.data.id, i); }
+            }
+            if !root.data.server: Button { text: @tr("Folder"); clicked => { Api.service-file(root.data.id, 0); } }
+        }
+    }
+}
+
+component Group inherits VerticalLayout {
+    in property <string> title;
+    in property <[LocalRow]> rows;
+    spacing: Theme.s2;
+    Label { text: root.title; muted: true; font-size: Theme.small; font-weight: 600; height: 18px; }
+    Panel {
+        VerticalLayout {
+            for row[i] in root.rows: VerticalLayout {
+                if i > 0: Line { }
+                Row { data: row; }
+            }
+        }
+    }
+}
+
+export component LocalPage inherits VerticalLayout {
+    property <int> total: Api.local-servers.length + Api.local-tools.length + Api.local-others.length;
+    padding: Theme.s6;
+    padding-right: 0px;
+    spacing: Theme.s4;
+    Header {
+        text: @tr("On this computer");
+        padding-right: Theme.s6;
+        if Api.homebrew: Button {
+            text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
+            enabled: !Api.checking-updates && !Api.scanning;
+            clicked => { Api.local-updates(); }
+        }
+        Button {
+            text: Api.scanning ? @tr("Scanning…") : @tr("Scan again");
+            icon: @image-url("../assets/icons/restart.svg");
+            enabled: !Api.scanning;
+            clicked => { Api.local-scan(); }
+        }
+    }
+    if root.total == 0: Panel {
+        vertical-stretch: 1;
+        Empty { text: Api.scanning ? @tr("Looking for installed software…") : @tr("Nothing found."); }
+    }
+    if root.total > 0: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.s4;
+            padding-right: Theme.s6;
+            if Api.local-servers.length > 0: Group { title: @tr("Servers"); rows: Api.local-servers; }
+            if Api.local-tools.length > 0: Group { title: @tr("Languages and runtimes"); rows: Api.local-tools; }
+            if Api.local-others.length > 0: Group { title: @tr("Other Homebrew software"); rows: Api.local-others; }
+            Rectangle { height: Theme.s2; }
+        }
+    }
+}

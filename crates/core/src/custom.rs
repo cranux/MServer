@@ -84,6 +84,7 @@ impl Custom {
             port: (self.port != 0).then_some(self.port),
             by_port: self.port != 0,
             files,
+            keeps_data: false,
         })
     }
 

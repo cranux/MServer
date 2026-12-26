@@ -6,7 +6,50 @@ export struct ServiceRow {
     port: string,
     running: bool,
     busy: bool,
+    can-start: bool,
     // "Open folder", then its config and log files.
+    files: [string],
+}
+
+export struct NodeRow {
+    version: string,
+    lts: string,
+    global: bool,
+    busy: bool,
+    can-cancel: bool,
+    status: string,
+    progress: float,
+}
+
+export struct ReleaseRow {
+    version: string,
+    lts: string,
+    date: string,
+    // 0: not installed, 1: being installed, 2: installed.
+    state: int,
+}
+
+export struct ProjectRow {
+    name: string,
+    dir: string,
+    choices: [string],
+    index: int,
+}
+
+// Software MServer found on this computer.
+export struct LocalRow {
+    id: string,
+    name: string,
+    version: string,
+    path: string,
+    origin: string,
+    server: bool,
+    running: bool,
+    busy: bool,
+    status: string,
+    port: string,
+    latest: string,
+    can-start: bool,
     files: [string],
 }
 
@@ -106,7 +149,7 @@ export struct Prefs {
     website-dir: string,
 }
 
-export enum Dialog { none, site-add, site-edit, hosts, mysql, ports, custom, extensions }
+export enum Dialog { none, site-add, site-edit, hosts, mysql, ports, custom, extensions, releases }
 
 export global Api {
     in property <bool> windows: true;
@@ -143,6 +186,41 @@ export global Api {
     callback service-file(name: string, index: int);
     callback open-data-dir();
     callback open-localhost();
+
+    // Servers that were on this computer before.
+    in property <[ServiceRow]> local-services;
+
+    // ---- Node ----
+    in property <[NodeRow]> nodes;
+    in property <[ReleaseRow]> releases;
+    in-out property <string> release-search;
+    in property <[ProjectRow]> projects;
+    // Another Node that terminals find before MServer's.
+    in property <string> node-in-front;
+    callback releases-open();
+    callback releases-filter();
+    callback node-install(version: string);
+    callback node-cancel(version: string);
+    callback node-uninstall(version: string);
+    callback node-global(version: string);
+    callback node-folder(version: string);
+    callback node-terminal();
+    callback node-first();
+    callback project-add();
+    callback project-version(dir: string, index: int);
+    callback project-folder(dir: string);
+    callback project-remove(dir: string);
+
+    // ---- on this computer ----
+    in property <bool> homebrew;
+    in property <bool> scanning;
+    in property <bool> checking-updates;
+    in property <[LocalRow]> local-servers;
+    in property <[LocalRow]> local-tools;
+    in property <[LocalRow]> local-others;
+    callback local-scan();
+    callback local-updates();
+    callback local-upgrade(id: string);
 
     // ---- websites ----
     in property <[SiteRow]> sites;

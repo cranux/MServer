@@ -9,17 +9,29 @@ msgstr "关于"
 msgid "Add"
 msgstr "添加"
 
+msgid "Add a project folder to give it a Node version of its own. Folders with a .nvmrc or .node-version file need no entry here."
+msgstr "添加项目目录，为它单独指定 Node 版本。已有 .nvmrc 或 .node-version 文件的目录会自动识别，不用添加。"
+
 msgid "Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here."
 msgstr "可以把已有的程序加进来。服务和 PHP 会出现在“服务”页面，工具可以在这里直接打开。"
 
 msgid "Add program"
 msgstr "添加程序"
 
+msgid "Add project"
+msgstr "添加项目"
+
 msgid "Add website"
 msgstr "添加网站"
 
 msgid "Adds MServer's bin folder to your PATH"
 msgstr "把 MServer 的 bin 目录加入你的 PATH"
+
+msgid "Already on this computer"
+msgstr "本机已有的服务"
+
+msgid "Any version, such as 18 or 20.11.1"
+msgstr "任意版本，例如 18 或 20.11.1"
 
 msgid "Appearance"
 msgstr "外观"
@@ -41,6 +53,12 @@ msgstr "取消"
 
 msgid "Certificate"
 msgstr "证书"
+
+msgid "Check for updates"
+msgstr "检查更新"
+
+msgid "Checking…"
+msgstr "正在检查…"
 
 msgid "Choose software"
 msgstr "选择软件"
@@ -126,6 +144,9 @@ msgstr "用于老项目，官方已停止维护"
 msgid "Force HTTPS"
 msgstr "强制 HTTPS"
 
+msgid "Global version"
+msgstr "全局版本"
+
 msgid "HTTPS port"
 msgstr "HTTPS 端口"
 
@@ -138,6 +159,15 @@ msgstr "内存缓存"
 msgid "Install"
 msgstr "安装"
 
+msgid "Install a Node version"
+msgstr "安装 Node 版本"
+
+msgid "Install a version"
+msgstr "安装版本"
+
+msgid "Install as many versions as you need. One is used everywhere, and any project can have another."
+msgstr "可以安装多个版本。其中一个全局使用，每个项目还可以单独指定版本。"
+
 msgid "Install from file"
 msgstr "离线安装"
 
@@ -147,14 +177,29 @@ msgstr "已安装"
 msgid "Installed and running"
 msgstr "已安装，正在运行"
 
+msgid "Installing…"
+msgstr "正在安装…"
+
 msgid "Language"
 msgstr "语言"
+
+msgid "Languages and runtimes"
+msgstr "语言与运行环境"
 
 msgid "Light"
 msgstr "浅色"
 
+msgid "Loading…"
+msgstr "正在加载…"
+
+msgid "Looking for installed software…"
+msgstr "正在查找已安装的软件…"
+
 msgid "Maintenance"
 msgstr "维护"
+
+msgid "Make global"
+msgstr "设为全局"
 
 msgid "Manage MySQL in the browser"
 msgstr "在浏览器里管理 MySQL"
@@ -189,6 +234,9 @@ msgstr "没有符合条件的网站。"
 msgid "No websites yet. Install Nginx, then add the first one."
 msgstr "还没有网站。安装 Nginx 后即可添加。"
 
+msgid "Node version for {}"
+msgstr "{} 的 Node 版本"
+
 msgid "Not installed"
 msgstr "未安装"
 
@@ -204,6 +252,9 @@ msgstr "这里还没有内容。"
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "还没有安装任何软件，可以先从 Nginx、PHP 和 MySQL 开始。"
 
+msgid "On this computer"
+msgstr "本机软件"
+
 msgid "Only if another program starts it"
 msgstr "由另一个程序负责启停时填写"
 
@@ -212,6 +263,9 @@ msgstr "打开"
 
 msgid "Open localhost"
 msgstr "打开 localhost"
+
+msgid "Other Homebrew software"
+msgstr "其他 Homebrew 软件"
 
 msgid "Other domains"
 msgstr "其他域名"
@@ -248,6 +302,12 @@ msgstr "程序"
 
 msgid "Programs are downloaded from their makers and keep their own licences."
 msgstr "各软件从其发布方的地址下载，并遵循各自的许可证。"
+
+msgid "Projects"
+msgstr "项目"
+
+msgid "Put MServer first"
+msgstr "让 MServer 优先"
 
 msgid "Refresh"
 msgstr "刷新"
@@ -290,6 +350,12 @@ msgstr "默认与名称相同"
 
 msgid "Save"
 msgstr "保存"
+
+msgid "Scan again"
+msgstr "重新扫描"
+
+msgid "Scanning…"
+msgstr "正在扫描…"
 
 msgid "Search"
 msgstr "搜索"
@@ -369,6 +435,12 @@ msgstr "已停止"
 msgid "System"
 msgstr "系统"
 
+msgid "Terminals do not use these versions yet. MServer's bin folder has to be on your PATH."
+msgstr "终端还没有使用这些版本，需要先把 MServer 的 bin 目录加入 PATH。"
+
+msgid "Terminals still find another Node first: {}"
+msgstr "终端会先找到另一个 Node：{}"
+
 msgid "Text editor"
 msgstr "文本编辑器"
 
@@ -396,10 +468,19 @@ msgstr "URL 重写"
 msgid "Uninstall"
 msgstr "卸载"
 
-msgid "Use php and composer in any terminal"
-msgstr "在任意终端使用 php 和 composer"
+msgid "Upgrade to {}"
+msgstr "升级到 {}"
+
+msgid "Use in terminals"
+msgstr "在终端中使用"
+
+msgid "Use php, composer and node in any terminal"
+msgstr "在任意终端中使用 php、composer 和 node"
 
 msgid "Version"
+msgstr "版本"
+
+msgid "Versions"
 msgstr "版本"
 
 msgid "Web server for your sites"

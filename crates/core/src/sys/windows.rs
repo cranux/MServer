@@ -8,9 +8,12 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
 use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows_sys::Win32::System::ProcessStatus::K32EnumProcesses;
+use windows_sys::Win32::System::Services::*;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -91,6 +94,201 @@ pub fn path_of(pid: u32) -> Option<PathBuf> {
         (QueryFullProcessImageNameW(h.0, 0, buf.as_mut_ptr(), &mut len) != 0)
             .then(|| OsString::from_wide(&buf[..len as usize]).into())
     }
+}
+
+/// Replaces %NAME% by the value of that environment variable.
+pub fn expand(text: &str) -> OsString {
+    let from = wide(text);
+    unsafe {
+        let len = ExpandEnvironmentStringsW(from.as_ptr(), null_mut(), 0);
+        let mut buf = vec![0u16; len as usize];
+        let n = ExpandEnvironmentStringsW(from.as_ptr(), buf.as_mut_ptr(), len) as usize;
+        OsString::from_wide(&buf[..n.clamp(1, buf.len().max(1)) - 1])
+    }
+}
+
+/// The arguments (without the program) and working folder another process was started with.
+pub fn started_with(pid: u32) -> Option<(Vec<String>, PathBuf)> {
+    #[repr(C)]
+    struct Basic {
+        exit: usize,
+        peb: usize,
+        rest: [usize; 4],
+    }
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtQueryInformationProcess(h: HANDLE, class: i32, out: *mut c_void, size: u32, used: *mut u32) -> i32;
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let h = Handle(h);
+        let read = |at: usize, size: usize| -> Option<Vec<u8>> {
+            let mut b = vec![0u8; size];
+            let mut n = 0;
+            let ok = ReadProcessMemory(h.0, at as *const c_void, b.as_mut_ptr() as *mut c_void, size, &mut n);
+            (ok != 0 && n == size).then_some(b)
+        };
+        let number = |at: usize| Some(usize::from_le_bytes(read(at, size_of::<usize>())?.try_into().ok()?));
+        // A UNICODE_STRING: length in bytes, then the address of the text.
+        let text = |at: usize| -> Option<OsString> {
+            let len = u16::from_le_bytes(read(at, 2)?.try_into().ok()?) as usize;
+            let bytes = read(number(at + 8)?, len)?;
+            let units: Vec<u16> = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c))
+                .collect();
+            Some(OsString::from_wide(&units))
+        };
+        let mut info: Basic = std::mem::zeroed();
+        let size = size_of::<Basic>() as u32;
+        if NtQueryInformationProcess(h.0, 0, &mut info as *mut _ as *mut c_void, size, null_mut()) != 0 {
+            return None;
+        }
+        // Offsets in 64-bit PEB and RTL_USER_PROCESS_PARAMETERS, unchanged since Windows Vista.
+        let params = number(info.peb + 0x20)?;
+        let cwd = PathBuf::from(text(params + 0x38)?);
+        let line = text(params + 0x70)?;
+        let mut n = 0;
+        let list = CommandLineToArgvW(wide(&line).as_ptr(), &mut n);
+        if list.is_null() {
+            return None;
+        }
+        let args = (1..n as usize)
+            .map(|i| {
+                let p = *list.add(i);
+                let len = (0..).take_while(|k| *p.add(*k) != 0).count();
+                String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+            })
+            .collect();
+        LocalFree(list as _);
+        Some((args, cwd))
+    }
+}
+
+/// A Windows service that runs a program of its own.
+pub struct WinService {
+    pub name: String,
+    pub label: String,
+    /// Its full command line.
+    pub command: String,
+}
+
+pub fn services() -> Vec<WinService> {
+    use winreg::enums::*;
+    let Ok(all) = winreg::RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey("SYSTEM\\CurrentControlSet\\Services") else {
+        return vec![];
+    };
+    all.enum_keys()
+        .flatten()
+        .filter_map(|name| {
+            let k = all.open_subkey(&name).ok()?;
+            // 0x10 and 0x20: programs, as opposed to drivers.
+            (k.get_value::<u32, _>("Type").ok()? & 0x30 != 0).then_some(())?;
+            let command: String = k.get_value("ImagePath").ok()?;
+            let label = k.get_value::<String, _>("DisplayName").unwrap_or_default();
+            Some(WinService {
+                label: if label.is_empty() || label.starts_with('@') {
+                    name.clone()
+                } else {
+                    label
+                },
+                command: expand(&command).to_string_lossy().into_owned(),
+                name,
+            })
+        })
+        .collect()
+}
+
+struct ScHandle(SC_HANDLE);
+impl Drop for ScHandle {
+    fn drop(&mut self) {
+        unsafe { CloseServiceHandle(self.0) };
+    }
+}
+
+fn open_service(name: &str, access: u32) -> std::io::Result<ScHandle> {
+    unsafe {
+        let m = OpenSCManagerW(null(), null(), SC_MANAGER_CONNECT);
+        if m.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let m = ScHandle(m);
+        let s = OpenServiceW(m.0, wide(name).as_ptr(), access);
+        if s.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(ScHandle(s))
+    }
+}
+
+fn status_of(s: &ScHandle) -> std::io::Result<SERVICE_STATUS_PROCESS> {
+    unsafe {
+        let mut st: SERVICE_STATUS_PROCESS = std::mem::zeroed();
+        let (size, mut used) = (size_of::<SERVICE_STATUS_PROCESS>() as u32, 0);
+        if QueryServiceStatusEx(
+            s.0,
+            SC_STATUS_PROCESS_INFO,
+            &mut st as *mut _ as *mut u8,
+            size,
+            &mut used,
+        ) == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(st)
+    }
+}
+
+/// Process id of a running service; `None` while it is stopped.
+pub fn service_pid(name: &str) -> Option<u32> {
+    let st = status_of(&open_service(name, SERVICE_QUERY_STATUS).ok()?).ok()?;
+    (st.dwCurrentState != SERVICE_STOPPED).then_some(st.dwProcessId)
+}
+
+/// Starts or stops a Windows service and waits until it has.
+pub fn control_service(name: &str, start: bool) -> std::io::Result<()> {
+    let right = if start { SERVICE_START } else { SERVICE_STOP };
+    let s = open_service(name, right | SERVICE_QUERY_STATUS)?;
+    let goal = if start { SERVICE_RUNNING } else { SERVICE_STOPPED };
+    let ok = unsafe {
+        if start {
+            StartServiceW(s.0, 0, null())
+        } else {
+            let mut st: SERVICE_STATUS = std::mem::zeroed();
+            ControlService(s.0, SERVICE_CONTROL_STOP, &mut st)
+        }
+    };
+    if ok == 0 {
+        let e = std::io::Error::last_os_error();
+        let done = if start {
+            ERROR_SERVICE_ALREADY_RUNNING
+        } else {
+            ERROR_SERVICE_NOT_ACTIVE
+        };
+        if e.raw_os_error() != Some(done as i32) {
+            return Err(e);
+        }
+    }
+    for _ in 0..300 {
+        let st = status_of(&s)?;
+        if st.dwCurrentState == goal {
+            return Ok(());
+        }
+        if start && st.dwCurrentState == SERVICE_STOPPED {
+            let code = match st.dwWin32ExitCode {
+                ERROR_SERVICE_SPECIFIC_ERROR => st.dwServiceSpecificExitCode,
+                c => c,
+            };
+            return Err(std::io::Error::from_raw_os_error(code as i32));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    Err(std::io::ErrorKind::TimedOut.into())
 }
 
 pub fn alive(pid: u32) -> bool {
@@ -193,6 +391,40 @@ pub fn command(exe: impl AsRef<OsStr>) -> Command {
     c
 }
 
+/// A program together with everything it starts, all of which ends when this is dropped.
+pub struct Group(#[allow(dead_code)] Option<Handle>, pub std::process::Child);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        self.0 = None;
+        let _ = self.1.kill();
+        let _ = self.1.wait();
+    }
+}
+
+pub fn spawn_group(c: &mut Command) -> std::io::Result<Group> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::JobObjects::*;
+    let child = c.spawn()?;
+    unsafe {
+        let job = CreateJobObjectW(null(), null());
+        if job.is_null() {
+            return Ok(Group(None, child));
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const c_void,
+            size,
+        );
+        AssignProcessToJobObject(job, child.as_raw_handle() as HANDLE);
+        Ok(Group(Some(Handle(job)), child))
+    }
+}
+
 /// Opens a file, folder or address with whatever the user has set up for it.
 pub fn open(target: impl AsRef<OsStr>) -> Result<()> {
     let t = target.as_ref();
@@ -260,6 +492,18 @@ pub fn run_elevated(args: &[&str]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// `C:`, `D:` and so on, without removable and network drives.
+pub fn fixed_drives() -> Vec<String> {
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    const FIXED: u32 = 3;
+    let mask = unsafe { GetLogicalDrives() };
+    (b'A'..=b'Z')
+        .filter(|c| mask >> (c - b'A') & 1 == 1)
+        .map(|c| format!("{}:", c as char))
+        .filter(|d| unsafe { GetDriveTypeW(wide(format!("{d}\\")).as_ptr()) } == FIXED)
+        .collect()
 }
 
 pub fn hosts_path() -> PathBuf {

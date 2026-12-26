@@ -125,6 +125,9 @@ export component MenuButton inherits Rectangle {
 export component Select inherits Rectangle {
     in property <[string]> items;
     in-out property <int> index;
+    /// The owner sets `index` when it hears `picked`. Rows of a list need this: choosing here
+    /// would cut the connection to their data.
+    in property <bool> controlled;
     in property <bool> enabled: true;
     in property <string> label;
     callback picked(index: int);
@@ -180,7 +183,7 @@ export component Select inherits Rectangle {
             for item[i] in root.items: MenuItem {
                 title: item;
                 activated => {
-                    root.index = i;
+                    if (!root.controlled) { root.index = i; }
                     root.picked(i);
                 }
             }

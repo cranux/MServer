@@ -31,6 +31,8 @@ pub struct Service {
     pub by_port: bool,
     /// Config and log files to offer: file name, path.
     pub files: Vec<(String, PathBuf)>,
+    /// Someone else's database: better left running than ended by force.
+    pub keeps_data: bool,
 }
 
 impl Default for Service {
@@ -50,6 +52,7 @@ impl Default for Service {
             port: None,
             by_port: false,
             files: vec![],
+            keeps_data: false,
         }
     }
 }
@@ -141,7 +144,7 @@ fn file_name(p: &Path) -> Option<String> {
 }
 
 /// The path the system reports for a program, with links resolved.
-fn real(p: &Path) -> PathBuf {
+pub(crate) fn real(p: &Path) -> PathBuf {
     match p.canonicalize() {
         // Windows returns the `\\?\` form here, which process paths never have.
         Ok(c) => match c.to_string_lossy().strip_prefix(r"\\?\") {
@@ -312,7 +315,7 @@ pub fn kill(pid: u32) -> Result<()> {
     Ok(())
 }
 
-fn wait_until(limit: Duration, done: impl Fn() -> bool) -> bool {
+pub(crate) fn wait_until(limit: Duration, done: impl Fn() -> bool) -> bool {
     let begun = Instant::now();
     loop {
         if done() {
@@ -327,10 +330,26 @@ fn wait_until(limit: Duration, done: impl Fn() -> bool) -> bool {
 
 /// Asks the server to finish properly, and only forces it if that does not help.
 pub fn stop(s: &Service) -> Result<()> {
+    #[cfg(not(windows))]
+    if !s.custom {
+        crate::local::release(&s.exe);
+    }
     let Some(main) = pid(s) else { return Ok(()) };
-    let patience = if ask_to_stop(s, main) { 20 } else { 0 };
+    let patience = match (ask_to_stop(s, main), s.keeps_data) {
+        (true, false) => 20,
+        (true, true) => 60,
+        _ => 0,
+    };
     let gone = || !sys::alive(main);
     if !wait_until(Duration::from_secs(patience), gone) {
+        if s.keeps_data {
+            bail!(msg!(
+                "{} 没有正常退出。为避免丢失数据，MServer 没有强制结束它。请用它原来的工具停止。",
+                "{} did not shut down. MServer did not end it by force, as that can lose data. Stop it with its own tools.",
+                "{} ne s'est pas arrêté. MServer n'a pas forcé l'arrêt, qui peut faire perdre des données. Arrêtez-le avec ses propres outils.",
+                s.label
+            ));
+        }
         kill(main)?;
         if !wait_until(Duration::from_secs(5), gone) {
             bail!(msg!(
@@ -342,7 +361,7 @@ pub fn stop(s: &Service) -> Result<()> {
         }
     }
     // Workers can outlive their master for a moment and still hold the port.
-    if !s.by_port && !wait_until(Duration::from_secs(3), || pid(s).is_none()) {
+    if !s.by_port && !s.keeps_data && !wait_until(Duration::from_secs(3), || pid(s).is_none()) {
         if let Some(p) = pid(s) {
             kill(p)?;
         }
@@ -374,7 +393,10 @@ fn ask_to_stop(s: &Service, main: u32) -> bool {
                     .any(|name| sys::signal_event(name))
             }
             "redis-server.exe" if !s.custom => {
-                let password = s.files.first().and_then(|f| redis::password(&f.1));
+                let given = s.start_args.iter().position(|a| a == "--requirepass");
+                let password = given
+                    .and_then(|i| s.start_args.get(i + 1).cloned())
+                    .or_else(|| s.files.first().and_then(|f| redis::password(&f.1)));
                 sys::listeners()
                     .iter()
                     .find(|l| l.pid == main)

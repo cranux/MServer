@@ -9,17 +9,29 @@ msgstr "À propos"
 msgid "Add"
 msgstr "Ajouter"
 
+msgid "Add a project folder to give it a Node version of its own. Folders with a .nvmrc or .node-version file need no entry here."
+msgstr "Ajoutez un dossier de projet pour lui donner sa propre version de Node. Les dossiers contenant un fichier .nvmrc ou .node-version sont reconnus d'eux-mêmes."
+
 msgid "Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here."
 msgstr "Ajoutez un programme que vous avez déjà. Les serveurs et versions de PHP apparaissent alors dans Services, les outils s'ouvrent ici."
 
 msgid "Add program"
 msgstr "Ajouter un programme"
 
+msgid "Add project"
+msgstr "Ajouter un projet"
+
 msgid "Add website"
 msgstr "Ajouter un site"
 
 msgid "Adds MServer's bin folder to your PATH"
 msgstr "Ajoute le dossier bin de MServer à votre PATH"
+
+msgid "Already on this computer"
+msgstr "Déjà sur cet ordinateur"
+
+msgid "Any version, such as 18 or 20.11.1"
+msgstr "N'importe quelle version, par exemple 18 ou 20.11.1"
 
 msgid "Appearance"
 msgstr "Apparence"
@@ -41,6 +53,12 @@ msgstr "Annuler"
 
 msgid "Certificate"
 msgstr "Certificat"
+
+msgid "Check for updates"
+msgstr "Rechercher les mises à jour"
+
+msgid "Checking…"
+msgstr "Vérification…"
 
 msgid "Choose software"
 msgstr "Choisir des logiciels"
@@ -126,6 +144,9 @@ msgstr "Pour les anciens projets ; n'est plus maintenu"
 msgid "Force HTTPS"
 msgstr "Forcer HTTPS"
 
+msgid "Global version"
+msgstr "Version globale"
+
 msgid "HTTPS port"
 msgstr "Port HTTPS"
 
@@ -138,6 +159,15 @@ msgstr "Cache en mémoire"
 msgid "Install"
 msgstr "Installer"
 
+msgid "Install a Node version"
+msgstr "Installer une version de Node"
+
+msgid "Install a version"
+msgstr "Installer une version"
+
+msgid "Install as many versions as you need. One is used everywhere, and any project can have another."
+msgstr "Installez autant de versions que nécessaire. L'une sert partout, et chaque projet peut en avoir une autre."
+
 msgid "Install from file"
 msgstr "Installer un fichier"
 
@@ -147,14 +177,29 @@ msgstr "Installé"
 msgid "Installed and running"
 msgstr "Installé et actif"
 
+msgid "Installing…"
+msgstr "Installation…"
+
 msgid "Language"
 msgstr "Langue"
+
+msgid "Languages and runtimes"
+msgstr "Langages et environnements"
 
 msgid "Light"
 msgstr "Clair"
 
+msgid "Loading…"
+msgstr "Chargement…"
+
+msgid "Looking for installed software…"
+msgstr "Recherche des logiciels installés…"
+
 msgid "Maintenance"
 msgstr "Maintenance"
+
+msgid "Make global"
+msgstr "Rendre globale"
 
 msgid "Manage MySQL in the browser"
 msgstr "Gérer MySQL dans le navigateur"
@@ -189,6 +234,9 @@ msgstr "Aucun site ne correspond."
 msgid "No websites yet. Install Nginx, then add the first one."
 msgstr "Aucun site. Installez Nginx, puis ajoutez le premier."
 
+msgid "Node version for {}"
+msgstr "Version de Node pour {}"
+
 msgid "Not installed"
 msgstr "Non installé"
 
@@ -204,6 +252,9 @@ msgstr "Rien pour l'instant."
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "Rien n'est installé. Commencez par Nginx, PHP et MySQL."
 
+msgid "On this computer"
+msgstr "Sur cet ordinateur"
+
 msgid "Only if another program starts it"
 msgstr "Si un autre programme le démarre"
 
@@ -212,6 +263,9 @@ msgstr "Ouvrir"
 
 msgid "Open localhost"
 msgstr "Ouvrir localhost"
+
+msgid "Other Homebrew software"
+msgstr "Autres logiciels Homebrew"
 
 msgid "Other domains"
 msgstr "Autres domaines"
@@ -248,6 +302,12 @@ msgstr "Programme"
 
 msgid "Programs are downloaded from their makers and keep their own licences."
 msgstr "Les programmes sont téléchargés chez leurs éditeurs et gardent leur propre licence."
+
+msgid "Projects"
+msgstr "Projets"
+
+msgid "Put MServer first"
+msgstr "Donner la priorité à MServer"
 
 msgid "Refresh"
 msgstr "Actualiser"
@@ -290,6 +350,12 @@ msgstr "Identique au nom"
 
 msgid "Save"
 msgstr "Enregistrer"
+
+msgid "Scan again"
+msgstr "Analyser à nouveau"
+
+msgid "Scanning…"
+msgstr "Analyse…"
 
 msgid "Search"
 msgstr "Rechercher"
@@ -369,6 +435,12 @@ msgstr "Arrêté"
 msgid "System"
 msgstr "Système"
 
+msgid "Terminals do not use these versions yet. MServer's bin folder has to be on your PATH."
+msgstr "Les terminaux n'utilisent pas encore ces versions. Le dossier bin de MServer doit être dans votre PATH."
+
+msgid "Terminals still find another Node first: {}"
+msgstr "Les terminaux trouvent d'abord un autre Node : {}"
+
 msgid "Text editor"
 msgstr "Éditeur de texte"
 
@@ -396,11 +468,20 @@ msgstr "Réécriture d'URL"
 msgid "Uninstall"
 msgstr "Désinstaller"
 
-msgid "Use php and composer in any terminal"
-msgstr "Utiliser php et composer dans tout terminal"
+msgid "Upgrade to {}"
+msgstr "Passer à {}"
+
+msgid "Use in terminals"
+msgstr "Utiliser dans les terminaux"
+
+msgid "Use php, composer and node in any terminal"
+msgstr "Utiliser php, composer et node dans tous les terminaux"
 
 msgid "Version"
 msgstr "Version"
+
+msgid "Versions"
+msgstr "Versions"
 
 msgid "Web server for your sites"
 msgstr "Serveur web pour vos sites"

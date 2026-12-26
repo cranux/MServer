@@ -71,11 +71,70 @@ fn edit_path(old: &str, dir: &str, on: bool) -> String {
 }
 
 #[cfg(windows)]
+const SYSTEM_ENV: &str = "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment";
+
+#[cfg(windows)]
 fn set_path(paths: &Paths, on: bool) -> Result<()> {
+    let dir = paths.bin().display().to_string();
+    if !on && in_path(&path_value(winreg::enums::HKEY_LOCAL_MACHINE, SYSTEM_ENV), &dir) {
+        crate::sys::run_elevated(&["--system-path", "remove", &dir])?;
+    }
+    edit_key(winreg::enums::HKEY_CURRENT_USER, "Environment", &dir, on)
+}
+
+/// Puts a folder first in the PATH of all users, or removes it. Needs administrator rights.
+#[cfg(windows)]
+pub fn system_path(dir: &str, on: bool) -> Result<()> {
+    edit_key(winreg::enums::HKEY_LOCAL_MACHINE, SYSTEM_ENV, dir, on)
+}
+
+#[cfg(windows)]
+fn path_value(root: winreg::HKEY, key: &str) -> String {
+    winreg::RegKey::predef(root)
+        .open_subkey(key)
+        .and_then(|k| k.get_value::<String, _>("Path"))
+        .unwrap_or_default()
+}
+
+#[cfg(any(windows, test))]
+fn in_path(path: &str, dir: &str) -> bool {
+    path.split(';').any(|p| {
+        p.trim_end_matches('\\')
+            .eq_ignore_ascii_case(dir.trim_end_matches('\\'))
+    })
+}
+
+/// The folders a new terminal searches, in order: those of all users come before the user's own.
+#[cfg(windows)]
+pub fn search_path() -> Vec<std::path::PathBuf> {
+    let all = path_value(winreg::enums::HKEY_LOCAL_MACHINE, SYSTEM_ENV);
+    let own = path_value(winreg::enums::HKEY_CURRENT_USER, "Environment");
+    std::env::split_paths(&crate::sys::expand(&format!("{all};{own}")))
+        .filter(|p| p.is_absolute())
+        .collect()
+}
+
+/// Another Node that new terminals find before MServer's.
+#[cfg(windows)]
+pub fn node_in_front(paths: &Paths) -> Option<std::path::PathBuf> {
+    search_path()
+        .into_iter()
+        .take_while(|d| !crate::sys::same_path(d, &paths.bin()))
+        .find(|d| d.join("node.exe").is_file())
+}
+
+#[cfg(not(windows))]
+pub fn node_in_front(_: &Paths) -> Option<std::path::PathBuf> {
+    // MServer's line comes last in .zshrc, which puts its folder first.
+    None
+}
+
+#[cfg(windows)]
+fn edit_key(root: winreg::HKEY, name: &str, dir: &str, on: bool) -> Result<()> {
     use winreg::enums::*;
-    let key = winreg::RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
-        .context("HKCU\\Environment")?;
+    let key = winreg::RegKey::predef(root)
+        .open_subkey_with_flags(name, KEY_READ | KEY_WRITE)
+        .with_context(|| name.to_string())?;
     let (old, kind) = match key.get_raw_value("Path") {
         Ok(v) => {
             let units: Vec<u16> = v
@@ -92,14 +151,12 @@ fn set_path(paths: &Paths, on: bool) -> Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), REG_EXPAND_SZ),
         Err(e) => return Err(e).context("PATH"),
     };
-    let dir = paths.bin().display().to_string();
-    let listed = old
-        .split(';')
-        .any(|p| p.trim_end_matches('\\').eq_ignore_ascii_case(&dir));
-    if listed == on {
+    // For all users, being first is the point.
+    let first = old.split(';').next().is_some_and(|p| in_path(p, dir));
+    if in_path(&old, dir) == on && (!on || first || root == HKEY_CURRENT_USER) {
         return Ok(());
     }
-    let new = edit_path(&old, &dir, on);
+    let new = edit_path(&old, dir, on);
     let bytes: Vec<u8> = new.encode_utf16().chain(Some(0)).flat_map(u16::to_le_bytes).collect();
     // The type is kept, so entries such as %USERPROFILE%\bin still expand.
     key.set_raw_value("Path", &winreg::RegValue { bytes, vtype: kind })?;
@@ -150,6 +207,7 @@ mod tests {
         let on = edit_path(old, r"D:\M\data\bin", true);
         assert_eq!(on, r"D:\M\data\bin;%USERPROFILE%\bin;C:\Go\bin");
         assert_eq!(edit_path(&on, r"d:\m\data\bin\", false), r"%USERPROFILE%\bin;C:\Go\bin");
+        assert!(in_path(&on, r"d:\m\data\bin\") && !in_path(&on, r"D:\M\data"));
     }
 
     #[test]

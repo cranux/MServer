@@ -41,6 +41,14 @@ pub struct App {
     /// Cancels the PHP extension being installed.
     pub cancel: Arc<AtomicBool>,
     pub alerts: Mutex<VecDeque<Alert>>,
+    /// Every Node version there is, once it was asked for.
+    pub releases: Mutex<Vec<mserver_core::node::Release>>,
+    /// What the last scan of this computer found, and when it was.
+    pub local: Mutex<Vec<mserver_core::local::Found>>,
+    pub scanned: Mutex<Option<std::time::Instant>>,
+    pub scanning: AtomicBool,
+    /// Homebrew's latest line for each upgrade under way.
+    pub local_status: Mutex<HashMap<String, String>>,
 }
 
 /// A poisoned lock only means some thread panicked; the data here stays usable.
@@ -171,6 +179,12 @@ pub fn sync<T: Clone + PartialEq + 'static>(model: ModelRc<T>, rows: Vec<T>, set
 
 pub fn strings(v: impl IntoIterator<Item = String>) -> ModelRc<slint::SharedString> {
     ModelRc::new(v.into_iter().map(Into::into).collect::<VecModel<_>>())
+}
+
+/// The model a row had, if its texts are still these: replacing it would rebuild an open menu.
+pub fn keep_strings(old: Option<ModelRc<slint::SharedString>>, new: Vec<String>) -> ModelRc<slint::SharedString> {
+    old.filter(|m| m.iter().map(|s| s.to_string()).eq(new.iter().cloned()))
+        .unwrap_or_else(|| strings(new))
 }
 
 /// Changes the settings and saves them. They stay as they were if that fails.

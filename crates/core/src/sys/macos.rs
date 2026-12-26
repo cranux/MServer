@@ -56,6 +56,54 @@ pub fn path_of(pid: u32) -> Option<PathBuf> {
     (n > 0).then(|| Path::new(OsStr::from_bytes(&buf[..n as usize])).to_path_buf())
 }
 
+/// The arguments (without the program) and working folder another process was started with.
+pub fn started_with(pid: u32) -> Option<(Vec<String>, PathBuf)> {
+    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as i32];
+    let mut size = 1 << 20;
+    let mut buf = vec![0u8; size];
+    let cwd = unsafe {
+        let r = libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            buf.as_mut_ptr() as *mut c_void,
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        );
+        if r != 0 {
+            return None;
+        }
+        let mut info: libc::proc_vnodepathinfo = std::mem::zeroed();
+        let want = size_of::<libc::proc_vnodepathinfo>() as i32;
+        let got = libc::proc_pidinfo(
+            pid as i32,
+            libc::PROC_PIDVNODEPATHINFO,
+            0,
+            &mut info as *mut _ as *mut c_void,
+            want,
+        );
+        if got != want {
+            return None;
+        }
+        let path = std::ffi::CStr::from_ptr(info.pvi_cdir.vip_path.as_ptr() as *const libc::c_char);
+        PathBuf::from(OsStr::from_bytes(path.to_bytes()))
+    };
+    Some((parse_procargs(&buf[..size])?, cwd))
+}
+
+/// The number of arguments, the program's path, zeros, then the arguments themselves.
+fn parse_procargs(b: &[u8]) -> Option<Vec<String>> {
+    let count = u32::from_ne_bytes(b.get(..4)?.try_into().ok()?) as usize;
+    let rest = &b[4..];
+    let path = rest.iter().position(|c| *c == 0)?;
+    let first = path + rest[path..].iter().position(|c| *c != 0)?;
+    let mut args = rest[first..]
+        .split(|c| *c == 0)
+        .map(|a| String::from_utf8_lossy(a).into_owned());
+    args.next()?;
+    Some(args.take(count.saturating_sub(1)).collect())
+}
+
 pub fn alive(pid: u32) -> bool {
     path_of(pid).is_some()
 }
@@ -103,6 +151,22 @@ fn parse_lsof(text: &str) -> Vec<Listener> {
 
 pub fn command(exe: impl AsRef<OsStr>) -> Command {
     Command::new(exe)
+}
+
+/// A program together with everything it starts, all of which ends when this is dropped.
+pub struct Group(i32, pub std::process::Child);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        unsafe { libc::kill(-self.0, libc::SIGKILL) };
+        let _ = self.1.wait();
+    }
+}
+
+pub fn spawn_group(c: &mut Command) -> std::io::Result<Group> {
+    use std::os::unix::process::CommandExt;
+    let child = c.process_group(0).spawn()?;
+    Ok(Group(child.id() as i32, child))
 }
 
 fn run_open(args: &[&OsStr]) -> Result<()> {
@@ -183,6 +247,12 @@ pub fn ui_language() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn process_arguments() {
+        let raw = b"\x03\0\0\0/bin/x\0\0\0\0x\0-c\0my file\0HOME=/\0";
+        assert_eq!(parse_procargs(raw).unwrap(), ["-c", "my file"]);
+    }
 
     #[test]
     fn lsof_output() {

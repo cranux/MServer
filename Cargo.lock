@@ -2511,7 +2511,7 @@ dependencies = [
 
 [[package]]
 name = "mserver"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "mserver-core",
@@ -2525,7 +2525,7 @@ dependencies = [
 
 [[package]]
 name = "mserver-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "libc",

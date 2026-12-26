@@ -148,8 +148,14 @@ fn recognise(file: &str) -> Option<App> {
 
 fn unpack(paths: &Paths, app: &App, file: &Path, on: &dyn Fn(Step)) -> Result<()> {
     on(Step::Extracting);
-    let dest = app.install_dir(paths);
-    let tmp = dest.with_file_name(format!("{}.new", app.dir));
+    unpack_to(file, &app.install_dir(paths))
+}
+
+/// Unpacks an archive, or copies a single file, into a folder it replaces.
+pub(crate) fn unpack_to(file: &Path, dest: &Path) -> Result<()> {
+    let mut tmp = dest.as_os_str().to_owned();
+    tmp.push(".new");
+    let tmp = PathBuf::from(tmp);
     let _ = std::fs::remove_dir_all(&tmp);
     let r = (|| {
         std::fs::create_dir_all(&tmp)?;
@@ -173,9 +179,9 @@ fn unpack(paths: &Paths, app: &App, file: &Path, on: &dyn Fn(Step)) -> Result<()
         }
         let from = single_folder(&tmp)?.unwrap_or_else(|| tmp.clone());
         if dest.exists() {
-            std::fs::remove_dir_all(&dest).with_context(|| dest.display().to_string())?;
+            std::fs::remove_dir_all(dest).with_context(|| dest.display().to_string())?;
         }
-        move_dir(&from, &dest)
+        move_dir(&from, dest)
     })();
     let _ = std::fs::remove_dir_all(&tmp);
     r.with_context(|| msg!("解压失败", "Unpacking failed", "Échec de l'extraction"))
@@ -367,6 +373,25 @@ pub fn brew(args: &[&str], cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()
         bail!("brew {}\n{}", args.join(" "), last[from..].join("\n"));
     }
     Ok(())
+}
+
+/// What a question to Homebrew answers.
+pub fn brew_output(args: &[&str]) -> Result<String> {
+    let out = sys::command(sys::brew_prefix().join("bin/brew"))
+        .args(args)
+        .env("HOMEBREW_NO_AUTO_UPDATE", "1")
+        .env("HOMEBREW_NO_ENV_HINTS", "1")
+        .stdin(Stdio::null())
+        .output()
+        .context("brew")?;
+    if !out.status.success() {
+        bail!(
+            "brew {}\n{}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]

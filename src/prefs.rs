@@ -217,6 +217,7 @@ fn changed(ctx: &Ctx) {
         apply_look(ctx, &ui, false);
         crate::translate_tray();
         if now.language != before.language {
+            crate::node::language_changed(ctx);
             show(ctx);
             ctx.wake();
         }
@@ -242,14 +243,27 @@ fn env_changed(ctx: &Ctx) {
     if new.enable_env && !before.enable_env && new.php_cli_version.is_empty() {
         new.php_cli_version = cli.last().cloned().unwrap_or_default();
     }
+    set_env(ctx, new);
+}
+
+/// Applies what the settings say about the command line, and keeps them if that worked.
+pub fn set_env(ctx: &Ctx, new: Settings) {
+    let before = ctx.settings();
     work(ctx, move |ctx| {
         let r = ctx.paths.prepare().and_then(|_| envvar::apply(&ctx.paths, &new));
         if r.is_ok() {
+            let turned_on = new.enable_env && !before.enable_env;
             change_settings(ctx, |s| *s = new);
+            if turned_on {
+                crate::node::terminal_enabled(ctx);
+            }
         } else if let Err(e) = envvar::apply(&ctx.paths, &before) {
             fail(ctx, &e);
         }
-        on_ui(ctx, |ctx, _, _| show(ctx));
+        on_ui(ctx, |ctx, _, _| {
+            show(ctx);
+            crate::node::show(ctx);
+        });
         r
     });
 }

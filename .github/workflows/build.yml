@@ -8,6 +8,19 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --release --workspace
       - run: cargo build --release
+      - name: The window opens
+        shell: bash
+        run: sh scripts/ci-try.sh "Windows app" sh scripts/ci-open.sh target/release/mserver.exe
+      - name: The system PATH
+        shell: pwsh
+        run: |
+          foreach ($do in 'add', 'remove') {
+            $p = Start-Process target/release/mserver.exe -ArgumentList '--system-path', $do, 'C:\mserver-test\bin' -Wait -PassThru
+            $path = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
+            $first = ($path -split ';')[0]
+            "::notice title=System PATH::$do exit $($p.ExitCode), first entry $first"
+            if ($p.ExitCode -ne 0 -or (($first -eq 'C:\mserver-test\bin') -ne ($do -eq 'add'))) { exit 1 }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: MServer-windows-x64
@@ -23,7 +36,37 @@ jobs:
       - run: rustup target add ${{ matrix.target }}
       - run: cargo test --release -p mserver-core
       - run: sh scripts/bundle-macos.sh ${{ matrix.target }}
+      - name: The window opens
+        run: sh scripts/ci-try.sh "Mac app ${{ matrix.target }}" sh scripts/ci-open.sh dist/MServer.app/Contents/MacOS/MServer
       - uses: actions/upload-artifact@v4
         with:
           name: MServer-${{ matrix.target }}
           path: dist/*.zip
+
+  # Real Node versions, Windows services and Homebrew.
+  real:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build -p mserver-core --example local
+      - name: Node versions
+        run: sh scripts/ci-try.sh "Node ${{ matrix.os }}" target/debug/examples/local node "$RUNNER_TEMP/node-test"
+      - name: Software on this computer
+        if: always()
+        run: sh scripts/ci-try.sh "Scan ${{ matrix.os }}" target/debug/examples/local scan
+      - name: A Windows service
+        if: always() && runner.os == 'Windows'
+        run: sh scripts/ci-try.sh "Windows service" target/debug/examples/local service "$RUNNER_TEMP/service-test" postgresql
+      - name: Homebrew
+        if: always() && runner.os == 'macOS'
+        run: |
+          brew install redis memcached
+          sh scripts/ci-try.sh "Homebrew redis" target/debug/examples/local brew "$RUNNER_TEMP/redis-test" redis
+          sh scripts/ci-try.sh "Homebrew memcached" target/debug/examples/local brew "$RUNNER_TEMP/memcached-test" memcached

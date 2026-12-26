@@ -1,6 +1,6 @@
 # MServer
 
-Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Redis，一个窗口管理。
+Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Redis、Node.js，一个窗口管理。
 用 Rust + [Slint](https://slint.dev) 编写，原生绘制界面，不带浏览器内核，空闲时几乎不占 CPU。
 
 ## 功能
@@ -8,9 +8,11 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 - **服务**：启动、停止、重启，一键启停，直接打开目录、配置文件和日志
 - **网站**：多域名、端口、PHP 版本、备注、URL 重写模板、HTTPS、强制 HTTPS、自动写 hosts
 - **软件**：安装和卸载 Nginx、PHP 5.6–8.5、MySQL、Redis、Composer、phpMyAdmin；下载进度、取消、离线安装；PHP 扩展
+- **Node.js**：同时安装多个版本，设一个全局版本，也可以给每个项目指定版本；进入目录后 `node`、`npm`、`npx` 自动切换
+- **本机软件**：自动找出电脑上已经安装的 Nginx、Apache、MySQL、MariaDB、PostgreSQL、Redis、MongoDB、Memcached，以及 Node、Python、Go、Rust、Java、PHP 等；服务可以直接启动、停止、重启。Mac 上包括 Homebrew 安装的全部软件，并通过 Homebrew 升级
 - **自定义程序**：把已有的服务、PHP、工具加进来，带 PHP / MySQL / PostgreSQL / Node 模板
 - **工具**：编辑 hosts、重设 MySQL 密码、查看并结束占用端口的程序
-- **设置**：中文 / English / Français，浅色 / 深色，六种主题色，定时重启，命令行 PHP 和 Composer，Windows 服务
+- **设置**：中文 / English / Français，浅色 / 深色，六种主题色，定时重启，命令行 PHP、Composer 和 Node，Windows 服务
 - 关闭窗口后留在托盘；命令行 `mserver --service=start` / `--service=stop`
 
 ## 使用
@@ -31,6 +33,23 @@ macOS：数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://br
 
 PHP 5.6 需要 [Visual C++ 2012 运行库](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)，MySQL 5.7 需要 2013，其余需要 2015–2022。
 
+### Node 版本
+
+在「Node.js」页安装版本并点「在终端中使用」，之后新开的终端就会按当前目录选择版本，先找到的优先：
+
+1. 在 MServer 里给这个目录（或它的上级目录）指定的版本
+2. 目录或上级目录里的 `.node-version`、`.nvmrc`
+3. 全局版本
+
+都没有时，使用电脑上原来的 Node。每个版本的全局 npm 包互相独立。
+
+### 本机软件
+
+- 扫描只读取信息，不移动、不修改已有的软件。结果会保存，点「重新扫描」更新。
+- 重启一个不是由 MServer 启动的服务时，会沿用它原来的启动参数。
+- Windows 系统服务由系统启停，需要管理员权限时会弹出确认。
+- Homebrew 安装的服务用 `brew services` 启停，用 `brew upgrade` 升级。其他方式安装的软件，MServer 不负责升级。
+
 ## 编译
 
 需要 [Rust](https://rustup.rs)。Windows 上还需要 Visual Studio 的 C++ 生成工具；或者用 MinGW，把 [w64devkit](https://github.com/skeeto/w64devkit) 解压到 `.toolchain/`，然后先执行 `. scripts/env.sh`。
@@ -41,13 +60,14 @@ sh scripts/bundle-macos.sh       # macOS：dist/MServer.app
 cargo test --workspace
 ```
 
-`crates/core/examples/e2e.rs` 用真实安装包测试全部服务，用法见文件开头。
+`crates/core/examples/e2e.rs` 用真实安装包测试全部服务，`local.rs` 测试 Node 版本切换和本机软件的启停，用法见文件开头。
 
 ## 代码结构
 
 | 位置 | 内容 |
 |---|---|
 | `crates/core` | 全部逻辑，不含界面：软件目录、下载安装、配置生成、进程管理 |
+| `crates/core/shim` | `node`、`npm` 等命令的启动器，按当前目录选择版本；编译时嵌入主程序 |
 | `src` | 界面与逻辑之间的连接，每个页面一个文件 |
 | `ui` | Slint 界面 |
 | `lang` | 界面翻译；逻辑里的提示用 `msg!("中文", "English", "Français")` |

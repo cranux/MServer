@@ -4,6 +4,7 @@ import { Label, Button, MenuButton, Panel, Line, Header, Empty, ScrollView } fro
 
 component Row inherits Rectangle {
     in property <ServiceRow> data;
+    in property <bool> locked;
     height: 52px;
     HorizontalLayout {
         padding-left: Theme.s4;
@@ -34,14 +35,14 @@ component Row inherits Rectangle {
                 Button {
                     text: root.data.running ? @tr("Stop") : @tr("Start");
                     icon: root.data.running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
-                    enabled: !root.data.busy && !Api.by-windows;
+                    enabled: !root.data.busy && !root.locked && (root.data.running || root.data.can-start);
                     min-width: 84px;
                     clicked => { Api.service(root.data.name, root.data.running ? "stop" : "start"); }
                 }
                 Button {
                     text: @tr("Restart");
                     icon: @image-url("../assets/icons/restart.svg");
-                    enabled: root.data.running && !root.data.busy && !Api.by-windows;
+                    enabled: root.data.running && root.data.can-start && !root.data.busy && !root.locked;
                     clicked => { Api.service(root.data.name, "restart"); }
                 }
                 MenuButton {
@@ -76,7 +77,7 @@ export component ServicesPage inherits VerticalLayout {
             clicked => { Api.one-click(!Api.any-running); }
         }
     }
-    if Api.loaded && Api.services.length == 0: Panel {
+    if Api.loaded && Api.services.length == 0 && Api.local-services.length == 0: Panel {
         vertical-stretch: 1;
         Empty {
             text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start.");
@@ -101,15 +102,28 @@ export component ServicesPage inherits VerticalLayout {
             Button { text: @tr("Stop the Windows service"); clicked => { Api.winservice-stop(); } }
         }
     }
-    if Api.services.length > 0: ScrollView {
+    if Api.services.length + Api.local-services.length > 0: ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            Panel {
+            spacing: Theme.s4;
+            if Api.services.length > 0: Panel {
                 VerticalLayout {
                     for row[i] in Api.services: VerticalLayout {
                         if i > 0: Line { }
-                        Row { data: row; }
+                        Row { data: row; locked: Api.by-windows; }
+                    }
+                }
+            }
+            if Api.local-services.length > 0: VerticalLayout {
+                spacing: Theme.s2;
+                Label { text: @tr("Already on this computer"); muted: true; font-size: Theme.small; font-weight: 600; height: 18px; }
+                Panel {
+                    VerticalLayout {
+                        for row[i] in Api.local-services: VerticalLayout {
+                            if i > 0: Line { }
+                            Row { data: row; }
+                        }
                     }
                 }
             }

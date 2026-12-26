@@ -82,6 +82,16 @@ mod tests {
     }
 
     #[test]
+    fn reads_how_a_process_was_started() {
+        let (args, cwd) = started_with(std::process::id()).expect("own process readable");
+        assert_eq!(args, std::env::args().skip(1).collect::<Vec<_>>());
+        assert_eq!(
+            cwd.canonicalize().unwrap(),
+            std::env::current_dir().unwrap().canonicalize().unwrap()
+        );
+    }
+
+    #[test]
     fn sees_a_listening_port() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
