@@ -27,6 +27,9 @@ msgstr "Ajouter un site"
 msgid "Adds MServer's bin folder to your PATH"
 msgstr "Ajoute le dossier bin de MServer à votre PATH"
 
+msgid "All versions"
+msgstr "Toutes les versions"
+
 msgid "Already on this computer"
 msgstr "Déjà sur cet ordinateur"
 
@@ -153,6 +156,9 @@ msgstr "Pour les anciens projets ; n'est plus maintenu"
 msgid "Force HTTPS"
 msgstr "Forcer HTTPS"
 
+msgid "From the releases on GitHub"
+msgstr "Depuis les versions publiées sur GitHub"
+
 msgid "Global version"
 msgstr "Version globale"
 
@@ -173,6 +179,9 @@ msgstr "Installer une version de Node"
 
 msgid "Install a version"
 msgstr "Installer une version"
+
+msgid "Install and restart"
+msgstr "Installer et redémarrer"
 
 msgid "Install as many versions as you need. One is used everywhere, and any project can have another."
 msgstr "Installez autant de versions que nécessaire. L'une sert partout, et chaque projet peut en avoir une autre."
@@ -489,6 +498,9 @@ msgstr "Le service Windows exécute ces programmes. Arrêtez-le pour les contrô
 msgid "Theme"
 msgstr "Thème"
 
+msgid "This is the newest version"
+msgstr "Cette version est la plus récente"
+
 msgid "Tool"
 msgstr "Outil"
 
@@ -504,6 +516,9 @@ msgstr "Réécriture d'URL"
 msgid "Uninstall"
 msgstr "Désinstaller"
 
+msgid "Updates"
+msgstr "Mises à jour"
+
 msgid "Upgrade to {}"
 msgstr "Passer à {}"
 
@@ -516,6 +531,12 @@ msgstr "Utiliser php, composer et node dans tous les terminaux"
 msgid "Version"
 msgstr "Version"
 
+msgid "Version {} is available"
+msgstr "La version {} est disponible"
+
+msgid "Version {} is downloaded. MServer restarts to install it; your servers keep running."
+msgstr "La version {} est téléchargée. MServer redémarre pour l'installer ; vos serveurs restent actifs."
+
 msgid "Versions"
 msgstr "Versions"
 
@@ -527,6 +548,9 @@ msgstr "Dossier du site"
 
 msgid "Websites"
 msgstr "Sites"
+
+msgid "What is new"
+msgstr "Nouveautés"
 
 msgid "While MServer is open"
 msgstr "Tant que MServer est ouvert"

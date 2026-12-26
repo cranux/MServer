@@ -19,6 +19,7 @@ pub mod service;
 pub mod settings;
 pub mod sys;
 pub mod textfile;
+pub mod update;
 
 pub use catalog::{App, Kind};
 pub use paths::Paths;

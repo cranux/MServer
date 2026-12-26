@@ -49,6 +49,7 @@ pub struct App {
     pub scanning: AtomicBool,
     /// Homebrew's latest line for each upgrade under way.
     pub local_status: Mutex<HashMap<String, String>>,
+    pub update: crate::update::State,
 }
 
 /// A poisoned lock only means some thread panicked; the data here stays usable.

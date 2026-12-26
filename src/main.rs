@@ -13,6 +13,7 @@ mod single;
 mod sites;
 mod store;
 mod tools;
+mod update;
 mod winservice;
 
 slint::include_modules!();
@@ -200,6 +201,7 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         scanned: Default::default(),
         scanning: Default::default(),
         local_status: Default::default(),
+        update: Default::default(),
     });
 
     let (ui_font, mono_font) = app::fonts();
@@ -229,6 +231,7 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     prefs::connect(&ctx, &ui);
     node::connect(&ctx, &ui);
     local::connect(&ctx, &ui);
+    update::connect(&ctx, &ui);
 
     let c = ctx.clone();
     ui.on_page_opened(move |page| {

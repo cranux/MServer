@@ -27,6 +27,9 @@ msgstr "添加网站"
 msgid "Adds MServer's bin folder to your PATH"
 msgstr "把 MServer 的 bin 目录加入你的 PATH"
 
+msgid "All versions"
+msgstr "所有版本"
+
 msgid "Already on this computer"
 msgstr "本机已有的服务"
 
@@ -153,6 +156,9 @@ msgstr "用于老项目，官方已停止维护"
 msgid "Force HTTPS"
 msgstr "强制 HTTPS"
 
+msgid "From the releases on GitHub"
+msgstr "从 GitHub 的发布页获取"
+
 msgid "Global version"
 msgstr "全局版本"
 
@@ -173,6 +179,9 @@ msgstr "安装 Node 版本"
 
 msgid "Install a version"
 msgstr "安装版本"
+
+msgid "Install and restart"
+msgstr "安装并重启"
 
 msgid "Install as many versions as you need. One is used everywhere, and any project can have another."
 msgstr "可以安装多个版本。其中一个全局使用，每个项目还可以单独指定版本。"
@@ -489,6 +498,9 @@ msgstr "这些程序由 Windows 服务运行，停止该服务后才能在这里
 msgid "Theme"
 msgstr "模式"
 
+msgid "This is the newest version"
+msgstr "已经是最新版本"
+
 msgid "Tool"
 msgstr "工具"
 
@@ -504,6 +516,9 @@ msgstr "URL 重写"
 msgid "Uninstall"
 msgstr "卸载"
 
+msgid "Updates"
+msgstr "版本更新"
+
 msgid "Upgrade to {}"
 msgstr "升级到 {}"
 
@@ -516,6 +531,12 @@ msgstr "在任意终端中使用 php、composer 和 node"
 msgid "Version"
 msgstr "版本"
 
+msgid "Version {} is available"
+msgstr "发现新版本 {}"
+
+msgid "Version {} is downloaded. MServer restarts to install it; your servers keep running."
+msgstr "新版本 {} 已下载。安装时 MServer 会重启，正在运行的服务不受影响。"
+
 msgid "Versions"
 msgstr "版本"
 
@@ -527,6 +548,9 @@ msgstr "网站目录"
 
 msgid "Websites"
 msgstr "网站"
+
+msgid "What is new"
+msgstr "更新内容"
 
 msgid "While MServer is open"
 msgstr "仅在 MServer 打开时有效"

@@ -13,6 +13,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 - **自定义程序**：把已有的服务、PHP、工具加进来，带 PHP / MySQL / PostgreSQL / Node 模板
 - **工具**：编辑 hosts、重设 MySQL 密码、查看并结束占用端口的程序
 - **设置**：中文 / English / Français，浅色 / 深色，六种主题色，定时重启，命令行 PHP、Composer 和 Node，Windows 服务
+- **版本更新**：在「关于」页检查 GitHub 上的新版本，下载、安装并重新打开
 - 关闭窗口后留在托盘；命令行 `mserver --service=start` / `--service=stop`
 
 ## 使用
@@ -22,6 +23,8 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 **Windows**：运行 `…-setup.exe`，不需要管理员权限。安装目录要用纯英文、不含空格的路径（默认 `C:\MServer`），数据在其中的 `data` 目录。安装包没有代码签名，如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。升级时直接运行新的安装包；卸载时会保留 `data` 里的网站和数据库。
 
 **macOS**：Apple 芯片下载 `…-apple-silicon.dmg`，Intel 芯片下载 `…-intel.dmg`，打开后把 `MServer` 拖进「应用程序」。程序没有经过苹果公证，第一次打开会被拦下：到「系统设置 → 隐私与安全性」点「仍要打开」。数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://brew.sh) 安装，需要先装好 Homebrew。Homebrew 里已经有的会直接使用，只另外生成一份 MServer 的配置；在 MServer 里卸载时，不会删除不是由它安装的程序。MySQL 使用官方安装包：macOS 14 及以上是最新版，macOS 13、12 是官方最后支持的旧版（macOS 12 没有 MySQL 8.4）。Homebrew 已不再为 Intel Mac 提供编译好的软件，在 Intel Mac 上安装和升级会现场编译，可能需要很久。
+
+**更新**：在「关于」页点「检查更新」，有新版本时会下载并核对校验值，然后点「安装并重启」。更新期间正在运行的 Nginx、MySQL 等服务不受影响，数据也不变。只在点按钮时才联网检查。Mac 上如果没有权限替换「应用程序」里的 MServer，会打开下载好的磁盘映像，由你自己拖进去。0.3.0 及更早的版本没有这个按钮，需要手动安装一次新版本。
 
 用 `--data <目录>` 或环境变量 `MSERVER_DATA` 可以指定别的数据目录。
 
@@ -77,7 +80,7 @@ git push origin v0.3.0
 
 - Windows 和 macOS 是两个独立的流程（`windows.yml`、`macos.yml`），Mac 的两种芯片也分别打包：谁先完成谁先上传，一个失败不影响其他。失败的可以在 Actions 页单独重新运行。
 - 程序的版本号以标签为准。带后缀的标签（如 `v0.3.0-beta.1`）会标为预发布版。
-- 平时推送代码只跑测试，不打包。只有推送标签才会打包和发布。
+- 平时推送代码不会触发任何 GitHub 流程。测试要到 Actions 页手动运行（Run workflow），只有推送标签才会打包和发布。
 
 ## 代码结构
 
