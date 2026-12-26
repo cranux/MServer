@@ -1,0 +1,79 @@
+# Tests and packages the Mac version. A tag such as v0.2.0 also puts it on the release page.
+# windows.yml does the same for Windows; neither waits for or depends on the other.
+name: macOS
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+# Only the newest commit of a branch matters. A release is never interrupted.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: package (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: apple-silicon, target: aarch64-apple-darwin, os: macos-15 }
+          - { chip: intel, target: x86_64-apple-darwin, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - run: sh scripts/ci-version.sh
+      - run: cargo test --release -p mserver-core
+      - run: sh scripts/bundle-macos.sh ${{ matrix.target }}
+      - name: The window opens
+        run: |
+          ditto -x -k dist/*.zip "$RUNNER_TEMP/app"
+          sh scripts/ci-try.sh "Mac app ${{ matrix.chip }}" sh scripts/ci-open.sh "$RUNNER_TEMP/app/MServer.app/Contents/MacOS/MServer"
+      - uses: actions/upload-artifact@v6
+        if: github.ref_type != 'tag'
+        with:
+          name: MServer-macos-${{ matrix.chip }}
+          path: dist/*.zip
+      - name: Put it on the release page
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci-try.sh "Release Mac ${{ matrix.chip }}" sh scripts/ci-release.sh dist/*.zip
+
+  # Real Node versions, Homebrew and terminals.
+  real:
+    if: github.ref_type != 'tag'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build -p mserver-core --example local
+      - name: Node versions
+        run: sh scripts/ci-try.sh "Node" target/debug/examples/local node "$RUNNER_TEMP/node-test"
+      - name: Node in new terminals
+        if: always()
+        run: sh scripts/ci-try.sh "Terminal" target/debug/examples/local path "$RUNNER_TEMP/path-test"
+      - name: Software on this computer
+        if: always()
+        run: sh scripts/ci-try.sh "Scan" target/debug/examples/local scan
+      - name: The Intel version on Apple silicon
+        if: always() && matrix.os == 'macos-15'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build -p mserver-core --example local --target x86_64-apple-darwin
+          sh scripts/ci-try.sh "Translated scan" target/x86_64-apple-darwin/debug/examples/local scan
+      - name: Homebrew
+        if: always()
+        run: |
+          brew install redis memcached
+          sh scripts/ci-try.sh "Homebrew redis" target/debug/examples/local brew "$RUNNER_TEMP/redis-test" redis
+          sh scripts/ci-try.sh "Homebrew memcached" target/debug/examples/local brew "$RUNNER_TEMP/memcached-test" memcached

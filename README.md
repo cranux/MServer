@@ -17,8 +17,11 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 
 ## 使用
 
-Windows：把 `mserver.exe` 放进一个纯英文、不含空格的目录（如 `D:\MServer`）后运行，数据在旁边的 `data` 目录。
-macOS：数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://brew.sh) 安装，需要先装好 Homebrew。
+在 [Releases](https://github.com/cranux/MServer/releases) 下载对应系统的压缩包。
+
+**Windows**：解压到一个纯英文、不含空格的目录（如 `D:\MServer`）后运行 `MServer.exe`，数据在旁边的 `data` 目录。
+
+**macOS**：Apple 芯片下载 `apple-silicon`，Intel 芯片下载 `intel`，解压后把 `MServer.app` 拖进「应用程序」。程序没有经过苹果公证，第一次打开会被拦下：到「系统设置 → 隐私与安全性」点「仍要打开」。数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://brew.sh) 安装，需要先装好 Homebrew。
 
 用 `--data <目录>` 或环境变量 `MSERVER_DATA` 可以指定别的数据目录。
 
@@ -56,11 +59,25 @@ PHP 5.6 需要 [Visual C++ 2012 运行库](https://learn.microsoft.com/cpp/windo
 
 ```sh
 cargo build --release            # target/release/mserver
-sh scripts/bundle-macos.sh       # macOS：dist/MServer.app
+pwsh scripts/package-windows.ps1 # Windows：dist 里的压缩包
+sh scripts/bundle-macos.sh       # macOS：dist/MServer.app 和压缩包
 cargo test --workspace
 ```
 
 `crates/core/examples/e2e.rs` 用真实安装包测试全部服务，`local.rs` 测试 Node 版本切换和本机软件的启停，用法见文件开头。
+
+## 发布
+
+推送一个 `v` 开头的标签，GitHub 就会自动打包并放到 Releases 页：
+
+```sh
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+- Windows 和 macOS 是两个独立的流程（`windows.yml`、`macos.yml`），Mac 的两种芯片也分别打包：谁先完成谁先上传，一个失败不影响其他。失败的可以在 Actions 页单独重新运行。
+- 程序的版本号以标签为准。带后缀的标签（如 `v0.3.0-beta.1`）会标为预发布版。
+- 平时推送代码也会走同样的测试和打包，压缩包在 Actions 页，不会发布。
 
 ## 代码结构
 
