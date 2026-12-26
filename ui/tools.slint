@@ -1,0 +1,142 @@
+import { Theme } from "theme.slint";
+import { Api, PortRow, Dialog } from "api.slint";
+import { Label, Button, Panel, Line, Header, Empty, Input, Field, Modal, Actions, Select, Editor } from "widgets.slint";
+import { ListView } from "std-widgets.slint";
+
+component Tool inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> text;
+    in property <string> action;
+    callback clicked;
+    height: 68px;
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    spacing: Theme.s3;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Label { text: root.name; font-weight: 600; }
+        Label { text: root.text; muted: true; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button { text: root.action; min-width: 84px; clicked => { root.clicked(); } }
+    }
+}
+
+export component ToolsPage inherits VerticalLayout {
+    padding: Theme.s6;
+    spacing: Theme.s4;
+    Header { text: @tr("Tools"); }
+    Panel {
+        vertical-stretch: 0;
+        VerticalLayout {
+            Tool {
+                name: @tr("Hosts file");
+                text: @tr("Point domain names at this computer");
+                action: @tr("Edit");
+                clicked => { Api.hosts-open(); }
+            }
+            Line { }
+            Tool {
+                name: @tr("MySQL password");
+                text: @tr("Set a new password for root, without knowing the old one");
+                action: @tr("Reset");
+                clicked => { Api.mysql-open(); }
+            }
+            Line { }
+            Tool {
+                name: @tr("Ports in use");
+                text: @tr("See which program listens on a TCP port, and end it");
+                action: @tr("Show");
+                clicked => { Api.port-search = ""; Api.ports-reload(); Api.dialog = Dialog.ports; }
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+export component HostsDialog inherits Modal {
+    title: @tr("Hosts file");
+    panel-width: 720px;
+    panel-height: 540px;
+    closable: !Api.working;
+    closed => { Api.dialog = Dialog.none; }
+    Editor { text <=> Api.hosts-text; }
+    Actions {
+        Button { text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button { primary: true; text: @tr("Save"); enabled: !Api.working; clicked => { Api.hosts-save(); } }
+    }
+}
+
+export component MysqlDialog inherits Modal {
+    title: @tr("MySQL password");
+    panel-width: 460px;
+    closable: !Api.working;
+    closed => { Api.dialog = Dialog.none; }
+    Field { label: @tr("Version"); Select { label: @tr("Version"); items: Api.mysql-choices; index <=> Api.mysql-index; } }
+    Field { label: @tr("New password"); Input { label: @tr("New password"); text <=> Api.mysql-password; accepted => { Api.mysql-reset(); } } }
+    Label { text: @tr("MySQL restarts if it is running."); muted: true; wrap: word-wrap; }
+    Actions {
+        Button { text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button {
+            primary: true;
+            text: Api.working ? @tr("Working…") : @tr("Set password");
+            enabled: !Api.working && Api.mysql-password != "";
+            clicked => { Api.mysql-reset(); }
+        }
+    }
+}
+
+export component PortsDialog inherits Modal {
+    title: @tr("Ports in use");
+    panel-width: 820px;
+    panel-height: 560px;
+    closed => { Api.dialog = Dialog.none; }
+    HorizontalLayout {
+        spacing: Theme.s2;
+        Input {
+            icon: @image-url("../assets/icons/search.svg");
+            label: @tr("Search");
+            placeholder: @tr("Port, process ID or program");
+            text <=> Api.port-search;
+            edited => { Api.ports-reload(); }
+        }
+        Button { text: @tr("Refresh"); icon: @image-url("../assets/icons/restart.svg"); clicked => { Api.ports-reload(); } }
+    }
+    Panel {
+        vertical-stretch: 1;
+        if Api.ports.length == 0: Empty { text: @tr("Nothing found."); }
+        if Api.ports.length > 0: ListView {
+            for row in Api.ports: Rectangle {
+                height: 44px;
+                HorizontalLayout {
+                    padding-left: Theme.s4;
+                    padding-right: Theme.s4;
+                    spacing: Theme.s3;
+                    Label { text: row.port; font-weight: 600; width: 56px; }
+                    Label { text: row.address; muted: true; width: 110px; }
+                    Label { text: row.pid; muted: true; width: 56px; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        Label { text: row.program == "" ? @tr("System") : row.program; muted: row.program == ""; }
+                        if row.path != "": Label { text: row.path; muted: true; font-size: Theme.small; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: Theme.s2;
+                            Button { text: @tr("Folder"); enabled: row.path != ""; clicked => { Api.port-folder(row.path); } }
+                            Button { danger: true; text: @tr("End"); enabled: row.path != ""; clicked => { Api.port-kill(row.pid); } }
+                        }
+                    }
+                }
+                Line { y: parent.height - 1px; }
+            }
+        }
+    }
+}

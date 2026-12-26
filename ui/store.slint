@@ -1,0 +1,127 @@
+import { Theme } from "theme.slint";
+import { Api, AppRow, ExtRow, Dialog } from "api.slint";
+import { Label, Button, MenuButton, Panel, Line, Bar, Header, Empty, Segments, Modal, Actions, Editor, ScrollView } from "widgets.slint";
+
+// What each program is for, by the start of its name.
+global Blurb {
+    pure public function of(name: string) -> string {
+        name == "Nginx" ? @tr("Web server for your sites")
+            : name == "PHP-5.6" || name == "PHP-7.0" ? @tr("For legacy projects; no longer maintained")
+            : name.starts-with("PHP-") ? @tr("Runs PHP sites; versions work side by side")
+            : name.starts-with("MySQL") ? @tr("Database; user root, password root")
+            : name.starts-with("Redis") ? @tr("In-memory cache")
+            : name == "Composer" ? @tr("Package manager for PHP")
+            : name == "phpMyAdmin" ? @tr("Manage MySQL in the browser")
+            : name == "Notepad3" ? @tr("Text editor for configuration files") : ""
+    }
+}
+
+component Row inherits VerticalLayout {
+    in property <AppRow> data;
+    HorizontalLayout {
+        height: 54px;
+        padding-left: Theme.s4;
+        padding-right: Theme.s4;
+        spacing: Theme.s3;
+        Label { text: root.data.name; font-weight: 600; width: 110px; }
+        Label { text: root.data.version; muted: true; width: 90px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Theme.s1;
+            Label { text: root.data.busy ? root.data.status : Blurb.of(root.data.name); muted: true; }
+            if root.data.busy: Bar { value: root.data.progress; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: Theme.s2;
+                if root.data.busy && root.data.can-cancel: Button { text: @tr("Cancel"); clicked => { Api.app-cancel(root.data.name); } }
+                if !root.data.busy && root.data.has-program && root.data.installed: Button { text: @tr("Open"); clicked => { Api.app-run(root.data.name); } }
+                if !root.data.busy && root.data.installed && root.data.name.starts-with("PHP-"): Button {
+                    text: @tr("Extensions");
+                    clicked => { Api.ext-open(root.data.name); }
+                }
+                if !root.data.busy && root.data.installed: Button { text: @tr("Folder"); clicked => { Api.app-folder(root.data.name); } }
+                if !root.data.busy && root.data.installed: Button { danger: true; text: @tr("Uninstall"); clicked => { Api.app-uninstall(root.data.name); } }
+                if !root.data.busy && !root.data.installed: Button { primary: true; text: @tr("Install"); clicked => { Api.app-install(root.data.name); } }
+            }
+        }
+    }
+}
+
+export component StorePage inherits VerticalLayout {
+    padding: Theme.s6;
+    spacing: Theme.s4;
+    Header {
+        text: @tr("Software");
+        if Api.windows: Button { text: @tr("Install from file"); clicked => { Api.install-file(); } }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Segments {
+            items: [@tr("Installed"), @tr("Servers"), "PHP", @tr("Tools")];
+            index <=> Api.store-filter;
+            picked => { Api.store-reload(); }
+        }
+    }
+    if Api.apps.length == 0: Panel {
+        vertical-stretch: 1;
+        Empty { text: @tr("Nothing here yet."); }
+    }
+    if Api.apps.length > 0: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            Panel {
+                VerticalLayout {
+                    for row[i] in Api.apps: VerticalLayout {
+                        if i > 0: Line { }
+                        Row { data: row; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Extensions inherits Modal {
+    title: @tr("Extensions for {}", Api.ext-php);
+    panel-width: 580px;
+    panel-height: 520px;
+    closed => { Api.ext-close(); }
+    ScrollView {
+        vertical-stretch: 2;
+        VerticalLayout {
+            alignment: start;
+            Panel {
+                VerticalLayout {
+                    for e[i] in Api.exts: VerticalLayout {
+                        if i > 0: Line { }
+                        HorizontalLayout {
+                            height: 44px;
+                            padding-left: Theme.s4;
+                            padding-right: Theme.s4;
+                            spacing: Theme.s2;
+                            Label { text: e.name; horizontal-stretch: 1; }
+                            VerticalLayout {
+                                alignment: center;
+                                if e.installed: Label { text: @tr("Installed"); color: Theme.good; }
+                                if !e.installed: Button {
+                                    text: @tr("Install");
+                                    enabled: !Api.working;
+                                    clicked => { Api.ext-install(e.name); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if Api.ext-log != "": Editor { text: Api.ext-log; read-only: true; min-height: 110px; }
+    Actions {
+        Button { text: @tr("Extension folder"); clicked => { Api.ext-folder(); } }
+        Button { text: Api.working ? @tr("Cancel") : @tr("Close"); clicked => { Api.ext-close(); } }
+    }
+}

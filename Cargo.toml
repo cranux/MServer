@@ -1,0 +1,31 @@
+[workspace]
+members = ["crates/core"]
+
+[package]
+name = "mserver"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight local web stack manager (Nginx, PHP, MySQL, Redis)"
+
+[dependencies]
+mserver-core = { path = "crates/core" }
+anyhow = "1"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "system-tray"] }
+rfd = { version = "0.15", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = true

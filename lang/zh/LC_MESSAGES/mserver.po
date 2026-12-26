@@ -1,0 +1,427 @@
+msgid ""
+msgstr ""
+"Language: zh\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "About"
+msgstr "关于"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here."
+msgstr "可以把已有的程序加进来。服务和 PHP 会出现在“服务”页面，工具可以在这里直接打开。"
+
+msgid "Add program"
+msgstr "添加程序"
+
+msgid "Add website"
+msgstr "添加网站"
+
+msgid "Adds MServer's bin folder to your PATH"
+msgstr "把 MServer 的 bin 目录加入你的 PATH"
+
+msgid "Appearance"
+msgstr "外观"
+
+msgid "Apply changes at once"
+msgstr "修改后自动生效"
+
+msgid "Arguments"
+msgstr "启动参数"
+
+msgid "Basics"
+msgstr "基本设置"
+
+msgid "Browse"
+msgstr "浏览"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Certificate"
+msgstr "证书"
+
+msgid "Choose software"
+msgstr "选择软件"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Colour"
+msgstr "主题色"
+
+msgid "Command line"
+msgstr "命令行"
+
+msgid "Config file"
+msgstr "配置文件"
+
+msgid "Control program"
+msgstr "控制程序"
+
+msgid "Custom programs"
+msgstr "自定义程序"
+
+msgid "Dark"
+msgstr "深色"
+
+msgid "Data folder"
+msgstr "数据目录"
+
+msgid "Database; user root, password root"
+msgstr "数据库；用户名 root，密码 root"
+
+msgid "Default"
+msgstr "恢复默认"
+
+msgid "Display name"
+msgstr "显示名称"
+
+msgid "Domain"
+msgstr "域名"
+
+msgid "Domain, port or note"
+msgstr "域名、端口或备注"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Empty: end the process"
+msgstr "留空则直接结束进程"
+
+msgid "End"
+msgstr "结束"
+
+msgid "Exit"
+msgstr "退出"
+
+msgid "Extension folder"
+msgstr "扩展目录"
+
+msgid "Extensions"
+msgstr "扩展"
+
+msgid "Extensions for {}"
+msgstr "{} 的扩展"
+
+msgid "Files"
+msgstr "文件"
+
+msgid "Fill in for"
+msgstr "套用模板"
+
+msgid "Folder"
+msgstr "目录"
+
+msgid "Folder for new websites"
+msgstr "新网站的存放目录"
+
+msgid "Follow system"
+msgstr "跟随系统"
+
+msgid "For legacy projects; no longer maintained"
+msgstr "用于老项目，官方已停止维护"
+
+msgid "Force HTTPS"
+msgstr "强制 HTTPS"
+
+msgid "HTTPS port"
+msgstr "HTTPS 端口"
+
+msgid "Hosts file"
+msgstr "hosts 文件"
+
+msgid "In-memory cache"
+msgstr "内存缓存"
+
+msgid "Install"
+msgstr "安装"
+
+msgid "Install from file"
+msgstr "离线安装"
+
+msgid "Installed"
+msgstr "已安装"
+
+msgid "Installed and running"
+msgstr "已安装，正在运行"
+
+msgid "Language"
+msgstr "语言"
+
+msgid "Light"
+msgstr "浅色"
+
+msgid "Maintenance"
+msgstr "维护"
+
+msgid "Manage MySQL in the browser"
+msgstr "在浏览器里管理 MySQL"
+
+msgid "Minutes"
+msgstr "分钟"
+
+msgid "More"
+msgstr "更多"
+
+msgid "MySQL password"
+msgstr "MySQL 密码"
+
+msgid "MySQL restarts if it is running."
+msgstr "如果 MySQL 正在运行，会自动重启。"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Needed when several entries share a program"
+msgstr "多个条目共用同一程序时必填"
+
+msgid "New password"
+msgstr "新密码"
+
+msgid "Nginx, PHP, MySQL and Redis on your own computer"
+msgstr "在自己的电脑上运行 Nginx、PHP、MySQL 和 Redis"
+
+msgid "No website matches the search."
+msgstr "没有符合条件的网站。"
+
+msgid "No websites yet. Install Nginx, then add the first one."
+msgstr "还没有网站。安装 Nginx 后即可添加。"
+
+msgid "Not installed"
+msgstr "未安装"
+
+msgid "Note"
+msgstr "备注"
+
+msgid "Nothing found."
+msgstr "没有找到。"
+
+msgid "Nothing here yet."
+msgstr "这里还没有内容。"
+
+msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
+msgstr "还没有安装任何软件，可以先从 Nginx、PHP 和 MySQL 开始。"
+
+msgid "Only if another program starts it"
+msgstr "由另一个程序负责启停时填写"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Open localhost"
+msgstr "打开 localhost"
+
+msgid "Other domains"
+msgstr "其他域名"
+
+msgid "PHP"
+msgstr "PHP"
+
+msgid "PHP version"
+msgstr "PHP 版本"
+
+msgid "Package manager for PHP"
+msgstr "PHP 包管理工具"
+
+msgid "Point domain names at this computer"
+msgstr "让域名指向本机"
+
+msgid "Point these domains at this computer"
+msgstr "让这些域名指向本机"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Port, process ID or program"
+msgstr "端口、进程号或程序"
+
+msgid "Ports in use"
+msgstr "端口占用"
+
+msgid "Private key"
+msgstr "私钥"
+
+msgid "Program"
+msgstr "程序"
+
+msgid "Programs are downloaded from their makers and keep their own licences."
+msgstr "各软件从其发布方的地址下载，并遵循各自的许可证。"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Reload Nginx after a website changes, restart PHP after an extension is added"
+msgstr "修改网站后重载 Nginx，安装扩展后重启 PHP"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Reset"
+msgstr "重置"
+
+msgid "Reset configuration files"
+msgstr "重置配置文件"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Restart MServer"
+msgstr "重启 MServer"
+
+msgid "Restart regularly"
+msgstr "定时重启"
+
+msgid "Restores the original settings of every installed program; websites and databases stay"
+msgstr "所有已安装程序恢复初始配置，网站和数据库会保留"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Running services stay on when MServer exits"
+msgstr "退出 MServer 后，已启动的服务会继续运行"
+
+msgid "Runs PHP sites; versions work side by side"
+msgstr "运行 PHP 网站，多个版本可以共存"
+
+msgid "Same as the name"
+msgstr "默认与名称相同"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "See which program listens on a TCP port, and end it"
+msgstr "查看哪个程序占用了 TCP 端口，并可结束它"
+
+msgid "Send plain HTTP visitors to HTTPS"
+msgstr "把 HTTP 访问跳转到 HTTPS"
+
+msgid "Separate with spaces"
+msgstr "用空格分隔"
+
+msgid "Server"
+msgstr "服务"
+
+msgid "Servers"
+msgstr "服务"
+
+msgid "Services"
+msgstr "服务"
+
+msgid "Set a new password for root, without knowing the old one"
+msgstr "不需要旧密码，直接设置新的 root 密码"
+
+msgid "Set password"
+msgstr "设置密码"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Show"
+msgstr "查看"
+
+msgid "Software"
+msgstr "软件"
+
+msgid "Start"
+msgstr "启动"
+
+msgid "Start all"
+msgstr "一键启动"
+
+msgid "Start all and Stop all act on"
+msgstr "一键启动和停止的服务"
+
+msgid "Start from a template"
+msgstr "套用模板"
+
+msgid "Start services when MServer opens"
+msgstr "打开 MServer 时启动服务"
+
+msgid "Start with PHP- to offer it to websites"
+msgstr "以 PHP- 开头，网站才能选用"
+
+msgid "Starts the services above with Windows, before anyone signs in"
+msgstr "随 Windows 启动上面选中的服务，无需登录"
+
+msgid "Static"
+msgstr "静态"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Stop all"
+msgstr "一键停止"
+
+msgid "Stop arguments"
+msgstr "停止参数"
+
+msgid "Stop the Windows service"
+msgstr "停止 Windows 服务"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "System"
+msgstr "系统"
+
+msgid "Text editor"
+msgstr "文本编辑器"
+
+msgid "Text editor for configuration files"
+msgstr "用来编辑配置文件的文本编辑器"
+
+msgid "The Windows service runs these programs. Stop it to control them here."
+msgstr "这些程序由 Windows 服务运行，停止该服务后才能在这里控制。"
+
+msgid "The system's own"
+msgstr "系统自带"
+
+msgid "Theme"
+msgstr "模式"
+
+msgid "Tool"
+msgstr "工具"
+
+msgid "Tools"
+msgstr "工具"
+
+msgid "URL rewriting"
+msgstr "URL 重写"
+
+msgid "Uninstall"
+msgstr "卸载"
+
+msgid "Use php and composer in any terminal"
+msgstr "在任意终端使用 php 和 composer"
+
+msgid "Version"
+msgstr "版本"
+
+msgid "Web server for your sites"
+msgstr "网站服务器"
+
+msgid "Website folder"
+msgstr "网站目录"
+
+msgid "Websites"
+msgstr "网站"
+
+msgid "While MServer is open"
+msgstr "仅在 MServer 打开时有效"
+
+msgid "Windows service"
+msgstr "Windows 服务"
+
+msgid "Windows services"
+msgstr "系统服务管理"
+
+msgid "Working…"
+msgstr "处理中…"
+
+msgid "minutes"
+msgstr "分钟"

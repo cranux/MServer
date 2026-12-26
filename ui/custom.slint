@@ -1,0 +1,127 @@
+import { Theme } from "theme.slint";
+import { Api, CustomRow, Dialog } from "api.slint";
+import { Label, Button, MenuButton, Panel, Line, Header, Empty, Input, Field, Modal, Actions, Segments, ScrollView } from "widgets.slint";
+
+export component CustomPage inherits VerticalLayout {
+    padding: Theme.s6;
+    spacing: Theme.s4;
+    Header {
+        text: @tr("Custom programs");
+        Button {
+            primary: true;
+            text: @tr("Add program");
+            icon: @image-url("../assets/icons/plus.svg");
+            clicked => { Api.custom-new(); }
+        }
+    }
+    if Api.customs.length == 0: Panel {
+        vertical-stretch: 1;
+        Empty { text: @tr("Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here."); }
+    }
+    if Api.customs.length > 0: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            Panel {
+                VerticalLayout {
+                    for row[i] in Api.customs: VerticalLayout {
+                        if i > 0: Line { }
+                        HorizontalLayout {
+                            height: 54px;
+                            padding-left: Theme.s4;
+                            padding-right: Theme.s4;
+                            spacing: Theme.s3;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Label { text: row.label; font-weight: 600; }
+                                Label { text: row.desc == "" ? row.exe : row.desc; muted: true; font-size: Theme.small; }
+                            }
+                            Label { text: row.kind == 0 ? @tr("Server") : row.kind == 1 ? "PHP" : @tr("Tool"); muted: true; width: 70px; }
+                            VerticalLayout {
+                                alignment: center;
+                                HorizontalLayout {
+                                    spacing: Theme.s2;
+                                    if row.kind == 2: Button { text: @tr("Open"); clicked => { Api.custom-open(row.name); } }
+                                    Button { text: @tr("Edit"); clicked => { Api.custom-edit(row.name); } }
+                                    Button { danger: true; text: @tr("Remove"); clicked => { Api.custom-delete(row.name); } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Browse inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <int> field;
+    spacing: Theme.s2;
+    Input { label: root.label; placeholder: root.placeholder; text <=> root.text; }
+    Button { text: @tr("Browse"); clicked => { Api.custom-pick(root.field); } }
+}
+
+export component CustomEdit inherits Modal {
+    title: Api.custom.old == "" ? @tr("Add program") : Api.custom.old;
+    panel-width: 640px;
+    panel-height: 600px;
+    closable: !Api.working;
+    closed => { Api.dialog = Dialog.none; }
+    HorizontalLayout {
+        Segments { items: [@tr("Server"), "PHP", @tr("Tool")]; index <=> Api.custom.kind; }
+        Rectangle { }
+        if Api.custom.old == "": MenuButton {
+            text: @tr("Fill in for");
+            items: ["PHP", "MySQL", "PostgreSQL", "Node.js"];
+            picked(i) => { Api.custom-template(i); }
+        }
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.s3;
+            padding-right: Theme.s3;
+            Field {
+                label: @tr("Name");
+                Input { label: @tr("Name"); placeholder: Api.custom.kind == 1 ? "PHP-8.4-test" : "Node"; text <=> Api.custom.name; }
+                if Api.custom.kind == 1: Label { text: @tr("Start with PHP- to offer it to websites"); muted: true; font-size: Theme.small; }
+            }
+            Field { label: @tr("Display name"); Input { label: @tr("Display name"); placeholder: @tr("Same as the name"); text <=> Api.custom.label; } }
+            Field { label: @tr("Program"); Browse { label: @tr("Program"); field: 0; text <=> Api.custom.exe; } }
+            if Api.custom.kind != 2: Field {
+                label: @tr("Arguments");
+                Input { label: @tr("Arguments"); text <=> Api.custom.start-args; }
+            }
+            if Api.custom.kind != 2: Field {
+                label: @tr("Port");
+                HorizontalLayout {
+                    spacing: Theme.s3;
+                    Input { label: @tr("Port"); width: 90px; horizontal-stretch: 0; text <=> Api.custom.port; }
+                    Label { text: @tr("Needed when several entries share a program"); muted: true; font-size: Theme.small; horizontal-stretch: 1; }
+                }
+            }
+            if Api.custom.kind == 0: Field {
+                label: @tr("Control program");
+                Browse { label: @tr("Control program"); placeholder: @tr("Only if another program starts it"); field: 1; text <=> Api.custom.control; }
+            }
+            if Api.custom.kind == 0: Field {
+                label: @tr("Stop arguments");
+                Input { label: @tr("Stop arguments"); placeholder: @tr("Empty: end the process"); text <=> Api.custom.stop-args; }
+            }
+            if Api.custom.kind != 2: Field {
+                label: @tr("Config file");
+                Browse { label: @tr("Config file"); field: 2; text <=> Api.custom.conf; }
+            }
+            Field { label: @tr("Note"); Input { label: @tr("Note"); text <=> Api.custom.desc; } }
+        }
+    }
+    Actions {
+        Button { text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button { primary: true; text: @tr("Save"); enabled: !Api.working; clicked => { Api.custom-save(); } }
+    }
+}

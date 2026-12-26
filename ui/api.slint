@@ -1,0 +1,230 @@
+// Everything the interface shares with the Rust side.
+
+export struct ServiceRow {
+    name: string,
+    label: string,
+    port: string,
+    running: bool,
+    busy: bool,
+    // "Open folder", then its config and log files.
+    files: [string],
+}
+
+export struct SiteRow {
+    conf: string,
+    name: string,
+    aliases: string,
+    port: string,
+    php: string,
+    note: string,
+    ssl: bool,
+}
+
+export struct SiteForm {
+    conf: string,
+    name: string,
+    aliases: string,
+    port: string,
+    root: string,
+    php: int,
+    sync-hosts: bool,
+    note: string,
+    rewrite: string,
+    ssl: bool,
+    ssl-port: string,
+    cert: string,
+    key: string,
+    force: bool,
+}
+
+export struct AppRow {
+    name: string,
+    version: string,
+    installed: bool,
+    busy: bool,
+    can-cancel: bool,
+    status: string,
+    // 0 to 1; negative while unknown.
+    progress: float,
+    has-program: bool,
+}
+
+export struct CustomRow {
+    name: string,
+    label: string,
+    kind: int,
+    exe: string,
+    desc: string,
+}
+
+export struct CustomForm {
+    // Name before editing; empty for a new entry.
+    old: string,
+    name: string,
+    label: string,
+    kind: int,
+    exe: string,
+    control: string,
+    start-args: string,
+    stop-args: string,
+    port: string,
+    conf: string,
+    desc: string,
+}
+
+export struct PortRow {
+    pid: string,
+    address: string,
+    port: string,
+    program: string,
+    path: string,
+}
+
+export struct ExtRow {
+    name: string,
+    installed: bool,
+}
+
+export struct Choice {
+    name: string,
+    label: string,
+    on: bool,
+}
+
+export struct Prefs {
+    language: int,
+    theme-mode: int,
+    color: int,
+    auto-restart: bool,
+    start-on-open: bool,
+    timer: bool,
+    timer-minutes: string,
+    env: bool,
+    php: int,
+    composer: bool,
+    text-editor: string,
+    website-dir: string,
+}
+
+export enum Dialog { none, site-add, site-edit, hosts, mysql, ports, custom, extensions }
+
+export global Api {
+    in property <bool> windows: true;
+    in property <string> version;
+    in property <string> data-dir;
+    in property <string> website-default;
+
+    in-out property <int> page;
+    in-out property <Dialog> dialog;
+    // The dialog's work is under way.
+    in-out property <bool> working;
+
+    // ---- message above everything else ----
+    in-out property <bool> alert-open;
+    in property <string> alert-title;
+    in property <string> alert-text;
+    // Empty: only "Close" is offered.
+    in property <string> alert-ok;
+    in property <bool> alert-danger;
+    callback alert-answer(yes: bool);
+    in-out property <string> toast;
+
+    // ---- services ----
+    in property <bool> loaded;
+    in property <[ServiceRow]> services;
+    in property <bool> any-running;
+    in property <bool> one-click-busy;
+    in property <bool> has-localhost;
+    // The Windows service runs them, so they cannot be controlled one by one.
+    in property <bool> by-windows;
+    callback winservice-stop();
+    callback one-click(start: bool);
+    callback service(name: string, action: string);
+    callback service-file(name: string, index: int);
+    callback open-data-dir();
+    callback open-localhost();
+
+    // ---- websites ----
+    in property <[SiteRow]> sites;
+    in property <int> site-total;
+    in property <[string]> php-choices;
+    in property <[string]> rewrite-names;
+    in property <[string]> site-menu;
+    in-out property <string> site-search;
+    in-out property <SiteForm> site;
+    callback sites-reload();
+    callback site-new();
+    callback site-open(conf: string);
+    callback site-action(conf: string, index: int);
+    // Adds the site when `conf` is empty, otherwise saves every tab.
+    callback site-save();
+    callback site-name-edited();
+    callback rewrite-template(index: int);
+    callback pick-site-root();
+    callback pick-cert();
+    callback pick-key();
+
+    // ---- software ----
+    in-out property <int> store-filter: 1;
+    in property <[AppRow]> apps;
+    callback store-reload();
+    callback app-install(name: string);
+    callback app-cancel(name: string);
+    callback app-uninstall(name: string);
+    callback app-folder(name: string);
+    callback app-run(name: string);
+    callback install-file();
+    in property <string> ext-php;
+    in property <[ExtRow]> exts;
+    in property <string> ext-log;
+    callback ext-open(app: string);
+    callback ext-install(name: string);
+    callback ext-close();
+    callback ext-folder();
+
+    // ---- custom ----
+    in property <[CustomRow]> customs;
+    in-out property <CustomForm> custom;
+    callback custom-new();
+    callback custom-edit(name: string);
+    callback custom-delete(name: string);
+    callback custom-open(name: string);
+    callback custom-template(index: int);
+    callback custom-pick(field: int);
+    callback custom-save();
+
+    // ---- tools ----
+    in-out property <string> hosts-text;
+    callback hosts-open();
+    callback hosts-save();
+    in property <[string]> mysql-choices;
+    in-out property <int> mysql-index;
+    in-out property <string> mysql-password;
+    callback mysql-open();
+    callback mysql-reset();
+    in property <[PortRow]> ports;
+    in-out property <string> port-search;
+    callback ports-reload();
+    callback port-kill(pid: string);
+    callback port-folder(path: string);
+
+    // ---- settings ----
+    in-out property <Prefs> prefs;
+    in property <[color]> colors;
+    in property <[string]> cli-choices;
+    in property <[Choice]> one-click-choices;
+    in property <[Choice]> timer-choices;
+    callback prefs-changed();
+    callback env-changed();
+    callback choice(timer: bool, name: string);
+    callback pick-editor();
+    callback pick-website-dir();
+    callback clear-editor();
+    callback clear-website-dir();
+    in property <int> winservice;
+    callback winservice-set(install: bool);
+    callback winservice-manage();
+    callback reset-configs();
+    callback restart-app();
+    callback exit-app();
+}

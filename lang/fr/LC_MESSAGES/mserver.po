@@ -1,0 +1,427 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "About"
+msgstr "À propos"
+
+msgid "Add"
+msgstr "Ajouter"
+
+msgid "Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here."
+msgstr "Ajoutez un programme que vous avez déjà. Les serveurs et versions de PHP apparaissent alors dans Services, les outils s'ouvrent ici."
+
+msgid "Add program"
+msgstr "Ajouter un programme"
+
+msgid "Add website"
+msgstr "Ajouter un site"
+
+msgid "Adds MServer's bin folder to your PATH"
+msgstr "Ajoute le dossier bin de MServer à votre PATH"
+
+msgid "Appearance"
+msgstr "Apparence"
+
+msgid "Apply changes at once"
+msgstr "Appliquer aussitôt les changements"
+
+msgid "Arguments"
+msgstr "Arguments"
+
+msgid "Basics"
+msgstr "Général"
+
+msgid "Browse"
+msgstr "Parcourir"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Certificate"
+msgstr "Certificat"
+
+msgid "Choose software"
+msgstr "Choisir des logiciels"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Colour"
+msgstr "Couleur"
+
+msgid "Command line"
+msgstr "Ligne de commande"
+
+msgid "Config file"
+msgstr "Fichier de configuration"
+
+msgid "Control program"
+msgstr "Programme de contrôle"
+
+msgid "Custom programs"
+msgstr "Personnalisés"
+
+msgid "Dark"
+msgstr "Sombre"
+
+msgid "Data folder"
+msgstr "Dossier de données"
+
+msgid "Database; user root, password root"
+msgstr "Base de données ; utilisateur root, mot de passe root"
+
+msgid "Default"
+msgstr "Par défaut"
+
+msgid "Display name"
+msgstr "Nom affiché"
+
+msgid "Domain"
+msgstr "Domaine"
+
+msgid "Domain, port or note"
+msgstr "Domaine, port ou note"
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Empty: end the process"
+msgstr "Vide : arrêter le processus"
+
+msgid "End"
+msgstr "Arrêter"
+
+msgid "Exit"
+msgstr "Quitter"
+
+msgid "Extension folder"
+msgstr "Dossier des extensions"
+
+msgid "Extensions"
+msgstr "Extensions"
+
+msgid "Extensions for {}"
+msgstr "Extensions pour {}"
+
+msgid "Files"
+msgstr "Fichiers"
+
+msgid "Fill in for"
+msgstr "Remplir pour"
+
+msgid "Folder"
+msgstr "Dossier"
+
+msgid "Folder for new websites"
+msgstr "Dossier des nouveaux sites"
+
+msgid "Follow system"
+msgstr "Système"
+
+msgid "For legacy projects; no longer maintained"
+msgstr "Pour les anciens projets ; n'est plus maintenu"
+
+msgid "Force HTTPS"
+msgstr "Forcer HTTPS"
+
+msgid "HTTPS port"
+msgstr "Port HTTPS"
+
+msgid "Hosts file"
+msgstr "Fichier hosts"
+
+msgid "In-memory cache"
+msgstr "Cache en mémoire"
+
+msgid "Install"
+msgstr "Installer"
+
+msgid "Install from file"
+msgstr "Installer un fichier"
+
+msgid "Installed"
+msgstr "Installé"
+
+msgid "Installed and running"
+msgstr "Installé et actif"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "Light"
+msgstr "Clair"
+
+msgid "Maintenance"
+msgstr "Maintenance"
+
+msgid "Manage MySQL in the browser"
+msgstr "Gérer MySQL dans le navigateur"
+
+msgid "Minutes"
+msgstr "Minutes"
+
+msgid "More"
+msgstr "Plus"
+
+msgid "MySQL password"
+msgstr "Mot de passe MySQL"
+
+msgid "MySQL restarts if it is running."
+msgstr "MySQL redémarre s'il est actif."
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Needed when several entries share a program"
+msgstr "Requis si plusieurs entrées partagent un programme"
+
+msgid "New password"
+msgstr "Nouveau mot de passe"
+
+msgid "Nginx, PHP, MySQL and Redis on your own computer"
+msgstr "Nginx, PHP, MySQL et Redis sur votre ordinateur"
+
+msgid "No website matches the search."
+msgstr "Aucun site ne correspond."
+
+msgid "No websites yet. Install Nginx, then add the first one."
+msgstr "Aucun site. Installez Nginx, puis ajoutez le premier."
+
+msgid "Not installed"
+msgstr "Non installé"
+
+msgid "Note"
+msgstr "Note"
+
+msgid "Nothing found."
+msgstr "Aucun résultat."
+
+msgid "Nothing here yet."
+msgstr "Rien pour l'instant."
+
+msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
+msgstr "Rien n'est installé. Commencez par Nginx, PHP et MySQL."
+
+msgid "Only if another program starts it"
+msgstr "Si un autre programme le démarre"
+
+msgid "Open"
+msgstr "Ouvrir"
+
+msgid "Open localhost"
+msgstr "Ouvrir localhost"
+
+msgid "Other domains"
+msgstr "Autres domaines"
+
+msgid "PHP"
+msgstr "PHP"
+
+msgid "PHP version"
+msgstr "Version de PHP"
+
+msgid "Package manager for PHP"
+msgstr "Gestionnaire de paquets PHP"
+
+msgid "Point domain names at this computer"
+msgstr "Diriger des domaines vers cet ordinateur"
+
+msgid "Point these domains at this computer"
+msgstr "Diriger ces domaines vers cet ordinateur"
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Port, process ID or program"
+msgstr "Port, PID ou programme"
+
+msgid "Ports in use"
+msgstr "Ports utilisés"
+
+msgid "Private key"
+msgstr "Clé privée"
+
+msgid "Program"
+msgstr "Programme"
+
+msgid "Programs are downloaded from their makers and keep their own licences."
+msgstr "Les programmes sont téléchargés chez leurs éditeurs et gardent leur propre licence."
+
+msgid "Refresh"
+msgstr "Actualiser"
+
+msgid "Reload Nginx after a website changes, restart PHP after an extension is added"
+msgstr "Recharge Nginx après la modification d'un site, redémarre PHP après l'ajout d'une extension"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Reset"
+msgstr "Réinitialiser"
+
+msgid "Reset configuration files"
+msgstr "Réinitialiser les configurations"
+
+msgid "Restart"
+msgstr "Redémarrer"
+
+msgid "Restart MServer"
+msgstr "Redémarrer MServer"
+
+msgid "Restart regularly"
+msgstr "Redémarrer régulièrement"
+
+msgid "Restores the original settings of every installed program; websites and databases stay"
+msgstr "Rétablit la configuration d'origine des programmes ; sites et bases sont conservés"
+
+msgid "Running"
+msgstr "Actif"
+
+msgid "Running services stay on when MServer exits"
+msgstr "Les services actifs le restent après la fermeture"
+
+msgid "Runs PHP sites; versions work side by side"
+msgstr "Exécute les sites PHP ; versions simultanées"
+
+msgid "Same as the name"
+msgstr "Identique au nom"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Search"
+msgstr "Rechercher"
+
+msgid "See which program listens on a TCP port, and end it"
+msgstr "Voir quel programme écoute sur un port TCP, et l'arrêter"
+
+msgid "Send plain HTTP visitors to HTTPS"
+msgstr "Rediriger les visiteurs HTTP vers HTTPS"
+
+msgid "Separate with spaces"
+msgstr "Séparés par des espaces"
+
+msgid "Server"
+msgstr "Serveur"
+
+msgid "Servers"
+msgstr "Serveurs"
+
+msgid "Services"
+msgstr "Services"
+
+msgid "Set a new password for root, without knowing the old one"
+msgstr "Définir un nouveau mot de passe root, sans connaître l'ancien"
+
+msgid "Set password"
+msgstr "Définir"
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "Show"
+msgstr "Afficher"
+
+msgid "Software"
+msgstr "Logiciels"
+
+msgid "Start"
+msgstr "Démarrer"
+
+msgid "Start all"
+msgstr "Tout démarrer"
+
+msgid "Start all and Stop all act on"
+msgstr "Tout démarrer et Tout arrêter concernent"
+
+msgid "Start from a template"
+msgstr "Partir d'un modèle"
+
+msgid "Start services when MServer opens"
+msgstr "Démarrer les services à l'ouverture"
+
+msgid "Start with PHP- to offer it to websites"
+msgstr "Commencez par PHP- pour le proposer aux sites"
+
+msgid "Starts the services above with Windows, before anyone signs in"
+msgstr "Démarre ces services avec Windows, avant toute connexion"
+
+msgid "Static"
+msgstr "Statique"
+
+msgid "Stop"
+msgstr "Arrêter"
+
+msgid "Stop all"
+msgstr "Tout arrêter"
+
+msgid "Stop arguments"
+msgstr "Arguments d'arrêt"
+
+msgid "Stop the Windows service"
+msgstr "Arrêter le service Windows"
+
+msgid "Stopped"
+msgstr "Arrêté"
+
+msgid "System"
+msgstr "Système"
+
+msgid "Text editor"
+msgstr "Éditeur de texte"
+
+msgid "Text editor for configuration files"
+msgstr "Éditeur pour les fichiers de configuration"
+
+msgid "The Windows service runs these programs. Stop it to control them here."
+msgstr "Le service Windows exécute ces programmes. Arrêtez-le pour les contrôler ici."
+
+msgid "The system's own"
+msgstr "Celui du système"
+
+msgid "Theme"
+msgstr "Thème"
+
+msgid "Tool"
+msgstr "Outil"
+
+msgid "Tools"
+msgstr "Outils"
+
+msgid "URL rewriting"
+msgstr "Réécriture d'URL"
+
+msgid "Uninstall"
+msgstr "Désinstaller"
+
+msgid "Use php and composer in any terminal"
+msgstr "Utiliser php et composer dans tout terminal"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Web server for your sites"
+msgstr "Serveur web pour vos sites"
+
+msgid "Website folder"
+msgstr "Dossier du site"
+
+msgid "Websites"
+msgstr "Sites"
+
+msgid "While MServer is open"
+msgstr "Tant que MServer est ouvert"
+
+msgid "Windows service"
+msgstr "Service Windows"
+
+msgid "Windows services"
+msgstr "Services Windows"
+
+msgid "Working…"
+msgstr "En cours…"
+
+msgid "minutes"
+msgstr "minutes"

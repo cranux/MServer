@@ -1,0 +1,118 @@
+import { Theme } from "theme.slint";
+import { Api, ServiceRow } from "api.slint";
+import { Label, Button, MenuButton, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
+
+component Row inherits Rectangle {
+    in property <ServiceRow> data;
+    height: 52px;
+    HorizontalLayout {
+        padding-left: Theme.s4;
+        padding-right: Theme.s4;
+        spacing: Theme.s2;
+        VerticalLayout {
+            alignment: center;
+            padding-right: Theme.s1;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: root.data.running ? Theme.good : Theme.muted.with-alpha(0.5);
+            }
+        }
+        Label { text: root.data.label; font-weight: 600; min-width: 130px; horizontal-stretch: 2; }
+        Label { text: root.data.port; muted: true; width: 60px; horizontal-stretch: 0; }
+        Label {
+            text: root.data.busy ? @tr("Working…") : root.data.running ? @tr("Running") : @tr("Stopped");
+            color: root.data.running && !root.data.busy ? Theme.good : Theme.muted;
+            min-width: 80px;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: Theme.s2;
+                Button {
+                    text: root.data.running ? @tr("Stop") : @tr("Start");
+                    icon: root.data.running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
+                    enabled: !root.data.busy && !Api.by-windows;
+                    min-width: 84px;
+                    clicked => { Api.service(root.data.name, root.data.running ? "stop" : "start"); }
+                }
+                Button {
+                    text: @tr("Restart");
+                    icon: @image-url("../assets/icons/restart.svg");
+                    enabled: root.data.running && !root.data.busy && !Api.by-windows;
+                    clicked => { Api.service(root.data.name, "restart"); }
+                }
+                MenuButton {
+                    text: @tr("Files");
+                    items: root.data.files;
+                    picked(i) => { Api.service-file(root.data.name, i); }
+                }
+            }
+        }
+    }
+}
+
+export component ServicesPage inherits VerticalLayout {
+    padding: Theme.s6;
+    spacing: Theme.s4;
+    Header {
+        text: @tr("Services");
+        Button {
+            text: @tr("Data folder");
+            icon: @image-url("../assets/icons/folder.svg");
+            clicked => { Api.open-data-dir(); }
+        }
+        if Api.has-localhost: Button {
+            text: @tr("Open localhost");
+            clicked => { Api.open-localhost(); }
+        }
+        if Api.services.length > 0 && !Api.by-windows: Button {
+            primary: true;
+            enabled: !Api.one-click-busy;
+            text: Api.any-running ? @tr("Stop all") : @tr("Start all");
+            icon: Api.any-running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
+            clicked => { Api.one-click(!Api.any-running); }
+        }
+    }
+    if Api.loaded && Api.services.length == 0: Panel {
+        vertical-stretch: 1;
+        Empty {
+            text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start.");
+            Button {
+                primary: true;
+                text: @tr("Choose software");
+                clicked => { Api.store-filter = 1; Api.page = 2; }
+            }
+        }
+    }
+    if Api.by-windows: Panel {
+        vertical-stretch: 0;
+        HorizontalLayout {
+            padding: Theme.s3;
+            padding-left: Theme.s4;
+            spacing: Theme.s3;
+            Label {
+                text: @tr("The Windows service runs these programs. Stop it to control them here.");
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+            Button { text: @tr("Stop the Windows service"); clicked => { Api.winservice-stop(); } }
+        }
+    }
+    if Api.services.length > 0: ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            Panel {
+                VerticalLayout {
+                    for row[i] in Api.services: VerticalLayout {
+                        if i > 0: Line { }
+                        Row { data: row; }
+                    }
+                }
+            }
+        }
+    }
+}
