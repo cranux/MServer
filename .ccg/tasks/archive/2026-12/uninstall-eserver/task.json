@@ -1,0 +1,12 @@
+{
+  "id": "uninstall-eserver",
+  "title": "更新仓库项目的两处运行路径并彻底卸载 EServer",
+  "status": "completed",
+  "complexity": "M",
+  "risk": "high",
+  "domain": "operations",
+  "currentPhase": "completed",
+  "nextAction": "两项配置和卸载均已复核，保留独立备份",
+  "createdAt": "2026-12-26T17:09:23Z",
+  "branch": "main"
+}
