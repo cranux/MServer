@@ -572,3 +572,84 @@ pub fn to_front() {
     }
     unsafe { EnumWindows(Some(found), 0) };
 }
+
+/// The code page Windows uses for programs that are not Unicode.
+fn ansi_page() -> u32 {
+    unsafe { windows_sys::Win32::Globalization::GetACP() }
+}
+
+pub fn ansi_name() -> String {
+    match ansi_page() {
+        936 => "GBK".into(),
+        950 => "Big5".into(),
+        932 => "Shift_JIS".into(),
+        949 => "EUC-KR".into(),
+        874 => "Windows-874".into(),
+        p @ 1250..=1258 => format!("Windows-{p}"),
+        p => format!("CP{p}"),
+    }
+}
+
+/// Text in that code page, if all of it is valid there.
+pub fn ansi_decode(bytes: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP, CP_UTF8, MB_ERR_INVALID_CHARS};
+    if ansi_page() == CP_UTF8 {
+        return None;
+    }
+    if bytes.is_empty() {
+        return Some(String::new());
+    }
+    let len = i32::try_from(bytes.len()).ok()?;
+    unsafe {
+        let n = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, bytes.as_ptr(), len, null_mut(), 0);
+        if n <= 0 {
+            return None;
+        }
+        let mut w = vec![0u16; n as usize];
+        let n = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, bytes.as_ptr(), len, w.as_mut_ptr(), n);
+        w.truncate(usize::try_from(n).ok().filter(|&n| n > 0)?);
+        String::from_utf16(&w).ok()
+    }
+}
+
+/// The text in that code page, if it has every character.
+pub fn ansi_encode(text: &str) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Globalization::{WideCharToMultiByte, CP_ACP, WC_NO_BEST_FIT_CHARS};
+    let w: Vec<u16> = text.encode_utf16().collect();
+    if w.is_empty() {
+        return Some(vec![]);
+    }
+    let len = i32::try_from(w.len()).ok()?;
+    let mut lost: windows_sys::core::BOOL = 0;
+    unsafe {
+        let n = WideCharToMultiByte(
+            CP_ACP,
+            WC_NO_BEST_FIT_CHARS,
+            w.as_ptr(),
+            len,
+            null_mut(),
+            0,
+            null(),
+            &mut lost,
+        );
+        if n <= 0 || lost != 0 {
+            return None;
+        }
+        let mut out = vec![0u8; n as usize];
+        let n = WideCharToMultiByte(
+            CP_ACP,
+            WC_NO_BEST_FIT_CHARS,
+            w.as_ptr(),
+            len,
+            out.as_mut_ptr(),
+            n,
+            null(),
+            &mut lost,
+        );
+        if n <= 0 || lost != 0 {
+            return None;
+        }
+        out.truncate(n as usize);
+        Some(out)
+    }
+}

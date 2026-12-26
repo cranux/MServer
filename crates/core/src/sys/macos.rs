@@ -334,3 +334,16 @@ mod tests {
         assert!(macos_version() >= 11, "{}", macos_version());
     }
 }
+
+/// Only Windows has a code page of its own for older programs.
+pub fn ansi_name() -> String {
+    String::new()
+}
+
+pub fn ansi_decode(_bytes: &[u8]) -> Option<String> {
+    None
+}
+
+pub fn ansi_encode(_text: &str) -> Option<Vec<u8>> {
+    None
+}

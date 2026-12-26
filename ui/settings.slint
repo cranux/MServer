@@ -184,7 +184,7 @@ export component SettingsPage inherits VerticalLayout {
                 title: @tr("Files");
                 Item {
                     label: @tr("Text editor");
-                    hint: Api.prefs.text-editor == "" ? @tr("The system's own") : Api.prefs.text-editor;
+                    hint: Api.prefs.text-editor == "" ? @tr("MServer's own") : Api.prefs.text-editor;
                     if Api.prefs.text-editor != "": Button { ghost: true; text: @tr("Default"); clicked => { Api.clear-editor(); } }
                     Button { soft: true; text: @tr("Browse"); clicked => { Api.pick-editor(); } }
                 }

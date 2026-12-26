@@ -78,8 +78,14 @@ msgstr "Fichier de configuration"
 msgid "Control program"
 msgstr "Programme de contrôle"
 
+msgid "Copy"
+msgstr "Copier"
+
 msgid "Custom programs"
 msgstr "Personnalisés"
+
+msgid "Cut"
+msgstr "Couper"
 
 msgid "Dark"
 msgstr "Sombre"
@@ -128,6 +134,9 @@ msgstr "Fichiers"
 
 msgid "Fill in for"
 msgstr "Remplir pour"
+
+msgid "Find"
+msgstr "Rechercher"
 
 msgid "Folder"
 msgstr "Dossier"
@@ -189,6 +198,9 @@ msgstr "Langages et environnements"
 msgid "Light"
 msgstr "Clair"
 
+msgid "Line {}"
+msgstr "Ligne {}"
+
 msgid "Loading…"
 msgstr "Chargement…"
 
@@ -207,6 +219,9 @@ msgstr "Minutes"
 msgid "More"
 msgstr "Plus"
 
+msgid "MServer's own"
+msgstr "Celui de MServer"
+
 msgid "MySQL password"
 msgstr "Mot de passe MySQL"
 
@@ -221,6 +236,9 @@ msgstr "Requis si plusieurs entrées partagent un programme"
 
 msgid "New password"
 msgstr "Nouveau mot de passe"
+
+msgid "Next"
+msgstr "Suivant"
 
 msgid "Nginx, PHP, MySQL and Redis on your own computer"
 msgstr "Nginx, PHP, MySQL et Redis sur votre ordinateur"
@@ -248,6 +266,27 @@ msgstr "Rien pour l'instant."
 
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "Rien n'est installé. Commencez par Nginx, PHP et MySQL."
+
+msgid "Paste"
+msgstr "Coller"
+
+msgid "Previous"
+msgstr "Précédent"
+
+msgid "Read-only"
+msgstr "Lecture seule"
+
+msgid "Redo"
+msgstr "Rétablir"
+
+msgid "Reload"
+msgstr "Relire"
+
+msgid "Select all"
+msgstr "Tout sélectionner"
+
+msgid "Text to find"
+msgstr "Texte à rechercher"
 
 msgid "This computer"
 msgstr "Cet ordinateur"
@@ -447,9 +486,6 @@ msgstr "Éditeur pour les fichiers de configuration"
 msgid "The Windows service runs these programs. Stop it to control them here."
 msgstr "Le service Windows exécute ces programmes. Arrêtez-le pour les contrôler ici."
 
-msgid "The system's own"
-msgstr "Celui du système"
-
 msgid "Theme"
 msgstr "Thème"
 
@@ -458,6 +494,9 @@ msgstr "Outil"
 
 msgid "Tools"
 msgstr "Outils"
+
+msgid "Undo"
+msgstr "Annuler"
 
 msgid "URL rewriting"
 msgstr "Réécriture d'URL"
@@ -530,3 +569,6 @@ msgstr "Cliquez sur Tout démarrer ou lancez un service ci-dessous"
 
 msgid "Open in browser"
 msgstr "Ouvrir dans le navigateur"
+
+msgid "Wrap lines"
+msgstr "Retour à la ligne"

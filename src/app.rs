@@ -238,7 +238,8 @@ pub fn report_start_errors(ctx: &Ctx, errors: Vec<(mserver_core::Service, anyhow
     }
 }
 
-/// Opens a file in the user's editor. Logs only exist once something was written to them.
+/// Opens a file in the editor chosen in the settings, or else in MServer's own. Logs only exist
+/// once something was written to them.
 pub fn open_text(ctx: &Ctx, file: &std::path::Path) -> Result<()> {
     if !file.exists() {
         anyhow::bail!(msg!(
@@ -248,7 +249,19 @@ pub fn open_text(ctx: &Ctx, file: &std::path::Path) -> Result<()> {
             file.display()
         ));
     }
-    mserver_core::sys::open_text(&ctx.settings().text_editor, file)
+    match ctx.settings().text_editor.as_str() {
+        "" => crate::editor::open(ctx, file),
+        editor => mserver_core::sys::open_text(editor, file),
+    }
+}
+
+/// The interface's font and the fixed-width one.
+pub fn fonts() -> (&'static str, &'static str) {
+    if cfg!(windows) {
+        ("Microsoft YaHei UI", "Consolas")
+    } else {
+        ("", "SF Mono")
+    }
 }
 
 /// Applies a changed website, unless the user prefers to do that by hand.

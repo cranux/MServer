@@ -18,6 +18,7 @@ pub mod redis;
 pub mod service;
 pub mod settings;
 pub mod sys;
+pub mod textfile;
 
 pub use catalog::{App, Kind};
 pub use paths::Paths;
