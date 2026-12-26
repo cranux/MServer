@@ -1,5 +1,6 @@
-# Tests and packages the Windows version. A tag such as v0.2.0 also puts it on the release page.
-# macos.yml does the same for Mac; neither waits for or depends on the other.
+# Tests the Windows version on every push. Only a tag such as v0.3.0 packages it, and puts the
+# package on the release page. macos.yml does the same for Mac; neither waits for or depends on
+# the other.
 name: Windows
 on:
   push:
@@ -18,17 +19,15 @@ defaults:
     shell: bash
 
 jobs:
-  package:
+  test:
+    if: github.ref_type != 'tag'
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v6
-      - run: sh scripts/ci-version.sh
       - run: cargo test --release -p mserver-core
-      - run: pwsh scripts/package-windows.ps1
-      - name: Install, open, uninstall
-        run: sh scripts/ci-try.sh "Installer" pwsh scripts/ci-installer.ps1 dist/*-setup.exe
+      - run: cargo build --release
+      - name: The program opens
+        run: sh scripts/ci-try.sh "Opens" sh scripts/ci-open.sh target/release/mserver.exe
       - name: The system PATH
         shell: pwsh
         run: |
@@ -39,13 +38,20 @@ jobs:
             "::notice title=System PATH::$do exit $($p.ExitCode), first entry $first"
             if ($p.ExitCode -ne 0 -or (($first -eq 'C:\mserver-test\bin') -ne ($do -eq 'add'))) { exit 1 }
           }
-      - uses: actions/upload-artifact@v6
-        if: github.ref_type != 'tag'
-        with:
-          name: MServer-windows-x64
-          path: dist/*-setup.exe
+
+  package:
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - run: sh scripts/ci-version.sh
+      - run: cargo test --release -p mserver-core
+      - run: pwsh scripts/package-windows.ps1
+      - name: Install, open, uninstall
+        run: sh scripts/ci-try.sh "Installer" pwsh scripts/ci-installer.ps1 dist/*-setup.exe
       - name: Put it on the release page
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-try.sh "Release Windows" sh scripts/ci-release.sh dist/*-setup.exe
