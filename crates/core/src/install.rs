@@ -5,11 +5,13 @@ use crate::net::{self, Transfer};
 use crate::settings::write_atomic;
 use crate::{catalog, mysql, nginx, php, redis, service, sys, Paths};
 use anyhow::{bail, Context, Result};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug)]
 pub enum Step {
@@ -76,11 +78,16 @@ pub fn install(paths: &Paths, app: &App, cancel: &AtomicBool, on: &dyn Fn(Step))
         Source::Brew(_) if app.install_dir(paths).is_dir() => {}
         Source::Brew(formula) => {
             let log = |l: &str| on(Step::Output(l.into()));
+            let _turn = brew_turn(cancel, &log)?;
             if let Some((tap, _)) = formula.rsplit_once('/') {
                 brew(&["tap", tap], cancel, &log)?;
             }
-            brew(&["install", formula], cancel, &log)?;
-            write_atomic(&app.brewed_mark(paths), b"")?;
+            let r = brew(&["install", formula], cancel, &log);
+            // Homebrew can also fail after the program is there, in one of its last steps.
+            if r.is_ok() || app.install_dir(paths).is_dir() {
+                write_atomic(&app.brewed_mark(paths), b"")?;
+            }
+            r?;
         }
     }
     if cancel.load(Ordering::Relaxed) {
@@ -293,14 +300,20 @@ fn detach(paths: &Paths, app: &App) -> Result<()> {
 }
 
 /// Removes the program; its configuration and databases stay for a later reinstall.
-pub fn uninstall(paths: &Paths, app: &App) -> Result<()> {
+pub fn uninstall(paths: &Paths, app: &App, log: &dyn Fn(&str)) -> Result<()> {
+    let never = AtomicBool::new(false);
+    // First of all, so that a server keeps running while this waits.
+    let _turn = match &app.source {
+        Source::Brew(_) if !keeps_program(paths, app) => Some(brew_turn(&never, log)?),
+        _ => None,
+    };
     if let Some(s) = app.service(paths) {
         service::stop(&s)?;
     }
     match &app.source {
         Source::Brew(_) if keeps_program(paths, app) => detach(paths, app)?,
         Source::Brew(f) => {
-            brew(&["uninstall", f], &AtomicBool::new(false), &|_| ())?;
+            brew(&["uninstall", f], &never, &|_| ())?;
             let _ = std::fs::remove_file(app.brewed_mark(paths));
         }
         Source::Urls(_) => {
@@ -320,6 +333,55 @@ pub fn uninstall(paths: &Paths, app: &App) -> Result<()> {
     Ok(())
 }
 
+/// Those who want to change Homebrew's software, in the order they came; the first one may.
+static TURNS: Mutex<(u64, VecDeque<u64>)> = Mutex::new((0, VecDeque::new()));
+
+fn turns() -> MutexGuard<'static, (u64, VecDeque<u64>)> {
+    TURNS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The right to change Homebrew's software, until this is dropped.
+#[must_use]
+#[derive(Debug)]
+pub struct Turn(u64);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        turns().1.retain(|t| *t != self.0);
+    }
+}
+
+/// Waits until nobody else in MServer changes Homebrew's software. Homebrew itself does not wait:
+/// of two installations that need the same library, one fails.
+pub fn brew_turn(cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<Turn> {
+    let turn = {
+        let mut t = turns();
+        t.0 += 1;
+        let id = t.0;
+        t.1.push_back(id);
+        Turn(id)
+    };
+    let mut waited = false;
+    while turns().1.front() != Some(&turn.0) {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(net::cancelled());
+        }
+        if !waited {
+            waited = true;
+            log(&msg!(
+                "排队中，等待其他 Homebrew 操作完成…",
+                "Waiting for Homebrew to finish something else…",
+                "En attente d'une autre opération de Homebrew…"
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    if waited {
+        log(&msg!("处理中…", "Working…", "En cours…"));
+    }
+    Ok(turn)
+}
+
 fn brew_command() -> std::process::Command {
     let exe = sys::brew_prefix().join("bin/brew");
     // The Intel version of MServer on a Mac with Apple silicon: translated, Homebrew would
@@ -337,6 +399,7 @@ fn brew_command() -> std::process::Command {
     c
 }
 
+/// Runs Homebrew. What installs, upgrades or removes software needs a [`brew_turn`] first.
 pub fn brew(args: &[&str], cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()> {
     let exe = sys::brew_prefix().join("bin/brew");
     if !exe.exists() {
@@ -346,31 +409,60 @@ pub fn brew(args: &[&str], cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()
             "Homebrew n'est pas installé ; suivez d'abord https://brew.sh"
         ));
     }
-    let mut child = brew_command()
-        .args(args)
-        .env("NONINTERACTIVE", "1")
+    let mut c = brew_command();
+    c.args(args).env("NONINTERACTIVE", "1");
+    let Some(last) = run(c, cancel, log)? else {
+        return Ok(());
+    };
+    if cancel.load(Ordering::Relaxed) {
+        return Err(net::cancelled());
+    }
+    let from = last.len().saturating_sub(8);
+    bail!("brew {}\n{}", args.join(" "), last[from..].join("\n"))
+}
+
+/// Hands on what a program writes to its error output, and returns it if the program failed.
+fn run(mut c: std::process::Command, cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<Option<Vec<String>>> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(net::cancelled());
+    }
+    sys::own_group(&mut c);
+    let mut child = c
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()?;
+    let pid = child.id();
+    let output = BufReader::new(child.stderr.take().unwrap());
+    let ended = AtomicBool::new(false);
     let mut last = vec![];
-    for line in BufReader::new(child.stderr.take().unwrap())
-        .lines()
-        .map_while(Result::ok)
-    {
-        if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(net::cancelled());
+    std::thread::scope(|s| {
+        // It may write nothing for minutes, so cancelling cannot wait for the next line.
+        s.spawn(|| interrupt_when(cancel, &ended, pid));
+        for line in output.lines().map_while(Result::ok) {
+            log(&line);
+            last.push(line);
         }
-        log(&line);
-        last.push(line);
+        ended.store(true, Ordering::Relaxed);
+    });
+    Ok((!child.wait()?.success()).then_some(last))
+}
+
+/// Like Ctrl+C in a terminal: Homebrew stops its downloads, tidies up and ends. The next one in
+/// the queue relies on that, so it is only killed if it does not answer.
+fn interrupt_when(cancel: &AtomicBool, ended: &AtomicBool, pid: u32) {
+    let mut asked: Option<Instant> = None;
+    while !ended.load(Ordering::Relaxed) {
+        match asked {
+            None if cancel.load(Ordering::Relaxed) => {
+                sys::interrupt_group(pid);
+                asked = Some(Instant::now());
+            }
+            Some(t) if t.elapsed() > Duration::from_secs(30) => return sys::kill_group(pid),
+            _ => {}
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
-    if !child.wait()?.success() {
-        let from = last.len().saturating_sub(8);
-        bail!("brew {}\n{}", args.join(" "), last[from..].join("\n"));
-    }
-    Ok(())
 }
 
 /// What a question to Homebrew answers.
@@ -422,6 +514,64 @@ mod tests {
         }
         assert_eq!(recognise("php-9.9.1.zip").map(|a| a.name), None);
         assert_eq!(recognise("setup.exe").map(|a| a.name), None);
+    }
+
+    #[test]
+    fn homebrew_software_is_changed_one_at_a_time() {
+        let go = AtomicBool::new(false);
+        let first = brew_turn(&go, &|_| panic!("nothing to wait for")).unwrap();
+        let order = Mutex::new(vec![]);
+        std::thread::scope(|s| {
+            let wait_for = |n: usize| {
+                while turns().1.len() != n {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            };
+            for i in 0..3 {
+                let (order, go) = (&order, &go);
+                s.spawn(move || {
+                    let _turn = brew_turn(go, &|_| ()).unwrap();
+                    order.lock().unwrap().push(i);
+                });
+                wait_for(i + 2);
+            }
+            // Giving up neither needs the first one to end, nor holds up those behind.
+            let told = AtomicBool::new(false);
+            let r = brew_turn(&AtomicBool::new(true), &|_| told.store(true, Ordering::Relaxed));
+            assert!(r.is_err() && !told.load(Ordering::Relaxed));
+            assert!(order.lock().unwrap().is_empty());
+            drop(first);
+        });
+        assert_eq!(*order.lock().unwrap(), [0, 1, 2]);
+        assert!(turns().1.is_empty());
+    }
+
+    /// The program is quiet, and what it started would go on without it.
+    #[cfg(unix)]
+    #[test]
+    fn cancelling_ends_a_quiet_program_and_what_it_started() {
+        let sh = |script: &str| {
+            let mut c = sys::command("/bin/sh");
+            c.args(["-c", script]);
+            c
+        };
+        let cancel = AtomicBool::new(false);
+        assert_eq!(run(sh("echo a >&2"), &cancel, &|_| ()).unwrap(), None);
+        let failed = run(sh("echo a >&2; echo b >&2; exit 3"), &cancel, &|_| ()).unwrap();
+        assert_eq!(failed.unwrap(), ["a", "b"]);
+
+        let start = Instant::now();
+        let r = run(
+            sh("trap 'echo tidy >&2; exit 130' INT; echo ready >&2; sleep 60; echo late >&2"),
+            &cancel,
+            &|_| cancel.store(true, Ordering::Relaxed),
+        );
+        assert_eq!(r.unwrap().unwrap(), ["ready", "tidy"]);
+        assert!(start.elapsed() < Duration::from_secs(20));
+        assert!(
+            run(sh("exit 0"), &cancel, &|_| ()).is_err(),
+            "cancelled before it began"
+        );
     }
 
     /// Nothing here may start, stop or remove what this computer really has.

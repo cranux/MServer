@@ -228,6 +228,7 @@ pub fn ext_installed(paths: &Paths, series: &str, e: &Ext) -> bool {
 
 pub fn install_ext(paths: &Paths, series: &str, e: &Ext, cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()> {
     if !cfg!(windows) {
+        let _turn = crate::install::brew_turn(cancel, log)?;
         crate::install::brew(&["tap", "shivammathur/extensions"], cancel, log)?;
         return crate::install::brew(&["install", &e.brew_formula(series)], cancel, log);
     }

@@ -1135,6 +1135,7 @@ fn parse_brew(info: &str, services: &str, prefix: &Path) -> (Vec<Found>, Vec<Cas
 
 /// Asks Homebrew for the newest versions; a scan then shows what can be upgraded.
 pub fn check_updates() -> Result<()> {
+    let _turn = install::brew_turn(&AtomicBool::new(false), &|_| ())?;
     brew_run(&["update"])
 }
 
@@ -1154,6 +1155,8 @@ pub fn upgrade(paths: &Paths, f: &Found, cancel: &AtomicBool, log: &dyn Fn(&str)
     let Origin::Brew { formula, cask } = &f.origin else {
         bail!("{}", f.name)
     };
+    // Before anything is stopped: this can take as long as somebody else's installation.
+    let _turn = install::brew_turn(cancel, log)?;
     let mut now = f.clone();
     ask_homebrew(&mut now);
     if *cask {

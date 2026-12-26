@@ -257,7 +257,7 @@ fn run(paths: &Paths, archives: &Path, tls: &[String]) -> Result<()> {
         "Redis must be asked to stop, not killed"
     );
     step("stopping never reaches a stranger on the configured port");
-    install::uninstall(paths, &mserver_core::catalog::find("PHP-8.4").unwrap())?;
+    install::uninstall(paths, &mserver_core::catalog::find("PHP-8.4").unwrap(), &|_| ())?;
     ensure!(
         service::find(paths, "PHP-8.4").is_none() && php::ini_path(paths, "8.4").exists(),
         "uninstall keeps settings"

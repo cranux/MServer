@@ -320,7 +320,9 @@ fn ask_uninstall(ctx: &Ctx, app: App) {
         });
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let r = install::uninstall(&ctx.paths, &app);
+            let r = install::uninstall(&ctx.paths, &app, &|line| {
+                set_job(&ctx, &app.name, |j| j.status = line.into());
+            });
             end_job(&ctx, &app.name);
             if let Err(e) = r {
                 fail(&ctx, &e);

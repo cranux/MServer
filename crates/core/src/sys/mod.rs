@@ -57,6 +57,33 @@ fn resolved(p: &Path) -> PathBuf {
         .unwrap_or_else(|| p.into())
 }
 
+/// Keeps a program and what it starts apart from MServer, for [`interrupt_group`].
+pub fn own_group(c: &mut std::process::Command) {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(c, 0);
+    #[cfg(windows)]
+    let _ = c;
+}
+
+/// What Ctrl+C does in a terminal, for a program started with [`own_group`].
+pub fn interrupt_group(pid: u32) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGINT)
+    };
+    #[cfg(windows)]
+    let _ = pid;
+}
+
+pub fn kill_group(pid: u32) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGKILL)
+    };
+    #[cfg(windows)]
+    let _ = pid;
+}
+
 /// The listening sockets in what `netstat -anv -p tcp` prints on macOS, in all its versions.
 #[cfg(any(target_os = "macos", test))]
 fn parse_netstat(text: &str) -> Vec<Listener> {
