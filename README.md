@@ -21,13 +21,13 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 
 **Windows**：运行 `…-setup.exe`，不需要管理员权限。安装目录要用纯英文、不含空格的路径（默认 `C:\MServer`），数据在其中的 `data` 目录。安装包没有代码签名，如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。升级时直接运行新的安装包；卸载时会保留 `data` 里的网站和数据库。
 
-**macOS**：Apple 芯片下载 `…-apple-silicon.dmg`，Intel 芯片下载 `…-intel.dmg`，打开后把 `MServer` 拖进「应用程序」。程序没有经过苹果公证，第一次打开会被拦下：到「系统设置 → 隐私与安全性」点「仍要打开」。数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://brew.sh) 安装，需要先装好 Homebrew。Homebrew 已不再为 Intel Mac 提供编译好的软件，在 Intel Mac 上安装和升级会现场编译，可能需要很久。
+**macOS**：Apple 芯片下载 `…-apple-silicon.dmg`，Intel 芯片下载 `…-intel.dmg`，打开后把 `MServer` 拖进「应用程序」。程序没有经过苹果公证，第一次打开会被拦下：到「系统设置 → 隐私与安全性」点「仍要打开」。数据在 `~/MServer`；Nginx、PHP、Redis 通过 [Homebrew](https://brew.sh) 安装，需要先装好 Homebrew。Homebrew 里已经有的会直接使用，只另外生成一份 MServer 的配置；在 MServer 里卸载时，不会删除不是由它安装的程序。MySQL 使用官方安装包：macOS 14 及以上是最新版，macOS 13、12 是官方最后支持的旧版（macOS 12 没有 MySQL 8.4）。Homebrew 已不再为 Intel Mac 提供编译好的软件，在 Intel Mac 上安装和升级会现场编译，可能需要很久。
 
 用 `--data <目录>` 或环境变量 `MSERVER_DATA` 可以指定别的数据目录。
 
 | 服务 | 默认端口 |
 |---|---|
-| Nginx | 80 |
+| Nginx | Windows：80，macOS：8080（HTTPS 默认分别是 443、8443） |
 | PHP x.y | 90xy，例如 8.4 是 9084 |
 | MySQL | 3306，用户 `root`，密码 `root` |
 | Redis | 6379 |

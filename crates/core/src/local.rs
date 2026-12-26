@@ -688,13 +688,19 @@ impl Found {
     }
 
     /// Whether MServer's own list of services already has it.
-    pub fn is_ours(&self) -> bool {
-        let Origin::Brew { formula, .. } = &self.origin else {
+    pub fn is_ours(&self, paths: &Paths) -> bool {
+        let Origin::Brew { formula, cask: false } = &self.origin else {
             return false;
         };
-        crate::catalog::all()
-            .iter()
-            .any(|a| matches!(&a.source, crate::catalog::Source::Brew(f) if f == formula))
+        let dir = opt_dir(formula);
+        crate::catalog::all().iter().any(|a| match &a.source {
+            // `php@8.4` is offered by more than one tap, and may only be another name of `php`.
+            crate::catalog::Source::Brew(f) => {
+                (short_name(f) == short_name(formula) || sys::same_path(&a.install_dir(paths), &dir))
+                    && a.installed(paths)
+            }
+            _ => false,
+        })
     }
 
     /// The main configuration file, where it can be told.
@@ -830,10 +836,18 @@ pub fn states(list: &[Found]) -> Vec<State> {
         .collect()
 }
 
+/// A formula without the tap it comes from.
+fn short_name(formula: &str) -> &str {
+    formula.rsplit('/').next().unwrap_or(formula)
+}
+
+fn opt_dir(formula: &str) -> PathBuf {
+    sys::brew_prefix().join("opt").join(short_name(formula))
+}
+
 /// Where Homebrew really keeps a formula; `opt` only links there.
 fn keg(formula: &str) -> PathBuf {
-    let short = formula.rsplit('/').next().unwrap_or(formula);
-    let root = sys::brew_prefix().join("Cellar").join(short);
+    let root = sys::brew_prefix().join("Cellar").join(short_name(formula));
     root.canonicalize().unwrap_or(root)
 }
 
@@ -969,14 +983,29 @@ pub fn release(exe: &Path) {
     else {
         return;
     };
-    let agent = std::env::var_os("HOME").map(|h| {
-        Path::new(&h)
-            .join("Library/LaunchAgents")
-            .join(format!("homebrew.mxcl.{formula}.plist"))
-    });
-    if agent.is_some_and(|a| a.exists()) {
-        let _ = brew_run(&["services", "stop", &formula]);
+    // An alias such as `php@8.5` leads to the folder of the formula itself: `Cellar/php/8.5.1`.
+    let real = opt_dir(&formula).canonicalize().ok();
+    let real = real
+        .as_deref()
+        .and_then(|k| k.parent()?.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or(formula);
+    let home = std::env::var_os("HOME").map(|h| Path::new(&h).join("Library/LaunchAgents"));
+    // The second holds what `sudo brew services` started. Homebrew does not ask for a password
+    // here: it only reports that it may not stop those.
+    let folders: Vec<PathBuf> = home.into_iter().chain(["/Library/LaunchDaemons".into()]).collect();
+    if has_service_file(&real, &folders) {
+        let _ = brew_run(&["services", "stop", &real]);
     }
+}
+
+/// Whether `brew services` looks after a formula. Its files have had two names over time.
+#[cfg(any(not(windows), test))]
+fn has_service_file(formula: &str, folders: &[PathBuf]) -> bool {
+    ["homebrew.mxcl", "sh.brew"].iter().any(|by| {
+        let name = format!("{by}.{formula}.plist");
+        folders.iter().any(|d| d.join(&name).exists())
+    })
 }
 
 // ---- Homebrew -------------------------------------------------------------------------------
@@ -1018,7 +1047,7 @@ pub fn ask_homebrew(f: &mut Found) {
     let Origin::Brew { formula, cask: false } = &f.origin else {
         return;
     };
-    let name = formula.rsplit('/').next().unwrap_or(formula);
+    let name = short_name(formula);
     if let Ok(list) = install::brew_output(&["services", "list", "--json"]) {
         let list: serde_json::Value = serde_json::from_str(&list).unwrap_or_default();
         f.started = is_started(&list, name);
@@ -1298,6 +1327,27 @@ mod tests {
         assert_eq!(got, [dir.join("v18").join("bin"), dir.join("v20").join("bin")]);
         assert!(glob(&dir.join("none*")).is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn homebrew_service_files() {
+        let dir = std::env::temp_dir().join(format!("mserver-plist-{}", std::process::id()));
+        let folders = [dir.join("agents"), dir.join("daemons")];
+        folders.iter().for_each(|d| std::fs::create_dir_all(d).unwrap());
+        std::fs::write(folders[0].join("homebrew.mxcl.php@8.4.plist"), "").unwrap();
+        std::fs::write(folders[0].join("sh.brew.mongodb-community.plist"), "").unwrap();
+        std::fs::write(folders[1].join("sh.brew.redis.plist"), "").unwrap();
+        for (formula, there) in [
+            ("php@8.4", true),
+            ("mongodb-community", true),
+            ("redis", true),
+            ("php", false),
+            ("nginx", false),
+        ] {
+            assert_eq!(has_service_file(formula, &folders), there, "{formula}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(short_name("shivammathur/php/php@8.4"), short_name("php@8.4"));
     }
 
     #[test]

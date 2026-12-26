@@ -147,17 +147,7 @@ fn action(ctx: &Ctx, conf: String, i: i32) {
     work(ctx, move |ctx| {
         let p = &ctx.paths;
         let site = nginx::site(p, &conf)?;
-        let text = |f: PathBuf| -> Result<()> {
-            if !f.exists() {
-                anyhow::bail!(msg!(
-                    "文件还不存在：{}",
-                    "The file does not exist yet: {}",
-                    "Le fichier n'existe pas encore : {}",
-                    f.display()
-                ));
-            }
-            sys::open_text(&ctx.settings().text_editor, &f)
-        };
+        let text = |f: PathBuf| app::open_text(ctx, &f);
         match i {
             0 => {
                 let ssl = nginx::ssl(p, &conf)?;
@@ -220,7 +210,7 @@ fn create(ctx: &Ctx) {
     let root = folder(ctx, "");
     *lock(&SUGGESTED) = root.clone();
     api.set_site(SiteForm {
-        port: "80".into(),
+        port: nginx::DEFAULT_HTTP_PORT.to_string().into(),
         root: root.into(),
         // The newest version is the best guess.
         php: versions.len() as i32 - 1,
@@ -299,7 +289,11 @@ fn save(ctx: &Ctx) {
             Some(old) => {
                 let ssl = Ssl {
                     enabled: form.ssl,
-                    port: if form.ssl { port(&form.ssl_port)? } else { 443 },
+                    port: if form.ssl {
+                        port(&form.ssl_port)?
+                    } else {
+                        nginx::DEFAULT_HTTPS_PORT
+                    },
                     cert: form.cert.trim().into(),
                     key: form.key.trim().into(),
                     force: form.force,

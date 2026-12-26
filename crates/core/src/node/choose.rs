@@ -107,7 +107,7 @@ pub fn code_name(version: &str) -> Option<&'static str> {
 
 /// Every second major version gets long-term support; from 27 on, all of them do.
 fn long_term(major: u32) -> bool {
-    major % 2 == 0 || major >= 27
+    major.is_multiple_of(2) || major >= 27
 }
 
 /// The newest installed version a specification such as `18`, `v20.1`, `22.x` or `lts/jod` allows.
@@ -138,9 +138,19 @@ pub fn matching(spec: &str, installed: &[String]) -> Option<String> {
         .cloned()
 }
 
+#[cfg(windows)]
 pub fn same_dir(a: &Path, b: &Path) -> bool {
     let plain = |p: &Path| p.components().collect::<PathBuf>();
     plain(a).as_os_str().eq_ignore_ascii_case(plain(b).as_os_str())
+}
+
+/// Follows links. Whether capital letters matter depends on the disk, which is asked if it can be.
+#[cfg(unix)]
+pub fn same_dir(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let id = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    // Paths are equal when their components are.
+    a == b || id(a).is_some_and(|a| id(b) == Some(a))
 }
 
 /// What a folder asks for, and the folder or file that says so. The nearest one wins; in the same
@@ -210,7 +220,9 @@ pub fn link_commands(root: &Path, launcher: &Path) -> io::Result<()> {
         let name = e.file_name().to_string_lossy().into_owned();
         let stem = name.strip_suffix(std::env::consts::EXE_SUFFIX);
         let ours = stem.is_some_and(|s| !want.contains(s)) && e.metadata().is_ok_and(|m| m.len() == size);
-        if ours && !same_dir(&e.path(), launcher) {
+        // By name: they are links to one file, so nothing else tells them apart.
+        let itself = launcher.file_name().is_some_and(|l| l.eq_ignore_ascii_case(&name));
+        if ours && !itself {
             // One that is running cannot be deleted; the next time will do.
             let _ = std::fs::remove_file(e.path());
         }

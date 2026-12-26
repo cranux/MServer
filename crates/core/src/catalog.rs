@@ -88,7 +88,7 @@ pub fn all() -> Vec<App> {
     if cfg!(windows) {
         windows()
     } else {
-        macos(cfg!(target_arch = "aarch64"))
+        macos(cfg!(target_arch = "aarch64"), sys::macos_version())
     }
 }
 
@@ -96,7 +96,7 @@ pub fn find(name: &str) -> Option<App> {
     all().into_iter().find(|a| a.name.eq_ignore_ascii_case(name))
 }
 
-fn windows() -> Vec<App> {
+pub(crate) fn windows() -> Vec<App> {
     let mut v = vec![app(
         "Nginx",
         Kind::Server,
@@ -160,7 +160,18 @@ fn windows() -> Vec<App> {
     v
 }
 
-fn macos(arm: bool) -> Vec<App> {
+/// series, exact version, system in the official file name. That is the system it was built on;
+/// each also runs on the one before. Nothing newer than these exists for the older systems.
+fn macos_mysql(system: u32) -> &'static [(&'static str, &'static str, &'static str)] {
+    match system {
+        12 => &[("8.0", "8.0.35", "macos13")],
+        13 => &[("8.0", "8.0.40", "macos14"), ("8.4", "8.4.3", "macos14")],
+        _ => &[("8.0", "8.0.44", "macos15"), ("8.4", "8.4.8", "macos15")],
+    }
+}
+
+/// `system` is the major version of macOS, 0 if unknown.
+pub(crate) fn macos(arm: bool, system: u32) -> Vec<App> {
     let brew = |f: String| Source::Brew(f);
     let mut v = vec![app("Nginx", Kind::Server, "nginx", "", "", brew("nginx".into()))];
     for (series, ..) in PHP {
@@ -174,17 +185,16 @@ fn macos(arm: bool) -> Vec<App> {
         ));
     }
     let arch = if arm { "arm64" } else { "x86_64" };
-    for (series, version) in [("8.0", "8.0.44"), ("8.4", "8.4.7")] {
+    for (series, version, built_on) in macos_mysql(system) {
         v.push(app(
             &format!("MySQL-{series}"),
             Kind::Server,
             &format!("mysql-{series}"),
             series,
             version,
-            Source::Urls(vec![
-                format!("https://cdn.mysql.com/archives/mysql-{series}/mysql-{version}-macos15-{arch}.tar.gz"),
-                format!("https://cdn.mysql.com/Downloads/MySQL-{series}/mysql-{version}-macos15-{arch}.tar.gz"),
-            ]),
+            Source::Urls(vec![format!(
+                "https://cdn.mysql.com/archives/mysql-{series}/mysql-{version}-{built_on}-{arch}.tar.gz"
+            )]),
         ));
     }
     v.push(app("Redis", Kind::Server, "redis", "", "", brew("redis".into())));
@@ -238,8 +248,31 @@ impl App {
         paths.etc().join(&self.dir)
     }
 
+    /// Homebrew's software may have been here before MServer, so it also has to be set up.
     pub fn installed(&self, paths: &Paths) -> bool {
-        self.install_dir(paths).is_dir()
+        self.install_dir(paths).is_dir() && (matches!(self.source, Source::Urls(_)) || self.set_up(paths))
+    }
+
+    /// Whether MServer has a configuration for this Homebrew software and still uses it.
+    pub(crate) fn set_up(&self, paths: &Paths) -> bool {
+        let conf = if self.is_nginx() {
+            paths.nginx_conf().join("nginx.conf")
+        } else if self.is_php() {
+            self.etc_dir(paths).join("php.ini")
+        } else {
+            self.etc_dir(paths).join("redis.conf")
+        };
+        conf.is_file() && !self.detached_mark(paths).exists()
+    }
+
+    /// Says that MServer had Homebrew install this, and may have it removed again.
+    pub fn brewed_mark(&self, paths: &Paths) -> PathBuf {
+        self.etc_dir(paths).join(".brew-installed")
+    }
+
+    /// Says that MServer no longer uses this, although the program and the configuration are there.
+    pub(crate) fn detached_mark(&self, paths: &Paths) -> PathBuf {
+        self.etc_dir(paths).join(".detached")
     }
 
     /// The program to run for a tool that has a window of its own.
@@ -276,7 +309,7 @@ impl App {
                 "daemon off;".into(),
             ];
             s.cwd = paths.nginx_run();
-            s.port = Some(80);
+            s.port = Some(crate::nginx::default_port(paths));
             s.files = vec![
                 conf(main),
                 conf(paths.nginx_logs().join("access.log")),
@@ -328,7 +361,7 @@ mod tests {
 
     #[test]
     fn both_catalogues_are_consistent() {
-        for list in [windows(), macos(true), macos(false)] {
+        for list in [windows(), macos(true, 15), macos(false, 13), macos(true, 12)] {
             let mut names: Vec<_> = list.iter().map(|a| a.dir.to_lowercase()).collect();
             names.sort();
             let n = names.len();
@@ -344,6 +377,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn mysql_suits_the_mac() {
+        let url = |arm, system, series: &str| {
+            let app = macos(arm, system)
+                .into_iter()
+                .find(|a| a.is_mysql() && a.series == series)?;
+            match app.source {
+                Source::Urls(u) => Some(u[0].rsplit('/').next()?.to_string()),
+                Source::Brew(_) => None,
+            }
+        };
+        for new in [0, 14, 15, 26] {
+            assert_eq!(
+                url(true, new, "8.4").unwrap(),
+                "mysql-8.4.8-macos15-arm64.tar.gz",
+                "{new}"
+            );
+        }
+        assert_eq!(url(false, 15, "8.0").unwrap(), "mysql-8.0.44-macos15-x86_64.tar.gz");
+        assert_eq!(url(true, 13, "8.4").unwrap(), "mysql-8.4.3-macos14-arm64.tar.gz");
+        assert_eq!(url(true, 12, "8.0").unwrap(), "mysql-8.0.35-macos13-arm64.tar.gz");
+        assert_eq!(url(true, 12, "8.4"), None);
     }
 
     #[test]

@@ -57,9 +57,12 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     api.on_install_file(move || {
         let ctx = c.clone();
-        crate::pick_file(&c, &["zip", "phar"], move |_, path| {
-            install_file(&ctx, PathBuf::from(path))
-        })
+        let kinds: &[&str] = if cfg!(windows) {
+            &["zip", "phar"]
+        } else {
+            &["gz", "tgz", "tar", "zip", "phar"]
+        };
+        crate::pick_file(&c, kinds, move |_, path| install_file(&ctx, PathBuf::from(path)))
     });
     connect_extensions(ctx, &api);
 }
@@ -222,6 +225,14 @@ fn ask_uninstall(ctx: &Ctx, app: App) {
             app.name
         )
     };
+    if install::keeps_program(&ctx.paths, &app) {
+        text += "\n\n";
+        text += &msg!(
+            "它不是由 MServer 安装的，Homebrew 里的程序会保留。",
+            "MServer did not install it, so the program itself stays in Homebrew.",
+            "MServer ne l'a pas installé : le programme lui-même reste dans Homebrew."
+        );
+    }
     let used = nginx::sites(&ctx.paths)
         .iter()
         .filter(|s| app.is_php() && s.php == app.series)

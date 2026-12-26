@@ -150,6 +150,8 @@ pub struct Row {
     busy: bool,
     status: String,
     conf: Option<String>,
+    /// MServer runs it with its own configuration.
+    ours: bool,
 }
 
 pub fn rows(ctx: &Ctx, list: &[Found], states: &[State], busy: &HashSet<String>) -> Vec<Row> {
@@ -162,6 +164,7 @@ pub fn rows(ctx: &Ctx, list: &[Found], states: &[State], busy: &HashSet<String>)
             conf: f
                 .conf()
                 .and_then(|c| Some(c.file_name()?.to_string_lossy().into_owned())),
+            ours: f.is_ours(&ctx.paths),
             found: f.clone(),
             state: s.clone(),
         })
@@ -212,7 +215,7 @@ pub fn show(api: &Api, rows: &[Row]) {
     let old = api.get_local_services();
     let list = rows
         .iter()
-        .filter(|r| r.found.server && !r.found.is_ours())
+        .filter(|r| r.found.server && !r.ours)
         .enumerate()
         .map(|(i, r)| ServiceRow {
             name: r.found.id.as_str().into(),

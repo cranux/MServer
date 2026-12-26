@@ -35,7 +35,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
             let s = service::find(&ctx.paths, &name).context(name)?;
             match s.files.get((i as usize).wrapping_sub(1)) {
                 None => sys::open(&s.dir),
-                Some((_, file)) => sys::open_text(&ctx.settings().text_editor, file),
+                Some((_, file)) => app::open_text(ctx, file),
             }
         });
     });
@@ -47,7 +47,12 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
         })
     });
     let c = ctx.clone();
-    api.on_open_localhost(move || work(&c, |_| sys::open("http://localhost/")));
+    api.on_open_localhost(move || {
+        work(&c, |ctx| match nginx::default_port(&ctx.paths) {
+            80 => sys::open("http://localhost/"),
+            port => sys::open(format!("http://localhost:{port}/")),
+        })
+    });
     let c = ctx.clone();
     api.on_winservice_stop(move || {
         work(&c, |ctx| {
@@ -192,7 +197,7 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
                     .collect(),
             })
             .collect();
-        let localhost = nginx::conf_path(&ctx.paths, nginx::LOCALHOST).exists();
+        let localhost = nginx::localhost(&ctx.paths).is_some();
         let found = crate::local::rows(&ctx, &found, &states, &busy);
         let one_click_busy = ctx.one_click_busy.load(Ordering::Relaxed);
         let now = (rows, one_click_busy, localhost, by_windows, found);

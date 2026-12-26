@@ -1,9 +1,10 @@
-use super::{Listener, Proc};
+use super::{is_app_bundle_or_name, merge, parse_netstat, Listener, Proc};
 use anyhow::{bail, Context, Result};
 use std::ffi::{c_void, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 pub fn init() {}
 
@@ -116,14 +117,18 @@ pub fn signal(pid: u32, sig: i32) -> bool {
     pid > 1 && unsafe { libc::kill(pid as i32, sig) == 0 }
 }
 
+/// `lsof` knows every process that shares a socket, but only of this user; `netstat` knows the
+/// sockets of all users.
 pub fn listeners() -> Vec<Listener> {
-    let Ok(out) = Command::new("/usr/sbin/lsof")
-        .args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"])
-        .output()
-    else {
-        return vec![];
+    let print = |program: &str, args: &[&str]| {
+        let out = Command::new(program).args(args).output();
+        out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default()
     };
-    parse_lsof(&String::from_utf8_lossy(&out.stdout))
+    merge(
+        parse_lsof(&print("/usr/sbin/lsof", &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"])),
+        parse_netstat(&print("/usr/sbin/netstat", &["-anv", "-p", "tcp"])),
+    )
 }
 
 /// `p123` starts a process, each `n127.0.0.1:80` is one of its sockets.
@@ -169,6 +174,20 @@ pub fn spawn_group(c: &mut Command) -> std::io::Result<Group> {
     Ok(Group(child.id() as i32, child))
 }
 
+/// Like [`spawn_group`], and without the terminal MServer may have been started from, which an
+/// interactive shell would wait for.
+pub fn spawn_session(c: &mut Command) -> std::io::Result<Group> {
+    use std::os::unix::process::CommandExt;
+    unsafe {
+        c.pre_exec(|| match libc::setsid() {
+            -1 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
+    let child = c.spawn()?;
+    Ok(Group(child.id() as i32, child))
+}
+
 fn run_open(args: &[&OsStr]) -> Result<()> {
     let out = Command::new("/usr/bin/open").args(args).output()?;
     if !out.status.success() {
@@ -183,10 +202,24 @@ pub fn open(target: impl AsRef<OsStr>) -> Result<()> {
 
 pub fn open_text(editor: &str, file: &Path) -> Result<()> {
     if editor.is_empty() {
-        run_open(&["-t".as_ref(), file.as_os_str()])
-    } else {
-        run_open(&["-a".as_ref(), editor.as_ref(), file.as_os_str()])
+        return run_open(&["-t".as_ref(), file.as_os_str()]);
     }
+    if is_app_bundle_or_name(editor) {
+        return run_open(&["-a".as_ref(), editor.as_ref(), file.as_os_str()]);
+    }
+    if !Path::new(editor).is_file() {
+        bail!("{editor} {}", msg!("不存在", "does not exist", "n'existe pas"));
+    }
+    // A command such as `code` or `zed`, some of which stay until the file is closed.
+    let mut child = Command::new(editor)
+        .arg(file)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .with_context(|| editor.to_string())?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// Runs this program again as root and waits for it. macOS asks for the password itself, so
@@ -230,6 +263,18 @@ pub fn brew_prefix() -> PathBuf {
     }
 }
 
+/// The major version, such as 15; 0 if macOS does not say.
+pub fn macos_version() -> u32 {
+    static VERSION: OnceLock<u32> = OnceLock::new();
+    *VERSION.get_or_init(|| {
+        let out = Command::new("/usr/bin/sw_vers").arg("-productVersion").output();
+        let text = out
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        text.trim().split('.').next().and_then(|v| v.parse().ok()).unwrap_or(0)
+    })
+}
+
 pub fn ui_language() -> &'static str {
     let out = Command::new("/usr/bin/defaults")
         .args(["read", "-g", "AppleLanguages"])
@@ -241,24 +286,6 @@ pub fn ui_language() -> &'static str {
         Some("zh") => "zh",
         Some("fr") => "fr",
         _ => "en",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn process_arguments() {
-        let raw = b"\x03\0\0\0/bin/x\0\0\0\0x\0-c\0my file\0HOME=/\0";
-        assert_eq!(parse_procargs(raw).unwrap(), ["-c", "my file"]);
-    }
-
-    #[test]
-    fn lsof_output() {
-        let l = parse_lsof("p12\nf3\nn*:80\nf4\nn*:80\np13\nf9\nn[::1]:3306\n");
-        assert_eq!(l.len(), 2);
-        assert_eq!((l[1].pid, l[1].addr.as_str(), l[1].port), (13, "::1", 3306));
     }
 }
 
@@ -282,5 +309,28 @@ pub fn to_front() {
         if bundle.extension().is_some_and(|e| e == "app") {
             let _ = Command::new("open").arg(bundle).spawn();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn process_arguments() {
+        let raw = b"\x03\0\0\0/bin/x\0\0\0\0x\0-c\0my file\0HOME=/\0";
+        assert_eq!(parse_procargs(raw).unwrap(), ["-c", "my file"]);
+    }
+
+    #[test]
+    fn lsof_output() {
+        let l = parse_lsof("p12\nf3\nn*:80\nf4\nn*:80\np13\nf9\nn[::1]:3306\n");
+        assert_eq!(l.len(), 2);
+        assert_eq!((l[1].pid, l[1].addr.as_str(), l[1].port), (13, "::1", 3306));
+    }
+
+    #[test]
+    fn this_mac_has_a_version() {
+        assert!(macos_version() >= 11, "{}", macos_version());
     }
 }

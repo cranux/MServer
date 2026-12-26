@@ -341,6 +341,45 @@ mod tests {
     }
 
     #[test]
+    fn folders_are_recognised() {
+        let top = std::env::temp_dir().join(format!("mserver-dirs-{}", std::process::id()));
+        let app = top.join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        assert!(same_dir(&app, &top.join("app").join("")));
+        assert!(!same_dir(&app, &top));
+        // Gone, such as a deleted project.
+        assert!(same_dir(&top.join("gone/x"), &top.join("gone").join("x")));
+        let capitals = top.join("APP");
+        assert_eq!(same_dir(&app, &capitals), cfg!(windows) || capitals.exists());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&app, top.join("link")).unwrap();
+            assert!(same_dir(&app, &top.join("link")));
+            assert!(!same_dir(&top.join("gone"), &top.join("GONE")));
+        }
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    #[test]
+    fn launchers_of_removed_commands_go() {
+        let top = std::env::temp_dir().join(format!("mserver-links-{}", std::process::id()));
+        let exe = |n: &str| format!("{n}{}", std::env::consts::EXE_SUFFIX);
+        let commands = command_dir(&versions_dir(&top).join("22.1.0"));
+        std::fs::create_dir_all(&commands).unwrap();
+        std::fs::create_dir_all(top.join("bin")).unwrap();
+        std::fs::write(commands.join(exe("node")), "").unwrap();
+        std::fs::write(commands.join(exe("semver")), "").unwrap();
+        let launcher = top.join("bin").join(exe("node"));
+        std::fs::write(&launcher, "launcher").unwrap();
+        link_commands(&top, &launcher).unwrap();
+        assert!(top.join("bin").join(exe("semver")).exists());
+        std::fs::remove_file(commands.join(exe("semver"))).unwrap();
+        link_commands(&top, &launcher).unwrap();
+        assert!(!top.join("bin").join(exe("semver")).exists() && launcher.exists());
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    #[test]
     fn release_index() {
         let text = r#"[{"version":"v27.0.0-alpha.0","date":"2026-12-23","files":["win-x64-zip"],"lts":false},
             {"version":"v24.24.0","date":"2026-12-07","files":["win-x64-zip"],"lts":"Krypton"},

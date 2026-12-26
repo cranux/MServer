@@ -11,7 +11,18 @@ use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const LOCALHOST: &str = "localhost_80.conf";
+/// macOS may keep ports below 1024 to root, so the defaults there are ones anybody can use.
+pub const DEFAULT_HTTP_PORT: u16 = if cfg!(windows) { 80 } else { 8080 };
+pub const DEFAULT_HTTPS_PORT: u16 = if cfg!(windows) { 443 } else { 8443 };
+
+/// MServer's default site, named after its port.
+pub const LOCALHOST: &str = if cfg!(windows) {
+    "localhost_80.conf"
+} else {
+    "localhost_8080.conf"
+};
+/// What it was called on every system at first.
+const OLD_LOCALHOST: &str = "localhost_80.conf";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Site {
@@ -253,6 +264,19 @@ pub fn site(paths: &Paths, conf: &str) -> Result<Site> {
     Ok(parse(conf, &read_conf(paths, conf)?))
 }
 
+/// MServer's default site, unless it was deleted.
+pub fn localhost(paths: &Paths) -> Option<Site> {
+    [LOCALHOST, OLD_LOCALHOST].iter().find_map(|c| site(paths, c).ok())
+}
+
+/// The port Nginx is expected to answer on.
+pub fn default_port(paths: &Paths) -> u16 {
+    localhost(paths)
+        .map(|s| s.port)
+        .filter(|p| *p != 0)
+        .unwrap_or(DEFAULT_HTTP_PORT)
+}
+
 /// All websites, newest first.
 pub fn sites(paths: &Paths) -> Vec<Site> {
     let mut found = vec![];
@@ -364,7 +388,7 @@ pub fn ssl(paths: &Paths, conf: &str) -> Result<Ssl> {
     let path = |key: &str| capture(&text, &format!(r#"(?m)^\s*{key}\s+"?([^";]+)"?;"#)).unwrap_or_default();
     Ok(Ssl {
         enabled: port.is_some(),
-        port: port.unwrap_or(443),
+        port: port.unwrap_or(DEFAULT_HTTPS_PORT),
         cert: path("ssl_certificate"),
         key: path("ssl_certificate_key"),
         force: get_block(&text, "ssl").contains("return 301"),
@@ -554,17 +578,18 @@ pub fn configure(paths: &Paths, install_dir: &Path, force: bool) -> Result<()> {
     if !home.exists() {
         write_atomic(&index, b"<?php\nphpinfo();\n")?;
     }
-    add_default(paths, LOCALHOST, 80, &home)
+    add_default(paths, &home)
 }
 
 /// MServer's default site, using the newest PHP there is.
-fn add_default(paths: &Paths, conf: &str, port: u16, root: &Path) -> Result<()> {
-    if !paths.nginx_conf().is_dir() || conf_path(paths, conf).exists() {
+fn add_default(paths: &Paths, root: &Path) -> Result<()> {
+    let there = |conf| conf_path(paths, conf).exists();
+    if !paths.nginx_conf().is_dir() || there(LOCALHOST) || there(OLD_LOCALHOST) {
         return Ok(());
     }
     let site = Site {
         name: "localhost".into(),
-        port,
+        port: DEFAULT_HTTP_PORT,
         root: slash(root),
         php: newest_php(paths).unwrap_or_default(),
         ..Default::default()
@@ -583,7 +608,7 @@ fn newest_php(paths: &Paths) -> Option<String> {
 /// Gives MServer's default site a PHP version when it has none, or one that is gone.
 pub fn fill_default_php(paths: &Paths) -> Result<()> {
     let Some(php) = newest_php(paths) else { return Ok(()) };
-    if let Ok(mut s) = site(paths, LOCALHOST) {
+    if let Some(mut s) = localhost(paths) {
         let gone = catalog::find(&format!("PHP-{}", s.php)).is_some_and(|a| !a.installed(paths));
         if s.php.is_empty() || gone {
             s.php = php;
@@ -643,6 +668,28 @@ mod tests {
         remove(&p, &s.conf).unwrap();
         assert!(sites(&p).is_empty());
         assert_eq!(unused(&p, &s.domains()).len(), 3);
+        std::fs::remove_dir_all(p.root()).unwrap();
+    }
+
+    #[test]
+    fn the_default_site_and_its_port() {
+        let p = temp("default");
+        let home = p.www().join("localhost");
+        assert!(localhost(&p).is_none());
+        assert_eq!(default_port(&p), DEFAULT_HTTP_PORT);
+        add_default(&p, &home).unwrap();
+        let s = localhost(&p).unwrap();
+        assert_eq!((s.conf.as_str(), s.port), (LOCALHOST, DEFAULT_HTTP_PORT));
+        assert_eq!(ssl(&p, LOCALHOST).unwrap().port, DEFAULT_HTTPS_PORT);
+
+        // The file has the last word, and one from before the port changed is still the default site.
+        let text = std::fs::read_to_string(conf_path(&p, LOCALHOST)).unwrap();
+        std::fs::remove_file(conf_path(&p, LOCALHOST)).unwrap();
+        let text = text.replace(&format!("listen {DEFAULT_HTTP_PORT};"), "listen 8099;");
+        std::fs::write(conf_path(&p, OLD_LOCALHOST), text).unwrap();
+        assert_eq!(default_port(&p), 8099);
+        add_default(&p, &home).unwrap();
+        assert_eq!(sites(&p).len(), 1);
         std::fs::remove_dir_all(p.root()).unwrap();
     }
 

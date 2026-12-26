@@ -508,6 +508,10 @@ pub fn brew_prefix() -> PathBuf {
     PathBuf::new()
 }
 
+pub fn macos_version() -> u32 {
+    0
+}
+
 /// Whether the interface language is Chinese, French or something else.
 pub fn ui_language() -> &'static str {
     #[link(name = "kernel32")]

@@ -2,6 +2,7 @@
 
 use crate::catalog::{App, Source};
 use crate::net::{self, Transfer};
+use crate::settings::write_atomic;
 use crate::{catalog, mysql, nginx, php, redis, service, sys, Paths};
 use anyhow::{bail, Context, Result};
 use std::io::{BufRead, BufReader};
@@ -71,12 +72,15 @@ pub fn install(paths: &Paths, app: &App, cancel: &AtomicBool, on: &dyn Fn(Step))
             let _ = std::fs::remove_file(&file);
             r?;
         }
+        // Here already: it only needs a configuration.
+        Source::Brew(_) if app.install_dir(paths).is_dir() => {}
         Source::Brew(formula) => {
             let log = |l: &str| on(Step::Output(l.into()));
             if let Some((tap, _)) = formula.rsplit_once('/') {
                 brew(&["tap", tap], cancel, &log)?;
             }
             brew(&["install", formula], cancel, &log)?;
+            write_atomic(&app.brewed_mark(paths), b"")?;
         }
     }
     if cancel.load(Ordering::Relaxed) {
@@ -117,9 +121,12 @@ pub fn install_file(paths: &Paths, file: &Path, on: &dyn Fn(Step)) -> Result<App
 
 /// `mysql-8.4.8-winx64.zip` is MySQL-8.4: the product, then a version in the same series.
 fn recognise(file: &str) -> Option<App> {
+    recognise_in(catalog::all(), file)
+}
+
+fn recognise_in(list: Vec<App>, file: &str) -> Option<App> {
     let f = file.to_ascii_lowercase();
-    catalog::all()
-        .into_iter()
+    list.into_iter()
         .filter(|a| matches!(a.source, Source::Urls(_)))
         .find(|a| {
             let product = a.name.split('-').next().unwrap_or("").to_ascii_lowercase();
@@ -240,6 +247,8 @@ static SITES: Mutex<()> = Mutex::new(());
 /// Writes the configuration a freshly installed app needs. `force` resets existing files.
 pub fn configure(paths: &Paths, app: &App, force: bool) -> Result<()> {
     let _guard = (!app.is_mysql()).then(|| SITES.lock().unwrap_or_else(|e| e.into_inner()));
+    // Gone first, because the default website only gets a PHP that counts as installed.
+    let detached = std::fs::remove_file(app.detached_mark(paths)).is_ok();
     let r = if app.is_nginx() {
         nginx::configure(paths, &app.install_dir(paths), force)
     } else if app.is_php() {
@@ -251,6 +260,9 @@ pub fn configure(paths: &Paths, app: &App, force: bool) -> Result<()> {
     } else {
         Ok(())
     };
+    if r.is_err() && detached {
+        let _ = detach(paths, app);
+    }
     r.with_context(|| {
         msg!(
             "{} 配置失败",
@@ -270,13 +282,27 @@ pub fn configure_all(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
+/// Homebrew software that was here before MServer is not MServer's to remove.
+pub fn keeps_program(paths: &Paths, app: &App) -> bool {
+    matches!(app.source, Source::Brew(_)) && !app.brewed_mark(paths).exists()
+}
+
+/// Stops using software without touching it or its configuration.
+fn detach(paths: &Paths, app: &App) -> Result<()> {
+    write_atomic(&app.detached_mark(paths), b"")
+}
+
 /// Removes the program; its configuration and databases stay for a later reinstall.
 pub fn uninstall(paths: &Paths, app: &App) -> Result<()> {
     if let Some(s) = app.service(paths) {
         service::stop(&s)?;
     }
     match &app.source {
-        Source::Brew(f) => brew(&["uninstall", f], &AtomicBool::new(false), &|_| ())?,
+        Source::Brew(_) if keeps_program(paths, app) => detach(paths, app)?,
+        Source::Brew(f) => {
+            brew(&["uninstall", f], &AtomicBool::new(false), &|_| ())?;
+            let _ = std::fs::remove_file(app.brewed_mark(paths));
+        }
         Source::Urls(_) => {
             let dir = app.install_dir(paths);
             if dir.is_dir() {
@@ -370,23 +396,64 @@ mod tests {
 
     #[test]
     fn recognises_official_file_names() {
-        let name = |f: &str| recognise(f).map(|a| a.name);
-        if cfg!(windows) {
-            assert_eq!(name("php-8.4.30-nts-Win32-vs17-x64.zip").as_deref(), Some("PHP-8.4"));
-            assert_eq!(name("nginx-1.31.0.zip").as_deref(), Some("Nginx"));
-            assert_eq!(name("mysql-5.7.44-winx64.zip").as_deref(), Some("MySQL-5.7"));
-            assert_eq!(name("Redis-x64-5.0.14.1.zip").as_deref(), Some("Redis-5.0"));
-            assert_eq!(
-                name("Redis-8.12.2-Windows-x64-msys2.zip").as_deref(),
-                Some("Redis-8.12")
-            );
-            for a in catalog::all() {
+        let name = |f: &str| recognise_in(catalog::windows(), f).map(|a| a.name);
+        assert_eq!(name("php-8.4.30-nts-Win32-vs17-x64.zip").as_deref(), Some("PHP-8.4"));
+        assert_eq!(name("nginx-1.31.0.zip").as_deref(), Some("Nginx"));
+        assert_eq!(name("mysql-5.7.44-winx64.zip").as_deref(), Some("MySQL-5.7"));
+        assert_eq!(name("Redis-x64-5.0.14.1.zip").as_deref(), Some("Redis-5.0"));
+        assert_eq!(
+            name("Redis-8.12.2-Windows-x64-msys2.zip").as_deref(),
+            Some("Redis-8.12")
+        );
+
+        let name = |f: &str| recognise_in(catalog::macos(true, 15), f).map(|a| a.name);
+        assert_eq!(name("mysql-8.0.44-macos15-arm64.tar.gz").as_deref(), Some("MySQL-8.0"));
+        assert_eq!(name("mysql-8.4.8-macos15-x86_64.tar.gz").as_deref(), Some("MySQL-8.4"));
+        assert_eq!(name("composer.phar").as_deref(), Some("Composer"));
+        assert_eq!(name("nginx-1.31.0.tar.gz"), None, "comes from Homebrew");
+
+        for list in [catalog::windows(), catalog::macos(true, 15), catalog::macos(false, 13)] {
+            for a in &list {
                 if let Source::Urls(u) = &a.source {
-                    assert_eq!(name(file_of(&u[0])), Some(a.name));
+                    let got = recognise_in(list.clone(), file_of(&u[0]));
+                    assert_eq!(got.map(|g| g.name).as_ref(), Some(&a.name));
                 }
             }
         }
-        assert_eq!(name("php-9.9.1.zip"), None);
-        assert_eq!(name("setup.exe"), None);
+        assert_eq!(recognise("php-9.9.1.zip").map(|a| a.name), None);
+        assert_eq!(recognise("setup.exe").map(|a| a.name), None);
+    }
+
+    /// Nothing here may start, stop or remove what this computer really has.
+    #[test]
+    fn homebrew_software_is_taken_over_and_let_go() {
+        let p = Paths::new(std::env::temp_dir().join(format!("mserver-brew-{}", std::process::id())));
+        let list = catalog::macos(true, 15);
+        let app = |name: &str| list.iter().find(|a| a.name == name).unwrap();
+        let redis = app("Redis");
+        assert!(!redis.set_up(&p), "only Homebrew knows it");
+        configure(&p, redis, false).unwrap();
+        assert!(redis.set_up(&p) && keeps_program(&p, redis));
+
+        let conf = redis.etc_dir(&p).join("redis.conf");
+        std::fs::write(&conf, "port 6400\n").unwrap();
+        detach(&p, redis).unwrap();
+        assert!(!redis.set_up(&p));
+        configure(&p, redis, false).unwrap();
+        assert!(redis.set_up(&p));
+        assert_eq!(std::fs::read_to_string(&conf).unwrap(), "port 6400\n");
+
+        write_atomic(&redis.brewed_mark(&p), b"").unwrap();
+        assert!(!keeps_program(&p, redis), "MServer had it installed");
+
+        for (name, conf) in [
+            ("Nginx", p.nginx_conf().join("nginx.conf")),
+            ("PHP-8.4", p.etc().join("php-8.4/php.ini")),
+        ] {
+            assert!(!app(name).set_up(&p));
+            write_atomic(&conf, b"").unwrap();
+            assert!(app(name).set_up(&p), "{name}");
+        }
+        std::fs::remove_dir_all(p.root()).unwrap();
     }
 }

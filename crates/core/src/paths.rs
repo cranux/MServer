@@ -35,10 +35,11 @@ impl Paths {
         let s = self.root.to_string_lossy();
         if !s.is_ascii() || s.contains(' ') {
             bail!(msg!(
-                "数据目录不能包含空格或中文：{}\n请把 MServer 移动到纯英文路径，例如 D:\\MServer",
-                "The data directory must not contain spaces or non-ASCII characters: {}\nMove MServer to a plain path such as D:\\MServer",
-                "Le dossier de données ne doit contenir ni espace ni caractère accentué : {}\nDéplacez MServer vers un chemin simple, par exemple D:\\MServer",
-                s
+                "数据目录不能包含空格或中文：{}\n{}",
+                "The data directory must not contain spaces or non-ASCII characters: {}\n{}",
+                "Le dossier de données ne doit contenir ni espace ni caractère accentué : {}\n{}",
+                s,
+                way_out()
             ));
         }
         Ok(())
@@ -116,6 +117,35 @@ impl Paths {
     pub fn vhosts(&self) -> PathBuf {
         self.nginx_conf().join("vhosts")
     }
+}
+
+/// How to get a data directory that works. Only on Windows does it move with the program.
+fn way_out() -> String {
+    if cfg!(windows) {
+        msg!(
+            "请把 MServer 移动到纯英文路径，例如 D:\\MServer",
+            "Move MServer to a plain path such as D:\\MServer",
+            "Déplacez MServer vers un chemin simple, par exemple D:\\MServer"
+        )
+    } else {
+        msg!(
+            "请用环境变量 MSERVER_DATA 或参数 --data 指定一个纯英文、不含空格的目录，例如 ~/MServer",
+            "Set the environment variable MSERVER_DATA, or the option --data, to a plain path such as ~/MServer",
+            "Indiquez un chemin simple, par exemple ~/MServer, avec la variable MSERVER_DATA ou l'option --data"
+        )
+    }
+}
+
+/// Whether a Unix socket can have this path: macOS allows 104 bytes, and MySQL adds to it.
+pub fn fits_socket(p: &Path) -> bool {
+    p.as_os_str().len() <= 96
+}
+
+/// A place for a socket outside the data directory.
+pub fn temp_socket(name: &str) -> PathBuf {
+    Some(std::env::temp_dir().join(name))
+        .filter(|p| fits_socket(p))
+        .unwrap_or_else(|| Path::new("/tmp").join(name))
 }
 
 /// Path with forward slashes, which every config file we write accepts on every platform.

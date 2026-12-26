@@ -195,9 +195,12 @@ fn link_php(paths: &Paths, item: &Custom) -> Result<()> {
     if item.kind != Kind::Php || !paths.nginx_conf().is_dir() {
         return Ok(());
     }
-    let port = split_args(&item.start_args)
-        .iter()
-        .find_map(|a| a.rsplit(':').next()?.parse::<u16>().ok());
+    // php-fpm is told its port in a file; php-cgi in its arguments.
+    let port = (item.port != 0).then_some(item.port).or_else(|| {
+        split_args(&item.start_args)
+            .iter()
+            .find_map(|a| a.rsplit(':').next()?.parse::<u16>().ok())
+    });
     if let (Some(v), Some(port)) = (php_version(&item.name), port) {
         let f = paths.nginx_conf().join("php").join(format!("php-{v}.conf"));
         write_atomic(&f, nginx::php_conf(port).as_bytes())?;
@@ -216,6 +219,28 @@ mod tests {
             ["-D", r"C:\my data", "--x=a b", "", "y"]
         );
         assert!(split_args("  ").is_empty());
+    }
+
+    #[test]
+    fn websites_reach_a_custom_php() {
+        let p = Paths::new(std::env::temp_dir().join(format!("mserver-custom-{}", std::process::id())));
+        std::fs::create_dir_all(p.nginx_conf()).unwrap();
+        let link = |name: &str, port, args: &str| {
+            let item = Custom {
+                name: name.into(),
+                kind: Kind::Php,
+                port,
+                start_args: args.into(),
+                ..Default::default()
+            };
+            link_php(&p, &item).unwrap();
+            let v = php_version(name).unwrap();
+            std::fs::read_to_string(p.nginx_conf().join("php").join(format!("php-{v}.conf"))).unwrap_or_default()
+        };
+        assert!(link("php-8.4-fpm", 9184, "-F -y \"/x/php-fpm.conf\"").contains("127.0.0.1:9184;"));
+        assert!(link("php-8.4-cgi", 0, "-b 127.0.0.1:9185").contains("127.0.0.1:9185;"));
+        assert!(link("php-8.4-none", 0, "-F").is_empty());
+        std::fs::remove_dir_all(p.root()).unwrap();
     }
 
     #[test]

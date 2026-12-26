@@ -2,6 +2,8 @@
 
 mod app;
 mod customs;
+#[cfg(target_os = "macos")]
+mod dock;
 mod local;
 mod node;
 mod prefs;
@@ -254,14 +256,26 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     });
 
     let c = ctx.clone();
-    let show = move || {
+    let reveal = move || {
         if let Some(ui) = c.ui.upgrade() {
             c.visible.store(true, Ordering::Relaxed);
             let _ = ui.show();
             ui.window().set_minimized(false);
-            sys::to_front();
             c.wake();
         }
+    };
+    // macOS has brought the program itself to the front by then. `to_front` would look like
+    // another click on the icon.
+    #[cfg(target_os = "macos")]
+    dock::on_reopen({
+        let reveal = reveal.clone();
+        move || {
+            let _ = slint::invoke_from_event_loop(reveal.clone());
+        }
+    });
+    let show = move || {
+        reveal();
+        sys::to_front();
     };
     let has_tray = match Tray::new() {
         Ok(tray) => {

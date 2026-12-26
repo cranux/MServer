@@ -54,7 +54,7 @@ export component StorePage inherits VerticalLayout {
     spacing: Theme.s4;
     Header {
         text: @tr("Software");
-        if Api.windows: Button { text: @tr("Install from file"); clicked => { Api.install-file(); } }
+        Button { text: @tr("Install from file"); clicked => { Api.install-file(); } }
     }
     HorizontalLayout {
         alignment: start;

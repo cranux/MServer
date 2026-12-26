@@ -19,7 +19,7 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
-        .proxy(ureq::Proxy::try_from_env())
+        .proxy(ureq::Proxy::try_from_env().or_else(system_proxy))
         .user_agent("mserver")
         .tls_config(
             ureq::tls::TlsConfig::builder()
@@ -30,6 +30,54 @@ fn agent() -> ureq::Agent {
         )
         .build()
         .new_agent()
+}
+
+/// Programs started from the Dock do not get the variables a terminal has.
+fn system_proxy() -> Option<ureq::Proxy> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/scutil")
+            .arg("--proxy")
+            .output()
+            .ok()?;
+        let url = parse_scutil_proxy(&String::from_utf8_lossy(&out.stdout))?;
+        ureq::Proxy::new(&url).ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+/// The proxy for web pages in macOS's network settings, as `scutil --proxy` prints them.
+#[cfg(any(target_os = "macos", test))]
+fn parse_scutil_proxy(text: &str) -> Option<String> {
+    let mut values = std::collections::HashMap::new();
+    let mut depth = 0;
+    for line in text.lines().map(str::trim) {
+        if line.ends_with('{') {
+            depth += 1;
+        } else if line == "}" {
+            depth -= 1;
+        } else if let (0 | 1, Some((key, value))) = (depth, line.split_once(" : ")) {
+            // Deeper down are exceptions, and settings of single network connections.
+            values.insert(key.trim(), value.trim());
+        }
+    }
+    [("HTTPS", "http"), ("HTTP", "http"), ("SOCKS", "socks5")]
+        .iter()
+        .find_map(|(kind, scheme)| {
+            let get = |what: &str| values.get(format!("{kind}{what}").as_str()).copied();
+            let host = get("Proxy").filter(|h| get("Enable") == Some("1") && !h.is_empty())?;
+            let host = if host.contains(':') && !host.starts_with('[') {
+                format!("[{host}]")
+            } else {
+                host.to_string()
+            };
+            let port = get("Port").and_then(|p| p.parse::<u16>().ok()).filter(|p| *p != 0);
+            Some(match port {
+                Some(port) => format!("{scheme}://{host}:{port}"),
+                None => format!("{scheme}://{host}"),
+            })
+        })
 }
 
 pub fn get_text(url: &str) -> Result<String> {
@@ -130,4 +178,62 @@ fn fetch(url: &str, dest: &Path, sha256: Option<&str>, cancel: &AtomicBool, prog
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proxy_in_the_network_settings() {
+        let all = "<dictionary> {
+  ExceptionsList : <array> {
+    0 : *.local
+    1 : 169.254/16
+  }
+  FTPPassive : 1
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7891
+  HTTPSProxy : proxy.example.com
+  SOCKSEnable : 1
+  SOCKSPort : 7892
+  SOCKSProxy : 127.0.0.1
+}
+";
+        let get = |t: &str| parse_scutil_proxy(t);
+        assert_eq!(get(all).as_deref(), Some("http://proxy.example.com:7891"));
+        let no_https = all.replace("HTTPSEnable : 1", "HTTPSEnable : 0");
+        assert_eq!(get(&no_https).as_deref(), Some("http://127.0.0.1:7890"));
+        let socks = no_https.replace("HTTPEnable : 1", "HTTPEnable : 0");
+        assert_eq!(get(&socks).as_deref(), Some("socks5://127.0.0.1:7892"));
+        assert_eq!(get(&socks.replace("SOCKSEnable : 1", "")), None);
+        assert_eq!(get("<dictionary> {\n  HTTPEnable : 0\n}\n"), None);
+        assert_eq!(get(""), None);
+
+        // Only one network connection has a proxy, and it need not be the one in use.
+        let scoped = "<dictionary> {
+  HTTPEnable : 0
+  __SCOPED__ : <dictionary> {
+    en5 : <dictionary> {
+      HTTPEnable : 1
+      HTTPPort : 1
+      HTTPProxy : other
+    }
+  }
+}
+";
+        assert_eq!(get(scoped), None);
+        let v6 = "<dictionary> {\n  HTTPEnable : 1\n  HTTPPort : 8080\n  HTTPProxy : ::1\n}\n";
+        assert_eq!(get(v6).as_deref(), Some("http://[::1]:8080"));
+        for url in [
+            "http://proxy.example.com:7891",
+            "http://[::1]:8080",
+            "socks5://127.0.0.1:7892",
+        ] {
+            assert!(ureq::Proxy::new(url).is_ok(), "{url}");
+        }
+    }
 }

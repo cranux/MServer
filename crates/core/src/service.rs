@@ -216,6 +216,10 @@ pub fn start(paths: &Paths, s: &Service) -> Result<()> {
         check_port(port)?;
     }
     std::fs::create_dir_all(paths.logs())?;
+    if !cfg!(windows) {
+        // For MySQL's socket.
+        std::fs::create_dir_all(paths.temp())?;
+    }
     let log = output_log(paths, s);
     let out = std::fs::File::create(&log).with_context(|| log.display().to_string())?;
     let mut child = sys::command(program)

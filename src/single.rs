@@ -53,14 +53,110 @@ impl Instance {
     }
 }
 
-/// On macOS the system itself opens an application only once.
+/// macOS itself opens an application only once, but not from a terminal, nor a second copy of it.
 #[cfg(not(windows))]
-pub struct Instance;
+pub struct Instance {
+    /// The data directory, locked. The system lets go of it however this program ends.
+    _lock: Option<std::fs::File>,
+    /// Others knock here.
+    door: Option<std::os::unix::net::UnixListener>,
+    path: std::path::PathBuf,
+}
 
 #[cfg(not(windows))]
 impl Instance {
-    pub fn acquire(_: &Path, _: bool) -> Option<Self> {
-        Some(Self)
+    /// `None` if another one runs; it has then been asked to come forward.
+    pub fn acquire(root: &Path, wait: bool) -> Option<Self> {
+        use std::hash::{Hash, Hasher};
+        use std::io::Write;
+        use std::os::unix::net::{UnixListener, UnixStream};
+        // A directory that cannot be used is not made; that is reported later.
+        if mserver_core::Paths::new(root).check().is_ok() {
+            let _ = std::fs::create_dir_all(root);
+        }
+        let mut h = std::hash::DefaultHasher::new();
+        root.canonicalize().unwrap_or_else(|_| root.into()).hash(&mut h);
+        let path = mserver_core::paths::temp_socket(&format!("mserver-inst-{:016x}.sock", h.finish()));
+        let lock = std::fs::File::open(root).ok();
+        // After "Restart MServer" the old one needs a moment to leave.
+        let mut tries = if wait { 50 } else { 1 };
+        while let Some(Err(std::fs::TryLockError::WouldBlock)) = lock.as_ref().map(std::fs::File::try_lock) {
+            tries -= 1;
+            if tries == 0 {
+                match UnixStream::connect(&path) {
+                    // Being there says it all; the other side may have hung up by now.
+                    Ok(mut s) => drop(s.write_all(b"show")),
+                    // macOS clears its temporary folder now and then. It also knows what runs.
+                    Err(_) => mserver_core::sys::to_front(),
+                }
+                return None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        // Whatever is there was left behind by one that has ended.
+        let _ = std::fs::remove_file(&path);
+        Some(Self {
+            _lock: lock,
+            door: UnixListener::bind(&path).ok(),
+            path,
+        })
     }
-    pub fn on_open(self, _: impl Fn() + Send + 'static) {}
+
+    pub fn on_open(self, f: impl Fn() + Send + 'static) {
+        std::thread::spawn(move || {
+            let me = self;
+            for knock in me.door.iter().flat_map(|d| d.incoming()) {
+                match knock {
+                    Ok(_) => f(),
+                    // Such as too many open files, which can pass.
+                    Err(_) => std::thread::sleep(std::time::Duration::from_secs(1)),
+                }
+            }
+            // The lock has to last as long as the program.
+            loop {
+                std::thread::park();
+            }
+        });
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for Instance {
+    fn drop(&mut self) {
+        if self.door.is_some() {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_second_one_calls_the_first() {
+        let dir = |n: &str| std::env::temp_dir().join(format!("mserver-single-{n}-{}", std::process::id()));
+        let (a, b) = (dir("a"), dir("b"));
+        let first = Instance::acquire(&a, false).expect("nobody else is there");
+        let other = Instance::acquire(&b, false).expect("another data directory");
+        let (called, calls) = std::sync::mpsc::channel();
+        first.on_open(move || called.send(()).unwrap());
+        for _ in 0..2 {
+            assert!(Instance::acquire(&a, false).is_none());
+            calls
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .expect("the first one is told");
+        }
+        // One that has ended does not stand in the way.
+        #[cfg(not(windows))]
+        {
+            drop(other);
+            assert!(Instance::acquire(&b, false).is_some());
+        }
+        #[cfg(windows)]
+        let _ = other;
+        for d in [a, b] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
 }

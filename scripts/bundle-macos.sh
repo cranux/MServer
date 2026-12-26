@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 target=${1:-$(rustc -vV | sed -n 's/^host: //p')}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 case $target in aarch64*) chip=apple-silicon ;; *) chip=intel ;; esac
+# The oldest macOS the program runs on; Info.plist below says the same.
+export MACOSX_DEPLOYMENT_TARGET=12.0
 cargo build --release --target "$target"
 app=dist/MServer.app
 rm -rf "$app"
@@ -25,7 +27,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$version</string>
-<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

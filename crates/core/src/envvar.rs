@@ -3,6 +3,7 @@
 use crate::settings::write_atomic;
 use crate::{php, Paths, Settings};
 use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
 
 /// Makes PATH and the launchers in `bin` match the settings.
 pub fn apply(paths: &Paths, s: &Settings) -> Result<()> {
@@ -116,17 +117,78 @@ pub fn search_path() -> Vec<std::path::PathBuf> {
 
 /// Another Node that new terminals find before MServer's.
 #[cfg(windows)]
-pub fn node_in_front(paths: &Paths) -> Option<std::path::PathBuf> {
-    search_path()
-        .into_iter()
-        .take_while(|d| !crate::sys::same_path(d, &paths.bin()))
-        .find(|d| d.join("node.exe").is_file())
+pub fn node_in_front(paths: &Paths) -> Option<PathBuf> {
+    find_node_in_front(&search_path(), &paths.bin())
+}
+
+/// Another Node that new terminals find before MServer's. Asks a shell, which can take a moment.
+#[cfg(not(windows))]
+pub fn node_in_front(paths: &Paths) -> Option<PathBuf> {
+    let bin = paths.bin();
+    if let Some(path) = ask_shell(&login_shell(), "-ilc", "$PATH") {
+        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        return find_node_in_front(&dirs, &bin);
+    }
+    // The best there is, if it comes from a terminal that has MServer's folder.
+    let dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH")?).collect();
+    let known = dirs.iter().any(|d| crate::sys::same_path(d, &bin));
+    known.then(|| find_node_in_front(&dirs, &bin)).flatten()
+}
+
+fn find_node_in_front(dirs: &[PathBuf], bin: &Path) -> Option<PathBuf> {
+    let node = format!("node{}", std::env::consts::EXE_SUFFIX);
+    dirs.iter()
+        .take_while(|d| !crate::sys::same_path(d, bin))
+        .find(|d| d.join(&node).is_file())
+        .cloned()
 }
 
 #[cfg(not(windows))]
-pub fn node_in_front(_: &Paths) -> Option<std::path::PathBuf> {
-    // MServer's line comes last in .zshrc, which puts its folder first.
-    None
+fn login_shell() -> PathBuf {
+    std::env::var_os("SHELL")
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| "/bin/zsh".into(), PathBuf::from)
+}
+
+#[cfg(any(not(windows), test))]
+const MARKS: (&str, &str) = ("<mserver>", "</mserver>");
+
+/// The answer among whatever else the user's profile prints.
+#[cfg(any(not(windows), test))]
+fn between_marks(text: &str) -> Option<&str> {
+    Some(text.split_once(MARKS.0)?.1.split_once(MARKS.1)?.0)
+}
+
+/// What a variable is in a new shell. A profile that hangs is given up on.
+#[cfg(not(windows))]
+fn ask_shell(shell: &Path, options: &str, variable: &str) -> Option<String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let script = format!("printf '{}%s{}' \"{variable}\"", MARKS.0, MARKS.1);
+    let mut command = crate::sys::command(shell);
+    command
+        .args([options, &script])
+        // What a terminal starts with.
+        .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+        .env("TERM", "xterm-256color")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    // Ends the shell when this function does.
+    let mut group = crate::sys::spawn_session(&mut command).ok()?;
+    let mut out = group.1.stdout.take()?;
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut text, mut part) = (vec![], [0; 4096]);
+        while let Ok(n @ 1..) = out.read(&mut part) {
+            text.extend_from_slice(&part[..n]);
+            if let Some(t) = between_marks(&String::from_utf8_lossy(&text)) {
+                let _ = answer.send(t.to_string());
+                return;
+            }
+        }
+    });
+    answered.recv_timeout(std::time::Duration::from_secs(2)).ok()
 }
 
 #[cfg(windows)]
@@ -167,23 +229,110 @@ fn edit_key(root: winreg::HKEY, name: &str, dir: &str, on: bool) -> Result<()> {
 #[cfg(not(windows))]
 fn set_path(paths: &Paths, on: bool) -> Result<()> {
     let home = std::env::var_os("HOME").context("HOME")?;
-    let rc = std::path::Path::new(&home).join(".zshrc");
-    let old = match std::fs::read_to_string(&rc) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e).with_context(|| rc.display().to_string()),
-    };
-    let new = edit_rc(&old, &paths.bin().to_string_lossy(), on);
-    if new != old {
-        // Written in place: .zshrc is often a link into a dotfiles folder.
-        std::fs::write(&rc, new).with_context(|| rc.display().to_string())?;
+    // Usually set in .zshenv, which programs started from the Dock never saw.
+    let zsh = std::env::var_os("ZDOTDIR")
+        .map(PathBuf::from)
+        .or_else(|| ask_shell(Path::new("/bin/zsh"), "-c", "$ZDOTDIR").map(PathBuf::from))
+        .filter(|d| d.is_absolute());
+    let dir = paths.bin().to_string_lossy().into_owned();
+    for p in profiles(Path::new(&home), zsh.as_deref(), &login_shell()) {
+        p.update(&dir, on)?;
     }
     Ok(())
 }
 
+/// A file that shells read when they start.
+#[cfg(any(not(windows), test))]
+#[derive(Debug)]
+struct Profile {
+    file: PathBuf,
+    fish: bool,
+    /// The other ones only lose a line of MServer's, if they have one.
+    used: bool,
+}
+
+/// The files to put MServer's folder in: zsh is what every Mac starts with, the other shells are
+/// for those who use them.
+#[cfg(any(not(windows), test))]
+fn profiles(home: &Path, zdotdir: Option<&Path>, shell: &Path) -> Vec<Profile> {
+    let mine = |name: &str| shell.file_name().is_some_and(|n| n == name);
+    let sh = |file: PathBuf, used| Profile {
+        file,
+        fish: false,
+        used,
+    };
+    let mut v = vec![sh(home.join(".zshrc"), zdotdir.is_none_or(|d| d == home))];
+    if let Some(dir) = zdotdir.filter(|d| *d != home) {
+        v.push(sh(dir.join(".zshrc"), true));
+    }
+    // A login bash reads only the first of these, so a new one must not hide what is there.
+    let login = [".bash_profile", ".bash_login", ".profile"].map(|n| home.join(n));
+    let rc = home.join(".bashrc");
+    let bash = mine("bash") || login[0].exists() || rc.exists();
+    let first = login.iter().position(|f| f.exists()).unwrap_or(0);
+    v.extend(login.into_iter().enumerate().map(|(i, f)| sh(f, bash && i == first)));
+    let there = rc.exists();
+    v.push(sh(rc, there));
+    let fish = home.join(".config/fish");
+    v.push(Profile {
+        file: fish.join("conf.d/mserver.fish"),
+        fish: true,
+        used: mine("fish") || fish.is_dir(),
+    });
+    v
+}
+
+#[cfg(any(not(windows), test))]
+impl Profile {
+    fn update(&self, dir: &str, on: bool) -> Result<()> {
+        let on = on && self.used;
+        let name = || self.file.display().to_string();
+        let old = match std::fs::read_to_string(&self.file) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            // MServer cannot have written there either.
+            Err(_) if !on => return Ok(()),
+            Err(e) => return Err(e).with_context(name),
+        };
+        let new = if self.fish {
+            edit_fish(&old, dir, on)
+        } else {
+            edit_rc(&old, dir, on)
+        };
+        if new == old {
+            return Ok(());
+        }
+        // Without a .zshrc, zsh would ask its questions for new users.
+        let created =
+            std::fs::symlink_metadata(&self.file).is_ok_and(|m| m.is_file()) && !self.file.ends_with(".zshrc");
+        if new.is_empty() && created {
+            return std::fs::remove_file(&self.file).with_context(name);
+        }
+        if let Some(folder) = self.file.parent() {
+            std::fs::create_dir_all(folder).with_context(name)?;
+        }
+        // Written in place: these are often links into a dotfiles folder.
+        std::fs::write(&self.file, new).with_context(name)
+    }
+}
+
+#[cfg(any(not(windows), test))]
+const MARK: &str = "# MServer";
+
+/// `--path` keeps it out of fish's permanent variables, where removing this file would not help.
+#[cfg(any(not(windows), test))]
+fn edit_fish(old: &str, dir: &str, on: bool) -> String {
+    if on {
+        format!("fish_add_path --path --move --prepend \"{dir}\" {MARK}\n")
+    } else if old.contains(MARK) {
+        String::new()
+    } else {
+        old.into()
+    }
+}
+
 #[cfg(any(not(windows), test))]
 fn edit_rc(old: &str, dir: &str, on: bool) -> String {
-    const MARK: &str = "# MServer";
     let mut t: String = old
         .split_inclusive('\n')
         .filter(|l| !l.trim_end().ends_with(MARK))
@@ -216,5 +365,116 @@ mod tests {
         assert_eq!(on, "alias a=b\nexport PATH=\"/x/bin:$PATH\" # MServer\n");
         assert_eq!(edit_rc(&on, "/x/bin", true), on);
         assert_eq!(edit_rc(&on, "/x/bin", false), "alias a=b\n");
+        // Something added later comes after it, until it is turned on again.
+        let later = format!("{on}export PATH=\"/other:$PATH\"\n");
+        assert!(edit_rc(&later, "/x/bin", true).ends_with("# MServer\n"));
+    }
+
+    #[test]
+    fn fish_profile() {
+        let on = edit_fish("", "/x/bin", true);
+        assert_eq!(on, "fish_add_path --path --move --prepend \"/x/bin\" # MServer\n");
+        assert_eq!(edit_fish(&on, "/x/bin", true), on);
+        assert_eq!(edit_fish(&on, "/x/bin", false), "");
+        assert_eq!(edit_fish("set -x A b\n", "/x/bin", false), "set -x A b\n");
+    }
+
+    fn home(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mserver-home-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The files of a home folder that MServer's folder is in.
+    fn used(home: &Path, zdotdir: Option<&Path>, shell: &str) -> Vec<String> {
+        profiles(home, zdotdir, Path::new(shell))
+            .iter()
+            .filter(|p| p.used)
+            .map(|p| crate::paths::slash(p.file.strip_prefix(home).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn every_shell_in_use() {
+        let h = home("shells");
+        assert_eq!(used(&h, None, "/bin/zsh"), [".zshrc"]);
+        assert_eq!(used(&h, Some(&h.join("z")), "/bin/zsh"), ["z/.zshrc"]);
+        assert_eq!(used(&h, None, "/bin/bash"), [".zshrc", ".bash_profile"]);
+        assert_eq!(
+            used(&h, None, "/opt/homebrew/bin/fish"),
+            [".zshrc", ".config/fish/conf.d/mserver.fish"]
+        );
+        // A new .bash_profile would keep bash from reading this one.
+        std::fs::write(h.join(".profile"), "").unwrap();
+        assert_eq!(used(&h, None, "/bin/zsh"), [".zshrc"]);
+        assert_eq!(used(&h, None, "/bin/bash"), [".zshrc", ".profile"]);
+        std::fs::write(h.join(".bash_profile"), "").unwrap();
+        std::fs::write(h.join(".bashrc"), "").unwrap();
+        std::fs::create_dir_all(h.join(".config/fish")).unwrap();
+        assert_eq!(
+            used(&h, None, "/bin/zsh"),
+            [".zshrc", ".bash_profile", ".bashrc", ".config/fish/conf.d/mserver.fish"]
+        );
+        std::fs::remove_dir_all(&h).unwrap();
+    }
+
+    #[test]
+    fn turning_it_off_cleans_every_profile() {
+        let h = home("off");
+        let set = |on, shell: &str| {
+            for p in profiles(&h, None, Path::new(shell)) {
+                p.update("/x/bin", on).unwrap();
+            }
+        };
+        let read = |f: &str| std::fs::read_to_string(h.join(f)).ok();
+        std::fs::write(h.join(".bashrc"), "alias a=b\n").unwrap();
+        set(true, "/usr/bin/fish");
+        for f in [".zshrc", ".bash_profile", ".bashrc", ".config/fish/conf.d/mserver.fish"] {
+            assert!(read(f).unwrap().contains("/x/bin"), "{f}");
+        }
+        // Another shell by now.
+        set(false, "/bin/zsh");
+        assert_eq!(read(".zshrc").as_deref(), Some(""));
+        assert_eq!(read(".bash_profile"), None);
+        assert_eq!(read(".bashrc").as_deref(), Some("alias a=b\n"));
+        assert_eq!(read(".config/fish/conf.d/mserver.fish"), None);
+        std::fs::remove_dir_all(&h).unwrap();
+    }
+
+    #[test]
+    fn a_node_before_mservers() {
+        let h = home("front");
+        let [other, bin, later] = ["other", "bin", "later"].map(|d| h.join(d));
+        for d in [&other, &bin, &later] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join(format!("node{}", std::env::consts::EXE_SUFFIX)), "").unwrap();
+        }
+        let find = |dirs: &[&PathBuf]| {
+            let dirs: Vec<PathBuf> = dirs.iter().map(|d| d.to_path_buf()).collect();
+            find_node_in_front(&dirs, &bin)
+        };
+        assert_eq!(find(&[&bin, &later]), None);
+        assert_eq!(find(&[&h, &bin, &later]), None, "no Node in the first one");
+        assert_eq!(find(&[&h, &other, &bin]), Some(other.clone()));
+        assert_eq!(find(&[&later]), Some(later.clone()), "MServer's is missing");
+        std::fs::remove_dir_all(&h).unwrap();
+    }
+
+    #[test]
+    fn answers_among_other_output() {
+        assert_eq!(between_marks("Welcome!\n<mserver>/a:/b</mserver>bye"), Some("/a:/b"));
+        assert_eq!(between_marks("<mserver></mserver>"), Some(""));
+        assert_eq!(between_marks("<mserver>/a"), None);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn shells_answer() {
+        let ask = |options: &str, word: &str| ask_shell(Path::new("/bin/sh"), options, word);
+        assert!(ask("-c", "$PATH").unwrap().contains("/usr/bin"));
+        let begun = std::time::Instant::now();
+        assert_eq!(ask("-c", "$(sleep 30)"), None);
+        assert!(begun.elapsed() < std::time::Duration::from_secs(10));
     }
 }

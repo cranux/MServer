@@ -166,6 +166,17 @@ const fn ext(name: &'static str, zend: bool) -> Ext {
     Ext { name, zend }
 }
 
+impl Ext {
+    /// What Homebrew calls it: one of them goes by another name there.
+    pub fn brew_formula(&self, series: &str) -> String {
+        let name = match self.name {
+            "redis" => "phpredis",
+            n => n,
+        };
+        format!("shivammathur/extensions/{name}@{series}")
+    }
+}
+
 pub fn extensions() -> &'static [Ext] {
     if cfg!(windows) {
         const {
@@ -218,11 +229,7 @@ pub fn ext_installed(paths: &Paths, series: &str, e: &Ext) -> bool {
 pub fn install_ext(paths: &Paths, series: &str, e: &Ext, cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()> {
     if !cfg!(windows) {
         crate::install::brew(&["tap", "shivammathur/extensions"], cancel, log)?;
-        return crate::install::brew(
-            &["install", &format!("shivammathur/extensions/{}@{series}", e.name)],
-            cancel,
-            log,
-        );
+        return crate::install::brew(&["install", &e.brew_formula(series)], cancel, log);
     }
     log(&msg!(
         "正在查找可用版本…",
@@ -331,6 +338,21 @@ mod tests {
                 enable_ext(";extension=php_curl.dll\r\n", "5.6", "curl", false),
                 "extension=php_curl.dll\r\n"
             );
+        }
+    }
+
+    #[test]
+    fn homebrew_names_of_extensions() {
+        for (name, formula) in [
+            ("redis", "shivammathur/extensions/phpredis@8.4"),
+            ("xdebug", "shivammathur/extensions/xdebug@8.4"),
+            ("mongodb", "shivammathur/extensions/mongodb@8.4"),
+            ("memcache", "shivammathur/extensions/memcache@8.4"),
+            ("apcu", "shivammathur/extensions/apcu@8.4"),
+            ("swoole", "shivammathur/extensions/swoole@8.4"),
+            ("imagick", "shivammathur/extensions/imagick@8.4"),
+        ] {
+            assert_eq!(ext(name, false).brew_formula("8.4"), formula);
         }
     }
 

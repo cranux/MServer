@@ -4,7 +4,7 @@ use crate::app::{self, dialog_work, fail, work, Ctx};
 use crate::{Api, CustomForm, CustomRow, Dialog, MainWindow};
 use anyhow::Context;
 use mserver_core::custom::{self, Custom};
-use mserver_core::{msg, sys, Kind};
+use mserver_core::{msg, mysql, sys, Kind};
 use slint::ComponentHandle;
 
 const KINDS: [Kind; 3] = [Kind::Server, Kind::Php, Kind::Tool];
@@ -146,9 +146,10 @@ fn form(c: &Custom) -> CustomForm {
 /// Starting points; the paths are examples to replace.
 fn template(i: i32) -> CustomForm {
     let (dir, exe) = if cfg!(windows) {
-        ("C:\\", ".exe")
+        ("C:\\".to_string(), ".exe")
     } else {
-        ("/usr/local/", "")
+        // Where Homebrew is: `/opt/homebrew` or `/usr/local`.
+        (format!("{}/", sys::brew_prefix().display()), "")
     };
     let sep = if cfg!(windows) { "\\" } else { "/" };
     let path = |parts: &[&str]| format!("{dir}{}", parts.join(sep));
@@ -175,9 +176,9 @@ fn template(i: i32) -> CustomForm {
         1 => CustomForm {
             name: "MySQL-test".into(),
             exe: program(&["mysql-test", "bin", "mysqld"]).into(),
-            start_args: format!("--defaults-file=\"{}\"", path(&["mysql-test", "my.ini"])).into(),
+            start_args: format!("--defaults-file=\"{}\"", path(&["mysql-test", mysql::CONF_NAME])).into(),
             port: "3307".into(),
-            conf: path(&["mysql-test", "my.ini"]).into(),
+            conf: path(&["mysql-test", mysql::CONF_NAME]).into(),
             ..Default::default()
         },
         2 => CustomForm {
@@ -195,7 +196,7 @@ fn template(i: i32) -> CustomForm {
             exe: if cfg!(windows) {
                 "C:\\Program Files\\nodejs\\node.exe".into()
             } else {
-                "/usr/local/bin/node".into()
+                path(&["bin", "node"]).into()
             },
             start_args: format!("\"{}\"", path(&["app", "server.js"])).into(),
             port: "3000".into(),

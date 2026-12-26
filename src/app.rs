@@ -238,6 +238,19 @@ pub fn report_start_errors(ctx: &Ctx, errors: Vec<(mserver_core::Service, anyhow
     }
 }
 
+/// Opens a file in the user's editor. Logs only exist once something was written to them.
+pub fn open_text(ctx: &Ctx, file: &std::path::Path) -> Result<()> {
+    if !file.exists() {
+        anyhow::bail!(msg!(
+            "文件还不存在：{}",
+            "The file does not exist yet: {}",
+            "Le fichier n'existe pas encore : {}",
+            file.display()
+        ));
+    }
+    mserver_core::sys::open_text(&ctx.settings().text_editor, file)
+}
+
 /// Applies a changed website, unless the user prefers to do that by hand.
 pub fn reload_nginx(ctx: &Ctx) -> Result<()> {
     if ctx.settings().auto_restart {

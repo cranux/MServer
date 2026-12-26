@@ -7,7 +7,7 @@ use mserver_core::node::{self, choose};
 use mserver_core::{envvar, msg, sys};
 use slint::{ComponentHandle, Model};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 pub const PAGE: i32 = 7;
@@ -51,8 +51,13 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     api.on_node_first(move || {
         app::dialog_work(&c, |ctx| {
-            let bin = ctx.paths.bin().display().to_string();
-            let r = sys::run_elevated(&["--system-path", "add", &bin]);
+            let r = if cfg!(windows) {
+                let bin = ctx.paths.bin().display().to_string();
+                sys::run_elevated(&["--system-path", "add", &bin])
+            } else {
+                // Writes MServer's line again, after what others have added since.
+                envvar::apply(&ctx.paths, &ctx.settings())
+            };
             on_ui(ctx, |ctx, _, _| show(ctx));
             r
         })
@@ -154,8 +159,34 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(old, rows, |m| api.set_projects(m));
-    let front = envvar::node_in_front(&ctx.paths).filter(|_| !installed.is_empty());
-    api.set_node_in_front(front.map(|d| d.display().to_string()).unwrap_or_default().into());
+    let installing = jobs.keys().any(|k| k.starts_with("node "));
+    look_in_front(ctx, &api, !installed.is_empty(), installing);
+}
+
+/// Shows whether terminals find another Node first.
+fn look_in_front(ctx: &Ctx, api: &Api, installed: bool, installing: bool) {
+    let look = |ctx: &Ctx| {
+        let front = envvar::node_in_front(&ctx.paths);
+        front.map(|d| d.display().to_string()).unwrap_or_default()
+    };
+    if cfg!(windows) {
+        let front = if installed { look(ctx) } else { String::new() };
+        return api.set_node_in_front(front.into());
+    }
+    // This starts a shell, so not on this thread, not for every step of a download, and not when
+    // nobody would see the answer.
+    if !installed || installing || !ctx.settings().enable_env {
+        return;
+    }
+    static LATEST: AtomicUsize = AtomicUsize::new(0);
+    let mine = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
+    work(ctx, move |ctx| {
+        let front = look(ctx);
+        if LATEST.load(Ordering::Relaxed) == mine {
+            on_ui(ctx, |_, _, api| api.set_node_in_front(front.into()));
+        }
+        Ok(())
+    });
 }
 
 // ---- installing ----------------------------------------------------------------------------

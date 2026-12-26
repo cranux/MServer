@@ -2,7 +2,7 @@
 
 use crate::app::{self, change_settings, dialog_work, fail, on_ui, work, Ctx, SITE_PHP};
 use crate::{winservice, Api, Choice, MainWindow, Prefs, Theme};
-use mserver_core::{envvar, i18n, install, msg, paths, service, sys, Kind, Settings};
+use mserver_core::{envvar, i18n, install, msg, mysql, paths, service, sys, Kind, Settings};
 use slint::{Color, ComponentHandle, ModelRc, VecModel};
 use std::path::PathBuf;
 
@@ -271,9 +271,10 @@ pub fn set_env(ctx: &Ctx, new: Settings) {
 fn reset(ctx: &Ctx) {
     let ok = msg!("重置", "Reset", "Réinitialiser");
     let text = msg!(
-        "把已安装程序的配置文件恢复为初始设置？你对 my.ini、php.ini、nginx.conf 等文件的修改会丢失，网站和数据库会保留。",
-        "Restore the original configuration of every installed program? Your changes to my.ini, php.ini, nginx.conf and so on are lost. Websites and databases stay.",
-        "Restaurer la configuration d'origine de chaque programme installé ? Vos modifications de my.ini, php.ini, nginx.conf, etc. sont perdues. Les sites et bases sont conservés."
+        "把已安装程序的配置文件恢复为初始设置？你对 {}、php.ini、nginx.conf 等文件的修改会丢失，网站和数据库会保留。",
+        "Restore the original configuration of every installed program? Your changes to {}, php.ini, nginx.conf and so on are lost. Websites and databases stay.",
+        "Restaurer la configuration d'origine de chaque programme installé ? Vos modifications de {}, php.ini, nginx.conf, etc. sont perdues. Les sites et bases sont conservés.",
+        mysql::CONF_NAME
     );
     app::confirm(ctx, ok.clone(), text, ok, |ctx| {
         dialog_work(ctx, |ctx| {

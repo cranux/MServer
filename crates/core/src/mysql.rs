@@ -11,9 +11,10 @@ use std::time::{Duration, Instant};
 
 pub const DEFAULT_PASSWORD: &str = "root";
 
+pub const CONF_NAME: &str = if cfg!(windows) { "my.ini" } else { "my.cnf" };
+
 pub fn conf_path(paths: &Paths, series: &str) -> PathBuf {
-    let name = if cfg!(windows) { "my.ini" } else { "my.cnf" };
-    paths.etc().join(format!("mysql-{series}")).join(name)
+    paths.etc().join(format!("mysql-{series}")).join(CONF_NAME)
 }
 
 pub fn data_dir(paths: &Paths, series: &str) -> PathBuf {
@@ -22,6 +23,22 @@ pub fn data_dir(paths: &Paths, series: &str) -> PathBuf {
 
 pub fn log_path(paths: &Paths, series: &str) -> PathBuf {
     paths.logs().join(format!("mysql-{series}.log"))
+}
+
+/// Otherwise every MySQL on a Mac would use `/tmp/mysql.sock`.
+pub fn socket_path(paths: &Paths, series: &str) -> PathBuf {
+    use std::hash::{Hash, Hasher};
+    let own = paths.temp().join(format!("mysql-{series}.sock"));
+    if crate::paths::fits_socket(&own) {
+        return own;
+    }
+    let mut h = std::hash::DefaultHasher::new();
+    paths.root().hash(&mut h);
+    crate::paths::temp_socket(&format!("mserver-{:08x}-mysql-{series}.sock", h.finish() as u32))
+}
+
+pub fn pid_path(paths: &Paths, series: &str) -> PathBuf {
+    paths.temp().join(format!("mysql-{series}.pid"))
 }
 
 /// The port in the `[mysqld]` section.
@@ -48,17 +65,22 @@ fn parse_port(text: &str) -> Option<u16> {
     None
 }
 
-fn conf_text(paths: &Paths, app: &App) -> String {
+fn conf_text(paths: &Paths, app: &App, unix: bool) -> String {
     let s = &app.series;
     let v = parse_series(s).unwrap_or((8, 0));
+    let (mut socket, mut pid) = (String::new(), String::new());
+    if unix {
+        socket = format!("socket = \"{}\"\n", slash(socket_path(paths, s)));
+        pid = format!("pid-file = \"{}\"\n", slash(pid_path(paths, s)));
+    }
     let mut t = format!(
         r#"[client]
 port = 3306
-default-character-set = utf8mb4
+{socket}default-character-set = utf8mb4
 
 [mysqld]
 port = 3306
-bind-address = 127.0.0.1
+{socket}{pid}bind-address = 127.0.0.1
 basedir = "{base}"
 datadir = "{data}"
 log-error = "{log}"
@@ -89,8 +111,9 @@ performance_schema = OFF
 pub fn configure(paths: &Paths, app: &App, force: bool) -> Result<()> {
     let conf = conf_path(paths, &app.series);
     if force || !conf.exists() {
-        write_atomic(&conf, conf_text(paths, app).as_bytes())?;
+        write_atomic(&conf, conf_text(paths, app, !cfg!(windows)).as_bytes())?;
     }
+    std::fs::create_dir_all(paths.temp())?;
     let data = data_dir(paths, &app.series);
     if data.exists() {
         return Ok(());
@@ -160,7 +183,9 @@ fn apply_password(paths: &Paths, app: &App, conf: &Path, password: &str) -> Resu
         bail!(msg!("密码无效", "Invalid password", "Mot de passe invalide"));
     }
     let quoted = password.replace('\\', "\\\\").replace('\'', "\\'");
-    let file = paths.temp().join(format!("init-{}.sql", std::process::id()));
+    // Two versions can be set up at the same time.
+    let unique = format!("{}-{}", std::process::id(), app.series);
+    let file = paths.temp().join(format!("init-{unique}.sql"));
     std::fs::create_dir_all(paths.temp())?;
     std::fs::write(
         &file,
@@ -170,14 +195,22 @@ fn apply_password(paths: &Paths, app: &App, conf: &Path, password: &str) -> Resu
     let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let log = log_path(paths, &app.series);
     let seen = std::fs::metadata(&log).map_or(0, |m| m.len());
-    let r = run(
-        paths,
-        app,
-        conf,
-        &[&format!("--port={port}"), &format!("--init-file={}", slash(&file))],
-        Duration::from_secs(120),
-    );
-    let _ = std::fs::remove_file(&file);
+    let mut args = vec![format!("--port={port}"), format!("--init-file={}", slash(&file))];
+    let mut left = vec![file];
+    if !cfg!(windows) {
+        let socket = crate::paths::temp_socket(&format!("mserver-{unique}.sock"));
+        let pid = socket.with_extension("pid");
+        args.push(format!("--socket={}", socket.display()));
+        args.push(format!("--pid-file={}", pid.display()));
+        // MySQL's own, beside the socket.
+        let lock = format!("{}.lock", socket.display()).into();
+        left.extend([socket, pid, lock]);
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let r = run(paths, app, conf, &args, Duration::from_secs(120));
+    for f in left {
+        let _ = std::fs::remove_file(f);
+    }
     r?;
     // A failed statement is only logged, and mysqld still exits normally.
     let errors = errors_since(&log, seen);
@@ -213,5 +246,36 @@ mod tests {
             Some(3307)
         );
         assert_eq!(parse_port("[client]\nport=1\n"), None);
+    }
+
+    #[test]
+    fn each_mysql_has_its_own_socket() {
+        let app = catalog::find("MySQL-8.0").unwrap();
+        let p = Paths::new("/Users/me/MServer");
+        let text = conf_text(&p, &app, true);
+        let socket = "socket = \"/Users/me/MServer/temp/mysql-8.0.sock\"\n";
+        let (client, server) = text.split_once("[mysqld]").unwrap();
+        assert!(client.contains(socket) && server.contains(socket), "{text}");
+        assert!(
+            server.contains("pid-file = \"/Users/me/MServer/temp/mysql-8.0.pid\"\n"),
+            "{text}"
+        );
+        assert!(!client.contains("pid-file"));
+        assert_eq!(parse_port(&text), Some(3306));
+        let windows = conf_text(&p, &app, false);
+        assert!(!windows.contains("socket") && !windows.contains("pid-file"));
+    }
+
+    #[test]
+    fn sockets_have_short_paths() {
+        let long = |c: &str| Paths::new(format!("/Volumes/{}/MServer", c.repeat(150)));
+        let (a, b) = (long("a"), long("b"));
+        for s in ["8.0", "8.4"] {
+            let path = socket_path(&a, s);
+            assert!(path.as_os_str().len() <= 100, "{}", path.display());
+            assert_eq!(path, socket_path(&a, s), "the same every time");
+            assert_ne!(path, socket_path(&b, s));
+        }
+        assert_ne!(socket_path(&a, "8.0"), socket_path(&a, "8.4"));
     }
 }
