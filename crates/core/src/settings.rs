@@ -1,7 +1,8 @@
 use crate::Paths;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 /// Stands for "every PHP version that some website uses" in the one-click list.
 pub const SITE_PHP: &str = "PHP-FPM";
@@ -74,7 +75,7 @@ impl Settings {
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {
-        write_atomic(&paths.settings(), serde_json::to_string_pretty(self)?.as_bytes())
+        replace(&paths.settings(), serde_json::to_string_pretty(self)?.as_bytes(), true)
     }
 
     pub fn website_dir(&self, paths: &Paths) -> PathBuf {
@@ -87,13 +88,58 @@ impl Settings {
 }
 
 /// Replaces a file in one step, so a crash never leaves half a config behind.
-pub fn write_atomic(file: &std::path::Path, data: &[u8]) -> Result<()> {
+pub fn write_atomic(file: &Path, data: &[u8]) -> Result<()> {
+    replace(file, data, false)
+}
+
+/// `private`: other users of this computer may not read it, as it has a secret. On Windows, the
+/// folder sees to that.
+fn replace(file: &Path, data: &[u8], private: bool) -> Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).with_context(|| dir.display().to_string())?;
     }
     let mut tmp = file.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, data).with_context(|| tmp.display().to_string())?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    if private {
+        // One left by a crash would keep its permissions.
+        let _ = std::fs::remove_file(&tmp);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    let written = options.open(&tmp).and_then(|mut f| f.write_all(data));
+    written.with_context(|| tmp.display().to_string())?;
     std::fs::rename(&tmp, file).with_context(|| file.display().to_string())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn nobody_else_reads_the_token_for_agents() {
+        let paths = Paths::new(std::env::temp_dir().join(format!("mserver-settings-{}", std::process::id())));
+        let mode = || std::fs::metadata(paths.settings()).unwrap().permissions().mode() & 0o777;
+        let settings = Settings {
+            agent_token: "secret".into(),
+            ..Default::default()
+        };
+        settings.save(&paths).unwrap();
+        assert_eq!(mode(), 0o600, "a new file");
+
+        // One from an older version, and what a crash left behind.
+        let open = || std::fs::Permissions::from_mode(0o644);
+        std::fs::set_permissions(paths.settings(), open()).unwrap();
+        let tmp = paths.root().join("settings.json.tmp");
+        std::fs::write(&tmp, "").unwrap();
+        std::fs::set_permissions(&tmp, open()).unwrap();
+        settings.save(&paths).unwrap();
+        assert_eq!(mode(), 0o600, "one that was there");
+        assert!(!tmp.exists());
+        assert_eq!(Settings::load(&paths).unwrap(), settings);
+        std::fs::remove_dir_all(paths.root()).unwrap();
+    }
 }
