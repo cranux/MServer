@@ -52,7 +52,8 @@ in the background when it is not running.
 - `sync_hosts` (on by default) writes the site's domains to the hosts file, which asks the user for
   administrator rights on Windows. Domains ending in `.test` or `.localhost` are good choices.
 - With "Apply changes at once" on (the default), saving a website reloads Nginx and starts the PHP it
-  needs; installing a PHP extension restarts that PHP. Otherwise restart them yourself.
+  needs; installing a PHP extension restarts that PHP. Otherwise restart them yourself. If that PHP
+  does not start, the website is saved all the same and the answer has a `warning` that says why.
 - After `file_write` to a configuration file, restart its service with `service_control`.
 - Installing takes from seconds to many minutes. Tools that install wait `wait_seconds` (45 by
   default); if the job is still running, call `jobs` with `wait_seconds` until it ends.

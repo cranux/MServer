@@ -314,12 +314,14 @@ fn save(ctx: &Ctx) {
                 (Some(form.rewrite.to_string()), Some(ssl))
             }
         };
+        // The window has told about a PHP that does not start.
         save_site(ctx, SiteInput { site, rewrite, ssl }).map(|_| ())
     });
 }
 
-/// Adds or changes a website, applies it, and keeps the hosts file in step.
-pub fn save_site(ctx: &Ctx, input: SiteInput) -> Result<Site> {
+/// Adds or changes a website, applies it, and keeps the hosts file in step. Also returns why the
+/// PHP it needs did not start, if so; the website is saved all the same.
+pub fn save_site(ctx: &Ctx, input: SiteInput) -> Result<(Site, Option<String>)> {
     let p = &ctx.paths;
     let SiteInput { mut site, rewrite, ssl } = input;
     let old = match site.conf.as_str() {
@@ -342,7 +344,7 @@ pub fn save_site(ctx: &Ctx, input: SiteInput) -> Result<Site> {
     }
     app::on_ui(ctx, |ctx, _, _| reload(ctx));
     app::reload_nginx(ctx)?;
-    start_php(ctx, &site.php);
+    let php_error = start_php(ctx, &site.php);
 
     let before = old.filter(|o| o.sync_hosts).map(|o| o.domains()).unwrap_or_default();
     let after = if site.sync_hosts { site.domains() } else { vec![] };
@@ -358,19 +360,23 @@ pub fn save_site(ctx: &Ctx, input: SiteInput) -> Result<Site> {
             )
         })?;
     }
-    Ok(site)
+    Ok((site, php_error))
 }
 
-/// A site that moves to a version nobody used before needs that PHP while Nginx runs.
-fn start_php(ctx: &Ctx, version: &str) {
+/// A site that moves to a version nobody used before needs that PHP while Nginx runs. Returns why
+/// it did not start.
+fn start_php(ctx: &Ctx, version: &str) -> Option<String> {
     let running = |name: &str| service::find(&ctx.paths, name).is_some_and(|s| service::pid(&s).is_some());
     if version.is_empty() || !ctx.settings().auto_restart || !running("Nginx") {
-        return;
+        return None;
     }
     let php = service::all(&ctx.paths)
         .into_iter()
         .find(|s| s.name.eq_ignore_ascii_case(&format!("PHP-{version}")));
-    if let Some(s) = php.filter(|s| service::pid(s).is_none()) {
-        crate::services::each(ctx, &[s], |s| service::start(&ctx.paths, s));
-    }
+    let php = php.filter(|s| service::pid(s).is_none())?;
+    let error = Mutex::new(None);
+    crate::services::each(ctx, &[php], |s| {
+        service::start(&ctx.paths, s).inspect_err(|e| *lock(&error) = Some(format!("{e:#}")))
+    });
+    error.into_inner().unwrap_or_else(|e| e.into_inner())
 }

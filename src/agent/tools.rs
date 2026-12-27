@@ -301,7 +301,7 @@ pub static LIST: &[Tool] = &[
     Tool {
         name: "site_create",
         title: "Add a website",
-        description: "Adds an Nginx website, as Add website does: creates its folder, writes its configuration, reloads Nginx and starts the PHP it uses if Nginx runs, and adds its domains to the hosts file (Windows may ask the user for administrator rights). Nginx must be installed.",
+        description: "Adds an Nginx website, as Add website does: creates its folder, writes its configuration, reloads Nginx and starts the PHP it uses if Nginx runs, and adds its domains to the hosts file (Windows may ask the user for administrator rights). Nginx must be installed. A `warning` in the answer tells why the site does not work yet, such as a PHP that did not start.",
         schema: || {
             object(
                 site_fields(json!({
@@ -319,7 +319,7 @@ pub static LIST: &[Tool] = &[
     Tool {
         name: "site_update",
         title: "Change a website",
-        description: "Changes a website as its dialog in MServer does; only what is given changes. The main domain and the port name its file and cannot change: delete the site and add it again for that. Reloads Nginx and updates the hosts file.",
+        description: "Changes a website as its dialog in MServer does; only what is given changes. The main domain and the port name its file and cannot change: delete the site and add it again for that. Reloads Nginx and updates the hosts file. A `warning` in the answer tells why the site does not work yet, such as a PHP that did not start.",
         schema: || object(site_fields(json!({ "site": text("Its configuration file name or domain.") })), &["site"]),
         read_only: false,
         destructive: false,
@@ -1116,8 +1116,20 @@ fn site_create(ctx: &Ctx, a: &Args) -> Result<Value> {
         ssl: https_arg(a, fresh)?,
         site,
     };
-    let saved = sites::save_site(ctx, input)?;
-    site_details(ctx, &saved)
+    saved_site(ctx, input)
+}
+
+/// Saves the website and returns it, with a `warning` if it is there but cannot work yet.
+fn saved_site(ctx: &Ctx, input: sites::SiteInput) -> Result<Value> {
+    let (site, php_error) = sites::save_site(ctx, input)?;
+    let mut v = site_details(ctx, &site)?;
+    if let Some(e) = php_error {
+        v["warning"] = json!(format!(
+            "The website is saved, but PHP-{} did not start, so its PHP pages answer 502 Bad Gateway: {e}",
+            site.php
+        ));
+    }
+    Ok(v)
 }
 
 fn site_update(ctx: &Ctx, a: &Args) -> Result<Value> {
@@ -1149,8 +1161,7 @@ fn site_update(ctx: &Ctx, a: &Args) -> Result<Value> {
         ssl: https_arg(a, now)?,
         site,
     };
-    let saved = sites::save_site(ctx, input)?;
-    site_details(ctx, &saved)
+    saved_site(ctx, input)
 }
 
 fn site_delete(ctx: &Ctx, a: &Args) -> Result<Value> {
