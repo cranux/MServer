@@ -522,12 +522,23 @@ pub fn remove(paths: &Paths, conda: &Conda, dir: &Path) -> Result<()> {
     if sys::in_use(&programs) {
         return Err(refused());
     }
-    let args = ["env", "remove", "-y", "-p", &dir.to_string_lossy()];
-    conda.run(paths, &args, &AtomicBool::new(false), |_| ())?;
+    let text = dir.to_string_lossy();
+    conda.run(paths, &removal(conda.classic, &text), &AtomicBool::new(false), |_| ())?;
     if choose::is_env(dir) {
         return Err(refused());
     }
     Ok(())
+}
+
+/// What deletes an environment. The original conda refuses even that while the terms of a channel
+/// it is set to are not accepted, and `env remove` takes no other channel.
+fn removal(classic: bool, dir: &str) -> Vec<&str> {
+    if classic {
+        let channel = ["--override-channels", "-c", CHANNELS[0]];
+        [&["remove", "-y", "--all"], &channel[..], &["-p", dir]].concat()
+    } else {
+        vec!["env", "remove", "-y", "-p", dir]
+    }
 }
 
 // ---- packages --------------------------------------------------------------------------------
@@ -773,6 +784,20 @@ mod tests {
         );
         assert_eq!((envs.len(), pkgs.len()), (1, 2));
         assert!(parse_info("'conda' is not recognised").is_none());
+    }
+
+    /// conda refuses to do anything with a channel whose terms nobody accepted, and it is set to
+    /// such channels at first.
+    #[test]
+    fn deleting_leaves_the_channels_of_the_user_alone() {
+        let args = removal(true, "/e/java");
+        assert!(args.contains(&"--override-channels"), "{args:?}");
+        assert!(args.windows(2).any(|w| w == ["-c", CHANNELS[0]]), "{args:?}");
+        assert!(
+            args.contains(&"--all") && args.ends_with(&["-p", "/e/java"]),
+            "{args:?}"
+        );
+        assert_eq!(removal(false, "/e/java"), ["env", "remove", "-y", "-p", "/e/java"]);
     }
 
     #[test]

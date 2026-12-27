@@ -233,6 +233,8 @@ fn run(root: &Path, own: bool, step: &dyn Fn(&str)) -> Result<()> {
         ensure!(said.starts_with(wanted.as_str()), "still whole: {said}");
         step("one that is in use stays whole");
     }
+    // Not from a package, as what pip installs.
+    std::fs::write(e.dir.join("own file"), "")?;
     python::remove_env(&paths, &conda, e)?;
     ensure!(!e.dir.exists() && python::global_env(&paths).is_none());
     let out = call(&project, "python", &["--version"])?;
