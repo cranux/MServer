@@ -2,7 +2,8 @@
 
 use crate::app::{self, fail, lock, on_ui, toast, work, Ctx};
 use crate::store::{describe, Job};
-use crate::{Api, Dialog, MainWindow, NodeRow, ProjectRow, ReleaseRow};
+use crate::{Api, Dialog, MainWindow, OtherRow, ProjectRow, ReleaseRow, VersionRow};
+use mserver_core::local::{self, Found, Origin};
 use mserver_core::node::{self, choose};
 use mserver_core::{envvar, msg, sys};
 use slint::{ComponentHandle, Model};
@@ -34,8 +35,9 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     api.on_node_uninstall(move |v| ask_uninstall(&c, v.to_string()));
     let c = ctx.clone();
-    api.on_node_global(move |v| {
-        if let Err(e) = node::set_global(&c.paths, &v) {
+    api.on_node_global(move |choice| {
+        remember(&c);
+        if let Err(e) = node::set_global(&c.paths, &choice) {
             fail(&c, &e);
         }
         show(&c);
@@ -58,7 +60,11 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
                 // Writes MServer's line again, after what others have added since.
                 envvar::apply(&ctx.paths, &ctx.settings())
             };
-            on_ui(ctx, |ctx, _, _| show(ctx));
+            on_ui(ctx, |ctx, _, _| {
+                show(ctx);
+                crate::python::show(ctx);
+                crate::java::show(ctx);
+            });
             r
         })
     });
@@ -67,6 +73,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
         let ctx = c.clone();
         crate::pick_folder(&c, move |_, dir| {
             let dir = PathBuf::from(dir);
+            remember(&ctx);
             if let Some(v) = node::suggest(&ctx.paths, &dir) {
                 if let Err(e) = node::set_project(&ctx.paths, &dir, &v) {
                     fail(&ctx, &e);
@@ -76,12 +83,10 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
         })
     });
     let c = ctx.clone();
-    api.on_project_version(move |dir, i| {
-        // The list may end with a version that is no longer installed.
-        if let Some(v) = node::installed(&c.paths).get(i as usize) {
-            if let Err(e) = node::set_project(&c.paths, Path::new(dir.as_str()), v) {
-                fail(&c, &e);
-            }
+    api.on_project_version(move |dir, choice| {
+        remember(&c);
+        if let Err(e) = node::set_project(&c.paths, Path::new(dir.as_str()), &choice) {
+            fail(&c, &e);
         }
         show(&c);
     });
@@ -96,12 +101,48 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     });
 }
 
-/// "Jod" for 22.x, or nothing for a version without long-term support.
-fn name_of_line(version: &str) -> String {
+/// "LTS Jod" for 22.x, or nothing for a version without long-term support.
+fn tag_of(version: &str) -> String {
     let name = choose::code_name(version).unwrap_or_default();
     let mut rest = name.chars();
-    rest.next()
-        .map_or(String::new(), |c| c.to_uppercase().chain(rest).collect())
+    rest.next().map_or(String::new(), |c| {
+        "LTS ".chars().chain(c.to_uppercase()).chain(rest).collect()
+    })
+}
+
+/// A Node found earlier may not be written down yet, if this is the first time one is chosen.
+fn remember(ctx: &Ctx) {
+    let found = lock(&ctx.local).clone();
+    if let Err(e) = node::remember(&ctx.paths, &found, false) {
+        fail(ctx, &e);
+    }
+}
+
+/// What can be chosen for a project: what is written down for it, and what is shown.
+fn choices(installed: &[String], others: &[&Found]) -> Vec<(String, String)> {
+    let names: Vec<String> = others
+        .iter()
+        .map(|f| {
+            let version = node::plain_version(&f.version);
+            match f.origin {
+                Origin::Brew { .. } => msg!("{}（Homebrew）", "{} (Homebrew)", "{} (Homebrew)", version),
+                _ => msg!("{}（本机）", "{} (this computer)", "{} (cet ordinateur)", version),
+            }
+        })
+        .collect();
+    let own = installed.iter().map(|v| (v.clone(), v.clone()));
+    let others = others.iter().zip(&names).map(|(f, name)| {
+        let dir = f.node_folder().display().to_string();
+        // Two of the same version differ in where they are.
+        let same = names.iter().filter(|n| *n == name).count() > 1;
+        let shown = if same {
+            format!("{} ({dir})", node::plain_version(&f.version))
+        } else {
+            name.clone()
+        };
+        (dir, shown)
+    });
+    own.chain(others).collect()
 }
 
 pub fn show(ctx: &Ctx) {
@@ -121,9 +162,10 @@ pub fn show(ctx: &Ctx) {
         .iter()
         .map(|v| {
             let job = jobs.get(&job_name(v));
-            NodeRow {
+            VersionRow {
+                id: v.into(),
                 version: v.into(),
-                lts: name_of_line(v).into(),
+                tag: tag_of(v).into(),
                 global: *v == config.global,
                 busy: job.is_some(),
                 can_cancel: job.is_some_and(|j| j.can_cancel),
@@ -134,15 +176,43 @@ pub fn show(ctx: &Ctx) {
         .collect();
     app::sync(api.get_nodes(), rows, |m| api.set_nodes(m));
 
+    let found = lock(&ctx.local).clone();
+    let others = local::nodes(&found);
+    let is = |choice: &str, dir: &Path| choose::is_folder(choice) && choose::same_dir(Path::new(choice), dir);
+    let rows = others
+        .iter()
+        .map(|f| {
+            let dir = f.node_folder();
+            OtherRow {
+                id: f.id.as_str().into(),
+                version: f.version.as_str().into(),
+                tag: tag_of(node::plain_version(&f.version)).into(),
+                origin: if matches!(f.origin, Origin::Brew { .. }) {
+                    "Homebrew".into()
+                } else {
+                    "".into()
+                },
+                global: is(&config.global, &dir),
+                busy: lock(&ctx.busy).contains(&f.id),
+                can_remove: true,
+                dir: dir.display().to_string().into(),
+            }
+        })
+        .collect();
+    app::sync(api.get_other_nodes(), rows, |m| api.set_other_nodes(m));
+
     let old = api.get_projects();
+    let all = choices(&installed, &others);
     let rows = config
         .projects
         .iter()
         .enumerate()
-        .map(|(i, (dir, version))| {
-            let mut choices = installed.clone();
-            let index = choices.iter().position(|v| v == version).unwrap_or_else(|| {
-                choices.push(msg!("{}（未安装）", "{} (not installed)", "{} (non installé)", version));
+        .map(|(i, (dir, choice))| {
+            let (mut values, mut choices): (Vec<_>, Vec<_>) = all.iter().cloned().unzip();
+            let index = values.iter().position(|v| v == choice || is(choice, Path::new(v)));
+            let index = index.unwrap_or_else(|| {
+                values.push(choice.clone());
+                choices.push(msg!("{}（未安装）", "{} (not installed)", "{} (non installé)", choice));
                 choices.len() - 1
             });
             ProjectRow {
@@ -154,41 +224,59 @@ pub fn show(ctx: &Ctx) {
                     .into(),
                 dir: dir.display().to_string().into(),
                 choices: app::keep_strings(old.row_data(i).map(|o| o.choices), choices),
+                values: app::keep_strings(old.row_data(i).map(|o| o.values), values),
                 index: index as i32,
             }
         })
         .collect();
     app::sync(old, rows, |m| api.set_projects(m));
     let installing = jobs.keys().any(|k| k.starts_with("node "));
-    look_in_front(ctx, &api, !installed.is_empty(), installing);
+    let used = node::in_use(&ctx.paths);
+    api.set_node_used(used);
+    // Finding the only one there is to use is as good as finding MServer's launcher.
+    let only = (installed.is_empty() && config.projects.is_empty()).then_some(config.global);
+    let fine = move |d: &Path| only.as_ref().is_some_and(|o| choose::same_dir(Path::new(o), d));
+    static LATEST: AtomicUsize = AtomicUsize::new(0);
+    look_in_front(ctx, &api, &["node"], &LATEST, (used, installing), fine, |api, dir| {
+        api.set_node_in_front(dir)
+    });
 }
 
-/// Shows whether terminals find another Node first.
-fn look_in_front(ctx: &Ctx, api: &Api, installed: bool, installing: bool) {
-    let look = |ctx: &Ctx| {
-        let front = envvar::node_in_front(&ctx.paths);
+/// Shows whether terminals find another program with one of these names before MServer's launcher.
+/// `fine` are folders where that does not matter, and `latest` counts the times this was asked.
+pub fn look_in_front(
+    ctx: &Ctx,
+    api: &Api,
+    names: &'static [&'static str],
+    latest: &'static AtomicUsize,
+    (used, installing): (bool, bool),
+    fine: impl Fn(&Path) -> bool + Send + 'static,
+    set: fn(&Api, slint::SharedString),
+) {
+    let look = move |ctx: &Ctx| {
+        let mut front = envvar::in_front(&ctx.paths, names).into_iter().flatten();
+        let front = front.find(|d| !fine(d));
         front.map(|d| d.display().to_string()).unwrap_or_default()
     };
     if cfg!(windows) {
-        let front = if installed { look(ctx) } else { String::new() };
-        return api.set_node_in_front(front.into());
+        let front = if used { look(ctx) } else { String::new() };
+        return set(api, front.into());
     }
-    static LATEST: AtomicUsize = AtomicUsize::new(0);
-    if !installed || !ctx.settings().enable_env {
+    if !used || !ctx.settings().enable_env {
         // Also for a shell that is still being asked.
-        LATEST.fetch_add(1, Ordering::Relaxed);
-        return api.set_node_in_front("".into());
+        latest.fetch_add(1, Ordering::Relaxed);
+        return set(api, "".into());
     }
     // This starts a shell, so not on this thread, and not for every step of a download.
     if installing {
         return;
     }
-    let mine = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
+    let mine = latest.fetch_add(1, Ordering::Relaxed) + 1;
     work(ctx, move |ctx| {
         let front = look(ctx);
         on_ui(ctx, move |_, _, api| {
-            if LATEST.load(Ordering::Relaxed) == mine {
-                api.set_node_in_front(front.into());
+            if latest.load(Ordering::Relaxed) == mine {
+                set(&api, front.into());
             }
         });
         Ok(())
@@ -243,8 +331,14 @@ fn filter(ctx: &Ctx) {
             std::mem::replace(&mut last, major) != major
         })
         .map(|r| ReleaseRow {
+            id: r.version.as_str().into(),
             version: r.version.as_str().into(),
-            lts: r.lts.as_str().into(),
+            // Its first releases are not for the long term yet.
+            tag: if r.lts.is_empty() {
+                "".into()
+            } else {
+                format!("LTS {}", r.lts).into()
+            },
             date: r.date.as_str().into(),
             state: if installed.contains(&r.version) {
                 2
@@ -314,7 +408,7 @@ fn ask_uninstall(ctx: &Ctx, version: String) {
     let used: Vec<String> = node::projects(&ctx.paths)
         .unwrap_or_default()
         .iter()
-        .filter(|p| p.version == version)
+        .filter(|p| p.choice == version)
         .map(|p| p.dir.display().to_string())
         .collect();
     let mut text = msg!(

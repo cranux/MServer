@@ -1,6 +1,5 @@
 #!/bin/sh
-# Builds dist/MServer.app and dist/MServer-<version>-macos-<chip>.dmg.
-# Run on a Mac: sh scripts/bundle-macos.sh [target]
+# Builds dist/MServer-<version>-macos-<chip>.dmg. Run on a Mac: sh scripts/bundle-macos.sh [target]
 set -eu
 cd "$(dirname "$0")/.."
 target=${1:-$(rustc -vV | sed -n 's/^host: //p')}
@@ -9,9 +8,13 @@ case $target in aarch64*) chip=apple-silicon ;; *) chip=intel ;; esac
 # The oldest macOS the program runs on; Info.plist below says the same.
 export MACOSX_DEPLOYMENT_TARGET=12.0
 cargo build --release --target "$target"
-app=dist/MServer.app
-rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+# The disk image shows the app beside a link to Applications, to drag it there. No copy is left
+# outside of it, as macOS shows an icon for each; dist had one before.
+image=target/image
+trap 'rm -rf "$image"' EXIT
+rm -rf "$image" dist/MServer.app
+app=$image/MServer.app
+mkdir -p dist "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "target/$target/release/mserver" "$app/Contents/MacOS/MServer"
 cp assets/icon.icns "$app/Contents/Resources/icon.icns"
 cp LICENSE.md "$app/Contents/Resources/LICENSE.md"
@@ -33,11 +36,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 # Signed for this machine only; other Macs ask before opening it.
 codesign --force --sign - "$app"
-# The disk image shows the app beside a link to Applications, to drag it there.
-image=target/image
-rm -rf "$image"
-mkdir -p "$image"
-cp -R "$app" "$image/MServer.app"
 ln -s /Applications "$image/Applications"
 dmg=dist/MServer-$version-macos-$chip.dmg
 # Now and then the system is still busy with the files just written.

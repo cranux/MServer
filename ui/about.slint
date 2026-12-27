@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
-import { Api } from "api.slint";
-import { Label, Button, TagPill, Panel, Line, Header } from "widgets.slint";
+import { Api, UpdateStage } from "api.slint";
+import { Label, Button, TagPill, Panel, Line, Bar, Header } from "widgets.slint";
 import { AboutSlint } from "std-widgets.slint";
 
 export component AboutPage inherits VerticalLayout {
@@ -37,6 +37,64 @@ export component AboutPage inherits VerticalLayout {
                 }
             }
             Line { }
+            HorizontalLayout {
+                spacing: Theme.s3;
+                Label { text: @tr("Updates"); muted: true; width: 120px; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 6px;
+                    Label {
+                        text: Api.update-stage == UpdateStage.latest ? @tr("This is the newest version")
+                            : Api.update-stage == UpdateStage.found ? @tr("Version {} is available", Api.update-version)
+                            : Api.update-stage == UpdateStage.downloading ? Api.update-text
+                            : Api.update-stage == UpdateStage.ready ? @tr("Version {} is downloaded. MServer restarts to install it; your servers keep running.", Api.update-version)
+                            : Api.update-stage == UpdateStage.installing ? @tr("Installing…")
+                            : @tr("From the releases on GitHub");
+                        muted: Api.update-stage == UpdateStage.unknown || Api.update-stage == UpdateStage.checking;
+                        wrap: word-wrap;
+                    }
+                    if Api.update-stage == UpdateStage.downloading: Bar { value: Api.update-progress; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: Theme.s2;
+                        if Api.update-stage != UpdateStage.downloading: Button {
+                            ghost: true;
+                            height: 30px;
+                            text: Api.update-stage == UpdateStage.found || Api.update-stage == UpdateStage.ready ? @tr("What is new") : @tr("All versions");
+                            clicked => { Api.update-page(); }
+                        }
+                        if Api.update-stage == UpdateStage.unknown || Api.update-stage == UpdateStage.checking || Api.update-stage == UpdateStage.latest: Button {
+                            soft: true;
+                            height: 30px;
+                            enabled: Api.update-stage != UpdateStage.checking;
+                            text: Api.update-stage == UpdateStage.checking ? @tr("Checking…") : @tr("Check for updates");
+                            clicked => { Api.update-check(); }
+                        }
+                        if Api.update-stage == UpdateStage.found: Button {
+                            primary: true;
+                            height: 30px;
+                            text: @tr("Upgrade to {}", Api.update-version);
+                            clicked => { Api.update-download(); }
+                        }
+                        if Api.update-stage == UpdateStage.downloading: Button {
+                            ghost: true;
+                            height: 30px;
+                            text: @tr("Cancel");
+                            clicked => { Api.update-cancel(); }
+                        }
+                        if Api.update-stage == UpdateStage.ready || Api.update-stage == UpdateStage.installing: Button {
+                            primary: true;
+                            height: 30px;
+                            enabled: Api.update-stage == UpdateStage.ready;
+                            text: @tr("Install and restart");
+                            clicked => { Api.update-install(); }
+                        }
+                    }
+                }
+            }
             HorizontalLayout {
                 spacing: Theme.s3;
                 Label { text: @tr("Data folder"); muted: true; width: 120px; }

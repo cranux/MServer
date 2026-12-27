@@ -35,6 +35,24 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     a == b || a.as_os_str().eq_ignore_ascii_case(b.as_os_str())
 }
 
+/// Whether a program or library in one of these folders is in use, and so cannot be deleted.
+#[cfg(windows)]
+pub fn in_use(dirs: &[PathBuf]) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    dirs.iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "exe" || x == "dll"))
+        .filter_map(|p| std::fs::OpenOptions::new().write(true).open(p).err())
+        .any(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
+}
+
+/// Deleting programs that run is fine.
+#[cfg(unix)]
+pub fn in_use(_: &[PathBuf]) -> bool {
+    false
+}
+
 /// Whether two paths lead to the same place. The file system knows about links, and whether it
 /// tells capital letters apart.
 #[cfg(unix)]
@@ -55,6 +73,33 @@ fn resolved(p: &Path) -> PathBuf {
     p.ancestors()
         .find_map(|a| Some(a.canonicalize().ok()?.join(p.strip_prefix(a).ok()?)))
         .unwrap_or_else(|| p.into())
+}
+
+/// Keeps a program and what it starts apart from MServer, for [`interrupt_group`].
+pub fn own_group(c: &mut std::process::Command) {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(c, 0);
+    #[cfg(windows)]
+    let _ = c;
+}
+
+/// What Ctrl+C does in a terminal, for a program started with [`own_group`].
+pub fn interrupt_group(pid: u32) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGINT)
+    };
+    #[cfg(windows)]
+    let _ = pid;
+}
+
+pub fn kill_group(pid: u32) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGKILL)
+    };
+    #[cfg(windows)]
+    let _ = pid;
 }
 
 /// The listening sockets in what `netstat -anv -p tcp` prints on macOS, in all its versions.

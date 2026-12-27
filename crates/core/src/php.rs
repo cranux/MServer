@@ -6,6 +6,7 @@ use crate::settings::write_atomic;
 use crate::{net, sys, Paths};
 use anyhow::{bail, Context, Result};
 use regex_lite::Regex;
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
@@ -185,8 +186,10 @@ pub fn extensions() -> &'static [Ext] {
                 ext("xdebug", true),
                 ext("mongodb", false),
                 ext("memcache", false),
+                ext("memcached", false),
                 ext("apcu", false),
                 ext("xlswriter", false),
+                ext("swoole", false),
             ]
         }
     } else {
@@ -196,6 +199,7 @@ pub fn extensions() -> &'static [Ext] {
                 ext("xdebug", true),
                 ext("mongodb", false),
                 ext("memcache", false),
+                ext("memcached", false),
                 ext("apcu", false),
                 ext("swoole", false),
                 ext("imagick", false),
@@ -228,6 +232,7 @@ pub fn ext_installed(paths: &Paths, series: &str, e: &Ext) -> bool {
 
 pub fn install_ext(paths: &Paths, series: &str, e: &Ext, cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()> {
     if !cfg!(windows) {
+        let _turn = crate::install::brew_turn(cancel, log)?;
         crate::install::brew(&["tap", "shivammathur/extensions"], cancel, log)?;
         return crate::install::brew(&["install", &e.brew_formula(series)], cancel, log);
     }
@@ -244,16 +249,33 @@ pub fn install_ext(paths: &Paths, series: &str, e: &Ext, cancel: &AtomicBool, lo
     let dll = format!("php_{}.dll", e.name);
     let r = (|| {
         let mut z = zip::ZipArchive::new(std::fs::File::open(&zip)?)?;
-        let mut f = z.by_name(&dll).with_context(|| dll.clone())?;
-        let mut out = std::fs::File::create(ext_dir(paths, series)?.join(&dll))?;
-        std::io::copy(&mut f, &mut out)?;
-        anyhow::Ok(())
+        // Windows looks for these beside php.exe. The ones PHP came with stay as they are.
+        let program = app(series)?.install_dir(paths);
+        let libraries: Vec<String> = z.file_names().filter(|n| is_library(n)).map(Into::into).collect();
+        for name in libraries.iter().filter(|n| !program.join(n).exists()) {
+            write_atomic(&program.join(name), &unzip(&mut z, name)?)?;
+        }
+        write_atomic(&ext_dir(paths, series)?.join(&dll), &unzip(&mut z, &dll)?)
     })();
     let _ = std::fs::remove_file(&zip);
     r?;
     let ini = ini_path(paths, series);
     let text = String::from_utf8_lossy(&std::fs::read(&ini)?).into_owned();
     write_atomic(&ini, enable_ext(&text, series, e.name, e.zend).as_bytes())
+}
+
+/// Whether a file in an extension's archive is a library the extension needs: Swoole brings one.
+fn is_library(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".dll") && !n.starts_with("php_") && !n.contains(['/', '\\', ':'])
+}
+
+fn unzip(z: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Result<Vec<u8>> {
+    let mut data = vec![];
+    z.by_name(name)
+        .with_context(|| name.to_string())?
+        .read_to_end(&mut data)?;
+    Ok(data)
 }
 
 const PECL: &str = "https://downloads.php.net/~windows/pecl/releases";
@@ -348,11 +370,26 @@ mod tests {
             ("xdebug", "shivammathur/extensions/xdebug@8.4"),
             ("mongodb", "shivammathur/extensions/mongodb@8.4"),
             ("memcache", "shivammathur/extensions/memcache@8.4"),
+            ("memcached", "shivammathur/extensions/memcached@8.4"),
             ("apcu", "shivammathur/extensions/apcu@8.4"),
             ("swoole", "shivammathur/extensions/swoole@8.4"),
             ("imagick", "shivammathur/extensions/imagick@8.4"),
         ] {
             assert_eq!(ext(name, false).brew_formula("8.4"), formula);
+        }
+    }
+
+    #[test]
+    fn libraries_of_an_extension() {
+        for (name, needed) in [
+            ("brotlienc.dll", true),
+            ("php_swoole.dll", false),
+            ("brotlienc.pdb", false),
+            ("docs/x.dll", false),
+            ("..\\x.dll", false),
+            ("C:x.dll", false),
+        ] {
+            assert_eq!(is_library(name), needed, "{name}");
         }
     }
 

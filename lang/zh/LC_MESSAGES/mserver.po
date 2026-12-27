@@ -27,6 +27,9 @@ msgstr "添加网站"
 msgid "Adds MServer's bin folder to your PATH"
 msgstr "把 MServer 的 bin 目录加入你的 PATH"
 
+msgid "All versions"
+msgstr "所有版本"
+
 msgid "Already on this computer"
 msgstr "本机已有的服务"
 
@@ -78,8 +81,14 @@ msgstr "配置文件"
 msgid "Control program"
 msgstr "控制程序"
 
+msgid "Copy"
+msgstr "复制"
+
 msgid "Custom programs"
 msgstr "自定义程序"
+
+msgid "Cut"
+msgstr "剪切"
 
 msgid "Dark"
 msgstr "深色"
@@ -89,6 +98,9 @@ msgstr "数据目录"
 
 msgid "Database; user root, password root"
 msgstr "数据库；用户名 root，密码 root"
+
+msgid "Document database; no password at first"
+msgstr "文档数据库；初始没有密码"
 
 msgid "Default"
 msgstr "恢复默认"
@@ -129,6 +141,9 @@ msgstr "文件"
 msgid "Fill in for"
 msgstr "套用模板"
 
+msgid "Find"
+msgstr "查找"
+
 msgid "Folder"
 msgstr "目录"
 
@@ -143,6 +158,9 @@ msgstr "用于老项目，官方已停止维护"
 
 msgid "Force HTTPS"
 msgstr "强制 HTTPS"
+
+msgid "From the releases on GitHub"
+msgstr "从 GitHub 的发布页获取"
 
 msgid "Global version"
 msgstr "全局版本"
@@ -159,11 +177,14 @@ msgstr "内存缓存"
 msgid "Install"
 msgstr "安装"
 
-msgid "Install a Node version"
-msgstr "安装 Node 版本"
+msgid "Install Node.js"
+msgstr "安装 Node.js"
 
 msgid "Install a version"
 msgstr "安装版本"
+
+msgid "Install and restart"
+msgstr "安装并重启"
 
 msgid "Install as many versions as you need. One is used everywhere, and any project can have another."
 msgstr "可以安装多个版本。其中一个全局使用，每个项目还可以单独指定版本。"
@@ -183,11 +204,11 @@ msgstr "正在安装…"
 msgid "Language"
 msgstr "语言"
 
-msgid "Languages and runtimes"
-msgstr "语言与运行环境"
-
 msgid "Light"
 msgstr "浅色"
+
+msgid "Line {}"
+msgstr "第 {} 行"
 
 msgid "Loading…"
 msgstr "正在加载…"
@@ -207,6 +228,9 @@ msgstr "分钟"
 msgid "More"
 msgstr "更多"
 
+msgid "MServer's own"
+msgstr "MServer 内置"
+
 msgid "MySQL password"
 msgstr "MySQL 密码"
 
@@ -222,6 +246,9 @@ msgstr "多个条目共用同一程序时必填"
 msgid "New password"
 msgstr "新密码"
 
+msgid "Next"
+msgstr "下一个"
+
 msgid "Nginx, PHP, MySQL and Redis on your own computer"
 msgstr "在自己的电脑上运行 Nginx、PHP、MySQL 和 Redis"
 
@@ -230,6 +257,9 @@ msgstr "没有符合条件的网站。"
 
 msgid "No websites yet. Install Nginx, then add the first one."
 msgstr "还没有网站。安装 Nginx 后即可添加。"
+
+msgid "Node.js already on this computer"
+msgstr "本机已有的 Node.js"
 
 msgid "Node version for {}"
 msgstr "{} 的 Node 版本"
@@ -249,6 +279,27 @@ msgstr "这里还没有内容。"
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "还没有安装任何软件，可以先从 Nginx、PHP 和 MySQL 开始。"
 
+msgid "Paste"
+msgstr "粘贴"
+
+msgid "Previous"
+msgstr "上一个"
+
+msgid "Read-only"
+msgstr "只读"
+
+msgid "Redo"
+msgstr "重做"
+
+msgid "Reload"
+msgstr "重新读取"
+
+msgid "Select all"
+msgstr "全选"
+
+msgid "Text to find"
+msgstr "要查找的文字"
+
 msgid "This computer"
 msgstr "本机软件"
 
@@ -260,9 +311,6 @@ msgstr "打开"
 
 msgid "Open localhost"
 msgstr "打开 localhost"
-
-msgid "Other Homebrew software"
-msgstr "其他 Homebrew 软件"
 
 msgid "Other domains"
 msgstr "其他域名"
@@ -447,11 +495,11 @@ msgstr "用来编辑配置文件的文本编辑器"
 msgid "The Windows service runs these programs. Stop it to control them here."
 msgstr "这些程序由 Windows 服务运行，停止该服务后才能在这里控制。"
 
-msgid "The system's own"
-msgstr "系统自带"
-
 msgid "Theme"
 msgstr "模式"
+
+msgid "This is the newest version"
+msgstr "已经是最新版本"
 
 msgid "Tool"
 msgstr "工具"
@@ -459,11 +507,17 @@ msgstr "工具"
 msgid "Tools"
 msgstr "工具"
 
+msgid "Undo"
+msgstr "撤销"
+
 msgid "URL rewriting"
 msgstr "URL 重写"
 
 msgid "Uninstall"
 msgstr "卸载"
+
+msgid "Updates"
+msgstr "版本更新"
 
 msgid "Upgrade to {}"
 msgstr "升级到 {}"
@@ -471,11 +525,17 @@ msgstr "升级到 {}"
 msgid "Use in terminals"
 msgstr "在终端中使用"
 
-msgid "Use php, composer and node in any terminal"
-msgstr "在任意终端中使用 php、composer 和 node"
+msgid "Use php, composer, node, python and java in any terminal"
+msgstr "在任意终端中使用 php、composer、node、python 和 java"
 
 msgid "Version"
 msgstr "版本"
+
+msgid "Version {} is available"
+msgstr "发现新版本 {}"
+
+msgid "Version {} is downloaded. MServer restarts to install it; your servers keep running."
+msgstr "新版本 {} 已下载。安装时 MServer 会重启，正在运行的服务不受影响。"
 
 msgid "Versions"
 msgstr "版本"
@@ -488,6 +548,9 @@ msgstr "网站目录"
 
 msgid "Websites"
 msgstr "网站"
+
+msgid "What is new"
+msgstr "更新内容"
 
 msgid "While MServer is open"
 msgstr "仅在 MServer 打开时有效"
@@ -530,3 +593,105 @@ msgstr "点击「一键启动」或单独启动下方服务"
 
 msgid "Open in browser"
 msgstr "打开网址"
+
+msgid "Wrap lines"
+msgstr "自动换行"
+
+msgid "Python versions are installed and managed by uv, which is not on this computer yet, or older than 0.8."
+msgstr "Python 版本由 uv 安装和管理，这台电脑上还没有 uv，或者版本低于 0.8。"
+
+msgid "Install uv"
+msgstr "安装 uv"
+
+msgid "Update uv"
+msgstr "更新 uv"
+
+msgid "The commands python and pip do not follow the choices made here yet."
+msgstr "终端里的 python 和 pip 命令还没有使用这里选择的版本。"
+
+msgid "Terminals still find another Python first: {}"
+msgstr "终端会先找到另一个 Python：{}"
+
+msgid "Python version for {}"
+msgstr "{} 的 Python 版本"
+
+msgid "Install Python"
+msgstr "安装 Python"
+
+msgid "Any version, such as 3.12 or 3.11.9, or pypy"
+msgstr "任意版本，例如 3.12、3.11.9 或 pypy"
+
+msgid "In-memory cache; needs no password"
+msgstr "内存缓存；不需要密码"
+
+msgid "Installs Python versions; see the Python page"
+msgstr "安装 Python 版本，在「Python」页面使用"
+
+msgid "Conda environments"
+msgstr "conda 环境"
+
+msgid "New environment"
+msgstr "新建环境"
+
+msgid "Install conda"
+msgstr "安装 conda"
+
+msgid "Update conda"
+msgstr "更新 conda"
+
+msgid "An environment has a Python and packages of its own. There is no conda on this computer yet; MServer can install a small one, micromamba."
+msgstr "每个环境有自己的 Python 和软件包，互不影响。这台电脑上还没有 conda，MServer 可以装一个小巧的 micromamba。"
+
+msgid "An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above."
+msgstr "每个环境有自己的 Python 和软件包，互不影响。和上面的版本一样，可以设为全局，也可以只给某个项目用。"
+
+msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here."
+msgstr "添加项目目录，为它选择 Python 版本或 conda 环境，版本会写入目录里的 .python-version 文件。已有这个文件的目录会自动识别，不用添加。"
+
+msgid "New conda environment"
+msgstr "新建 conda 环境"
+
+msgid "Letters, digits and - _ ."
+msgstr "字母、数字和 - _ ."
+
+msgid "Python version"
+msgstr "Python 版本"
+
+msgid "Packages come from conda-forge. pip is installed as well."
+msgstr "软件包来自 conda-forge，会一起装上 pip。"
+
+msgid "Create"
+msgstr "新建"
+
+msgid "Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba."
+msgstr "Java 版本由 conda 安装，这台电脑上还没有 conda。MServer 可以装一个小巧的 micromamba。"
+
+msgid "The commands java and javac do not follow the choices made here yet."
+msgstr "终端里的 java 和 javac 命令还没有使用这里选择的版本。"
+
+msgid "Terminals still find another Java first: {}"
+msgstr "终端会先找到另一个 Java：{}"
+
+msgid "Java already on this computer"
+msgstr "这台电脑上已有的 Java"
+
+msgid "Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here."
+msgstr "添加项目目录，给它单独指定 Java 版本。有 .java-version 或 .sdkmanrc 文件的目录会自动识别，不用添加。"
+
+msgid "Java version for {}"
+msgstr "{} 的 Java 版本"
+
+msgid "JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version."
+msgstr "环境变量 JAVA_HOME 是 {}，Maven、Gradle 等会用那个 Java，而不是这里的全局版本。"
+
+msgid "Install Java"
+msgstr "安装 Java"
+
+msgid "Any version, such as 17 or 21.0.2"
+msgstr "任意版本，例如 17 或 21.0.2"
+
+msgid "A small conda, for Java versions and environments; see the Java and Python pages"
+msgstr "小巧的 conda，用来安装 Java 和 conda 环境，在「Java」和「Python」页面使用"
+
+msgid "Delete"
+msgstr "删除"

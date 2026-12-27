@@ -1,18 +1,20 @@
 //! Tries Node versions and the software already on this computer for real.
 //!
 //!     cargo run -p mserver-core --example local -- scan
+//!     cargo run -p mserver-core --example local -- removable
+//!     cargo run -p mserver-core --example local -- remove <new data dir>
 //!     cargo run -p mserver-core --example local -- node <new data dir>
 //!     cargo run -p mserver-core --example local -- plain <new data dir> <nginx.exe or redis-server.exe>…
 //!     cargo run -p mserver-core --example local -- service <new data dir> <part of a Windows service's name>
 //!     cargo run -p mserver-core --example local -- brew <new data dir> <formula with a service>
 //!     cargo run -p mserver-core --example local -- path <new data dir>
 //!
-//! `scan` changes nothing. `service` and `brew` start and stop what they are told to, and `path`
+//! `scan` and `removable` change nothing. `remove` leaves small files in the Recycle Bin. `service` and `brew` start and stop what they are told to, and `path`
 //! changes the PATH of this account and of the computer, so they are meant for a test machine.
 
 use anyhow::{bail, ensure, Context, Result};
 use mserver_core::local::{self, Action, Found, Origin};
-use mserver_core::{node, sys, Paths};
+use mserver_core::{node, removal, sys, Paths};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::AtomicBool;
@@ -29,6 +31,21 @@ fn main() -> Result<()> {
             let list = local::scan(&Paths::new(std::env::temp_dir().join("no-mserver-here")), &[]);
             show(&list);
         }
+        ["removable"] => {
+            let paths = Paths::new(std::env::temp_dir().join("no-mserver-here"));
+            let list = local::scan(&paths, &[]);
+            println!("scanned in {:.1} s", t.elapsed().as_secs_f32());
+            for f in &list {
+                let t = Instant::now();
+                let plan = removal::plan(&paths, f, &list);
+                println!("\n=== {} {} ({:.1} s)", f.name, f.version, t.elapsed().as_secs_f32());
+                match plan {
+                    Ok(p) => println!("{:?}\n{}", p.way, p.text(&paths)),
+                    Err(e) => println!("no: {e:#}"),
+                }
+            }
+        }
+        ["remove", dir] => remove(&fresh(dir)?)?,
         ["node", dir] => versions(&fresh(dir)?)?,
         ["plain", dir, exes @ ..] => plain(&fresh(dir)?, exes)?,
         ["service", dir, name] => service(&fresh(dir)?, name)?,
@@ -61,7 +78,8 @@ fn show(list: &[Found]) {
             Origin::Brew { .. } => "brew",
         };
         println!(
-            "{:<28} {:<12} {:<8} {:<8} {:<6} start:{:<5} {} conf:{}",
+            "{:<13} {:<28} {:<12} {:<8} {:<8} {:<6} start:{:<5} {} conf:{}",
+            f.category.id(),
             f.name,
             f.version,
             origin,
@@ -75,6 +93,116 @@ fn show(list: &[Found]) {
             println!("    newer: {}", f.latest);
         }
     }
+}
+
+// ---- uninstalling ----------------------------------------------------------------------------
+
+fn made(kind: &str, name: &str, exe: PathBuf) -> Result<Found> {
+    let exe = PathBuf::from(exe.canonicalize()?.to_string_lossy().trim_start_matches(r"\\?\"));
+    Ok(Found {
+        id: format!("{}{}", local::PREFIX, exe.display()),
+        kind: kind.into(),
+        name: name.into(),
+        version: "18.1.0".into(),
+        exe,
+        origin: Origin::Plain,
+        server: kind == "redis",
+        latest: String::new(),
+        launch: None,
+        started: false,
+        about: String::new(),
+        dependency: false,
+        category: Default::default(),
+    })
+}
+
+/// Stand-ins for a version of nvm's and for a server in a folder of its own.
+fn remove(paths: &Paths) -> Result<()> {
+    let root = paths.root().with_extension("software");
+    ensure!(!root.exists(), "{} already exists", root.display());
+    let suffix = std::env::consts::EXE_SUFFIX;
+    // Something that keeps running when it is started.
+    let (real, args): (PathBuf, &[&str]) = if cfg!(windows) {
+        (r"C:\Windows\System32\PING.EXE".into(), &["-n", "60", "127.0.0.1"])
+    } else {
+        ("/bin/sleep".into(), &["60"])
+    };
+    let put = |path: String| -> Result<PathBuf> {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().context("folder")?)?;
+        std::fs::copy(&real, &file)?;
+        Ok(file)
+    };
+    let nvm = |v: &str| format!(".nvm/versions/node/{v}/bin/node{suffix}");
+    let gone = made("node", "Node.js", put(nvm("v18.1.0"))?)?;
+    let kept = made("node", "Node.js", put(nvm("v20.1.0"))?)?;
+    let redis = made("redis", "Redis", put(format!("redis/redis-server{suffix}"))?)?;
+    std::fs::write(root.join("redis/dump.rdb"), "data")?;
+    std::fs::create_dir_all(root.join(".nvm/alias"))?;
+    std::fs::write(root.join(".nvm/alias/default"), "v18.1.0\n")?;
+    let list = [gone.clone(), kept.clone(), redis.clone()];
+    node::remember(paths, &list, true)?;
+
+    let away = |f: &Found| -> Result<bool> {
+        let plan = removal::plan(paths, f, &list)?;
+        println!("{}\n", plan.text(paths));
+        plan.run(paths, &|line| println!("  {line}"))
+    };
+    ensure!(away(&gone)?, "nvm's version is still there");
+    ensure!(!root.join(".nvm/versions/node/v18.1.0").exists(), "its folder");
+    ensure!(!root.join(".nvm/alias/default").exists(), "its alias");
+    ensure!(kept.exe.is_file(), "the other version");
+
+    // One that runs has to end first.
+    let mut child = sys::command(&redis.exe)
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .spawn()?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    ensure!(running(&redis), "it does not run");
+    let r = away(&redis);
+    println!(
+        "a server that does not end: {:?}",
+        r.as_ref().map_err(|e| e.to_string())
+    );
+    // It is no Redis, so nothing can ask it to end, and MServer does not use force where data is.
+    ensure!(r.is_err() && redis.exe.is_file() && running(&redis), "ended by force");
+    child.kill()?;
+    child.wait()?;
+    ensure!(away(&redis)?, "the server is still there");
+    ensure!(!root.join("redis").exists(), "the server's folder");
+
+    #[cfg(windows)]
+    {
+        // An uninstaller's code comes back, and one that is missing is an error.
+        let cmd = Path::new("cmd.exe");
+        ensure!(sys::run_program(cmd, "/c exit 3010")? == Some(3010), "exit code");
+        ensure!(
+            sys::run_program(&root.join("none.exe"), "").is_err(),
+            "missing uninstaller"
+        );
+        // Folders in use stay whole.
+        let busy = root.join("busy");
+        std::fs::create_dir_all(&busy)?;
+        std::fs::write(busy.join("a.txt"), "")?;
+        let exe = busy.join("ping.exe");
+        std::fs::copy(&real, &exe)?;
+        let mut child = sys::command(&exe)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .spawn()?;
+        let r = sys::trash(&busy);
+        println!("a folder in use: {:?}", r.as_ref().map_err(|e| e.to_string()));
+        let whole = busy.join("a.txt").is_file() && exe.is_file();
+        child.kill()?;
+        child.wait()?;
+        ensure!(r.is_err() && whole, "a folder in use was taken apart");
+    }
+    std::fs::remove_dir_all(&root)?;
+    if paths.root().exists() {
+        std::fs::remove_dir_all(paths.root())?;
+    }
+    Ok(())
 }
 
 // ---- Node ----------------------------------------------------------------------------------
@@ -200,6 +328,7 @@ fn versions(paths: &Paths) -> Result<()> {
         says(paths, &project, "node", &["-v"])? == format!("v{a}"),
         "other version"
     );
+    from_elsewhere(paths, &a, [&plain, &project, &rc])?;
     node::uninstall(paths, &a)?;
     ensure!(
         !paths
@@ -210,6 +339,64 @@ fn versions(paths: &Paths) -> Result<()> {
     );
     std::fs::remove_dir_all(paths.root())?;
     Ok(())
+}
+
+/// The only version left, moved to where MServer did not put it.
+fn from_elsewhere(paths: &Paths, version: &str, [plain, project, rc]: [&PathBuf; 3]) -> Result<()> {
+    let (own, top) = (node::home(paths, version), paths.root().with_extension("elsewhere"));
+    let moved = top.join("my node");
+    ensure!(!top.exists(), "{} already exists", top.display());
+    std::fs::create_dir_all(&top)?;
+    std::fs::rename(&own, &moved)?;
+    let dir = node::choose::command_dir(&moved);
+    let exe = dir.join(format!("node{}", std::env::consts::EXE_SUFFIX));
+    let found = Found {
+        id: format!("{}{}", local::PREFIX, exe.display()),
+        kind: "node".into(),
+        name: "Node.js".into(),
+        version: version.into(),
+        exe,
+        origin: Origin::Plain,
+        server: false,
+        latest: String::new(),
+        launch: None,
+        started: false,
+        about: String::new(),
+        dependency: false,
+        category: Default::default(),
+    };
+    let choice = dir.display().to_string();
+    let program = |d: &Path| says(paths, d, "node", &["-p", "process.execPath"]);
+    let is_it = |p: &str| sys::same_path(Path::new(p), &found.exe);
+    node::remember(paths, std::slice::from_ref(&found), true)?;
+
+    std::fs::remove_file(rc.join(".nvmrc"))?;
+    ensure!(is_it(&program(rc)?), ".nvmrc is satisfied by another Node");
+    node::remove_project(paths, project.parent().unwrap())?;
+    node::set_global(paths, &choice)?;
+    ensure!(is_it(&program(plain)?), "global");
+    node::set_global(paths, "")?;
+    node::set_project(paths, project, &choice)?;
+    ensure!(is_it(&program(project)?), "project");
+    let nested = "console.log(require('child_process').execSync('node -p process.execPath').toString().trim())";
+    ensure!(is_it(&says(paths, project, "node", &["-e", nested])?), "nested node");
+    let npm = says(paths, project, "npm", &["prefix", "-g"])?;
+    ensure!(sys::same_path(Path::new(&npm), &moved), "npm prefix {npm}");
+    println!("another Node can be chosen");
+
+    let away = top.join("away");
+    std::fs::rename(&moved, &away)?;
+    let missing = terminal(paths, project, "node", &["-v"])?;
+    let text = String::from_utf8_lossy(&missing.stderr).into_owned();
+    ensure!(!missing.status.success() && text.contains(&choice), "{text}");
+    println!("one that is gone is explained: {}", text.trim());
+
+    node::remove_project(paths, project)?;
+    let launcher = paths.bin().join(format!("npm{}", std::env::consts::EXE_SUFFIX));
+    ensure!(!launcher.exists(), "launchers without anything to choose");
+    std::fs::rename(&away, &own)?;
+    std::fs::remove_dir(&top)?;
+    node::refresh_commands(paths)
 }
 
 /// What a terminal opened now runs as `node`.
@@ -251,7 +438,7 @@ fn path(paths: &Paths) -> Result<()> {
         envvar::apply(paths, &s)
     };
     set(true)?;
-    let front = envvar::node_in_front(paths);
+    let front = envvar::in_front(paths, &["node"]).remove(0);
     println!(
         "terminals had {other:?}, now {:?}, in front {front:?}",
         new_terminal(paths.root())?
@@ -259,7 +446,10 @@ fn path(paths: &Paths) -> Result<()> {
     #[cfg(windows)]
     if front.is_some() {
         envvar::system_path(&paths.bin().display().to_string(), true)?;
-        ensure!(envvar::node_in_front(paths).is_none(), "still not first");
+        ensure!(
+            envvar::in_front(paths, &["node"]).remove(0).is_none(),
+            "still not first"
+        );
     }
     let now = new_terminal(paths.root())?;
     ensure!(now == "v18.20.8", "a new terminal uses {now:?}");

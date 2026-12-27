@@ -1,0 +1,429 @@
+// The built-in editor: a window of its own for each configuration file or log.
+
+import { Theme } from "theme.slint";
+import { Icon, IconButton, Label, Button, Modal, Actions, Line } from "widgets.slint";
+import { ScrollView, Palette } from "std-widgets.slint";
+
+/// Text in a fixed-width font, with line numbers unless long lines wrap.
+component Code inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <bool> read-only <=> input.read-only;
+    in property <bool> wrap;
+    // Counted by the program: the layout's own height depends on the numbers' width.
+    in property <int> lines: 1;
+    out property <int> cursor: input.cursor-position-byte-offset;
+    out property <int> anchor: input.anchor-position-byte-offset;
+    // Of the cursor, counted from 1 by the program.
+    in property <int> line: 1;
+    out property <bool> at-end: scroll.content-y <= scroll.visible-height - scroll.content-height + 2px;
+    // Stays at the end while the text grows, as long as nobody scrolls away from it.
+    in-out property <bool> follow;
+    callback edited();
+    callback cursor-moved();
+    callback key-pressed(event: KeyEvent) -> EventResult;
+
+    property <length> pad: 10px;
+    property <length> font-size: 13.5px;
+
+    public function select(anchor: int, cursor: int) {
+        input.set-selection-offsets(anchor, cursor);
+    }
+
+    public function focus-text() {
+        input.focus();
+    }
+
+    public function to-end() {
+        scroll.content-y = min(0px, scroll.visible-height - scroll.content-height);
+    }
+
+    // The height of a line. A Text lays lines out a little apart from a TextInput, so without
+    // wrapping it is measured on the text itself.
+    one := Text { visible: false; text: "0"; font-family: Theme.mono-font; font-size: root.font-size; }
+    two := Text { visible: false; text: "0\n0"; font-family: Theme.mono-font; font-size: root.font-size; }
+    property <length> line-height: root.wrap
+        ? max(1px, two.preferred-height - one.preferred-height)
+        : max(1px, input.preferred-height / root.lines);
+    property <bool> numbered: !root.wrap;
+    property <int> digits: root.lines < 1000 ? 3 : root.lines < 10000 ? 4 : root.lines < 100000 ? 5 : 6;
+    property <length> gutter: root.numbered ? root.digits * one.preferred-width + 26px : 0px;
+
+    background: Theme.field;
+    clip: true;
+
+    // Only the numbers in view exist.
+    if root.numbered: Rectangle {
+        property <int> first: max(0, floor(-scroll.content-y / root.line-height));
+        x: 0px;
+        y: 0px;
+        width: root.gutter;
+        height: root.height;
+        background: Theme.subtle;
+        clip: true;
+        for i in ceil(scroll.visible-height / root.line-height) + 2: Text {
+            property <int> n: parent.first + i + 1;
+            x: 0px;
+            y: root.pad + (self.n - 1) * root.line-height + scroll.content-y;
+            width: parent.width - 12px;
+            height: root.line-height;
+            visible: self.n <= root.lines;
+            text: self.n;
+            horizontal-alignment: right;
+            font-family: Theme.mono-font;
+            font-size: root.font-size;
+            color: self.n == root.line ? Theme.text : Theme.muted.with-alpha(0.75);
+        }
+    }
+
+    ContextMenuArea {
+        x: root.gutter;
+        width: root.width - root.gutter;
+        height: root.height;
+        Menu {
+            if !root.read-only: MenuItem { title: @tr("Undo"); activated => { input.undo(); } }
+            if !root.read-only: MenuItem { title: @tr("Redo"); activated => { input.redo(); } }
+            if !root.read-only: MenuSeparator { }
+            if !root.read-only: MenuItem { title: @tr("Cut"); enabled: input.has-selection; activated => { input.cut(); } }
+            MenuItem { title: @tr("Copy"); enabled: input.has-selection; activated => { input.copy(); } }
+            if !root.read-only: MenuItem { title: @tr("Paste"); activated => { input.paste(); } }
+            MenuItem { title: @tr("Select all"); activated => { input.select-all(); } }
+        }
+
+        scroll := ScrollView {
+            width: 100%;
+            height: 100%;
+            content-width: root.wrap ? self.visible-width : max(self.visible-width, input.preferred-width + 2 * root.pad);
+            content-height: max(self.visible-height, input.preferred-height + 2 * root.pad);
+            changed content-height => { if (root.follow) { root.to-end(); } }
+            changed visible-height => { if (root.follow) { root.to-end(); } }
+            changed content-y => { root.follow = root.at-end; }
+
+            input := TextInput {
+                x: root.pad;
+                y: root.pad;
+                // As large as all of the text: lines outside the box are not drawn.
+                width: scroll.content-width - 2 * root.pad;
+                height: scroll.content-height - 2 * root.pad;
+                single-line: false;
+                wrap: root.wrap ? word-wrap : no-wrap;
+                font-family: Theme.mono-font;
+                font-size: root.font-size;
+                color: Theme.text;
+                selection-background-color: Theme.accent.with-alpha(Theme.dark ? 0.45 : 0.25);
+                selection-foreground-color: Theme.text;
+                page-height: scroll.visible-height;
+                accessible-role: text-input;
+                edited => { root.edited(); }
+                key-pressed(e) => { root.key-pressed(e) }
+                // Keeps the cursor in view.
+                cursor-position-changed(p) => {
+                    root.cursor-moved();
+                    if (p.x + root.pad + scroll.content-x < 0px) {
+                        scroll.content-x = min(0px, -p.x);
+                    } else if (p.x + root.pad + scroll.content-x > scroll.visible-width - 4px) {
+                        scroll.content-x = min(0px, scroll.visible-width - 4px - p.x - root.pad);
+                    }
+                    if (p.y + root.pad + scroll.content-y < 0px) {
+                        scroll.content-y = min(0px, -p.y);
+                    } else if (p.y + root.pad + root.line-height + scroll.content-y > scroll.visible-height) {
+                        scroll.content-y = min(0px, scroll.visible-height - p.y - 2 * root.pad - root.line-height);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component EditorWindow inherits Window {
+    in property <string> ui-font;
+    in property <string> file-name;
+    in property <string> path;
+    in-out property <string> text <=> code.text;
+    in property <bool> read-only;
+    in property <bool> dirty;
+    in property <bool> working;
+    // Above the text, with a button if `notice-action` is set.
+    in property <string> notice;
+    in property <string> notice-action;
+    // Encoding and line ends.
+    in property <string> info;
+    in property <string> status;
+    in-out property <bool> wrap;
+    in-out property <bool> finding;
+    in-out property <string> query;
+    in property <string> found;
+    in property <int> lines: 1;
+    in property <int> line: 1;
+
+    // A question about this file. The answer is 0 for Cancel, 1 for `ask-ok`, 2 for `ask-other`.
+    in-out property <bool> ask-open;
+    in property <string> ask-title;
+    in property <string> ask-text;
+    in property <string> ask-ok;
+    in property <string> ask-other;
+    in property <bool> ask-danger;
+    callback answer(choice: int);
+
+    callback edited();
+    callback cursor-moved();
+    callback save();
+    callback reload();
+    callback notice-clicked();
+    callback folder();
+    // From the cursor, or from the start of the selection while the search text is typed.
+    callback find(forward: bool, again: bool);
+    callback tab();
+    callback poll();
+
+    out property <int> cursor: code.cursor;
+    out property <int> anchor: code.anchor;
+    in-out property <bool> follow <=> code.follow;
+
+    public function set-dark(dark: bool) {
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    public function select(anchor: int, cursor: int) {
+        code.select(anchor, cursor);
+    }
+
+    public function focus-text() {
+        code.focus-text();
+    }
+
+    function open-find() {
+        root.finding = true;
+        find-input.focus();
+        find-input.select-all();
+    }
+
+    function close-find() {
+        root.finding = false;
+        code.focus-text();
+    }
+
+    title: (root.dirty ? "• " : "") + root.file-name + " - MServer";
+    icon: @image-url("../assets/icon.png");
+    default-font-family: root.ui-font;
+    default-font-size: Theme.body;
+    background: Theme.page;
+    min-width: 560px;
+    min-height: 340px;
+    preferred-width: 940px;
+    preferred-height: 660px;
+
+    // Notices changes other programs make to the file.
+    Timer { interval: 1500ms; running: true; triggered => { root.poll(); } }
+
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.modifiers.control && !e.modifiers.alt) {
+                if (e.text == "s" || e.text == "S") {
+                    if (!root.read-only && !root.working) { root.save(); }
+                    return accept;
+                }
+                if (e.text == "f" || e.text == "F") {
+                    root.open-find();
+                    return accept;
+                }
+            }
+            if (e.text == Key.F3) {
+                root.find(!e.modifiers.shift, true);
+                return accept;
+            }
+            if (e.text == Key.Escape && root.finding) {
+                root.close-find();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            HorizontalLayout {
+                height: 48px;
+                padding-left: 16px;
+                padding-right: 10px;
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Label { text: root.file-name; font-weight: 700; }
+                    Label { text: root.path; muted: true; font-size: 12px; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { ghost: true; icon: @image-url("../assets/icons/search.svg"); text: @tr("Find"); clicked => { root.open-find(); } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        ghost: !root.wrap;
+                        soft: root.wrap;
+                        icon: @image-url("../assets/icons/wrap.svg");
+                        text: @tr("Wrap lines");
+                        clicked => { root.wrap = !root.wrap; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { ghost: true; icon: @image-url("../assets/icons/folder.svg"); text: @tr("Folder"); clicked => { root.folder(); } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { ghost: true; icon: @image-url("../assets/icons/restart.svg"); text: @tr("Reload"); enabled: !root.working; clicked => { root.reload(); } }
+                }
+                if !root.read-only: VerticalLayout {
+                    alignment: center;
+                    padding-left: 4px;
+                    Button {
+                        primary: root.dirty;
+                        soft: !root.dirty;
+                        icon: @image-url("../assets/icons/save.svg");
+                        text: @tr("Save");
+                        enabled: !root.working;
+                        clicked => { root.save(); }
+                    }
+                }
+            }
+            Line { }
+
+            if root.notice != "": Rectangle {
+                background: Theme.warn-bg;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 8px;
+                    min-height: 40px;
+                    Label { text: root.notice; wrap: word-wrap; horizontal-stretch: 1; font-size: Theme.small; }
+                    if root.notice-action != "": VerticalLayout {
+                        alignment: center;
+                        Button { soft: true; text: root.notice-action; enabled: !root.working; clicked => { root.notice-clicked(); } }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: root.finding ? 46px : 0px;
+                visible: root.finding;
+                clip: true;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 10px;
+                    padding-top: 7px;
+                    padding-bottom: 7px;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 300px;
+                        border-radius: Theme.radius;
+                        border-width: find-input.has-focus ? 1.5px : 1px;
+                        border-color: find-input.has-focus ? Theme.accent : Theme.line;
+                        background: Theme.field;
+                        clip: true;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Icon { source: @image-url("../assets/icons/search.svg"); tint: Theme.muted; width: 14px; height: 14px; }
+                            }
+                            Rectangle {
+                                Label {
+                                    x: 0px;
+                                    width: 100%;
+                                    height: 100%;
+                                    muted: true;
+                                    text: root.query == "" ? @tr("Text to find") : "";
+                                }
+                                find-input := TextInput {
+                                    width: 100%;
+                                    height: 100%;
+                                    single-line: true;
+                                    vertical-alignment: center;
+                                    text <=> root.query;
+                                    color: Theme.text;
+                                    font-size: Theme.body;
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.on-accent;
+                                    accessible-label: @tr("Find");
+                                    edited => { root.find(true, false); }
+                                    accepted => { root.find(true, true); }
+                                    key-pressed(e) => {
+                                        if (e.text == Key.Return && e.modifiers.shift) {
+                                            root.find(false, true);
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Label { text: root.found; muted: true; font-size: Theme.small; min-width: 80px; }
+                    IconButton { icon: @image-url("../assets/icons/chevron-up.svg"); label: @tr("Previous"); clicked => { root.find(false, true); } }
+                    IconButton { icon: @image-url("../assets/icons/chevron.svg"); label: @tr("Next"); clicked => { root.find(true, true); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    IconButton { icon: @image-url("../assets/icons/close.svg"); label: @tr("Close"); clicked => { root.close-find(); } }
+                }
+            }
+
+            code := Code {
+                vertical-stretch: 1;
+                read-only: root.read-only;
+                wrap: root.wrap;
+                lines: root.lines;
+                line: root.line;
+                edited => { root.edited(); }
+                cursor-moved => { root.cursor-moved(); }
+                key-pressed(e) => {
+                    if (e.text == Key.Tab && !e.modifiers.shift && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) {
+                        if (!root.read-only) { root.tab(); }
+                        return accept;
+                    }
+                    reject
+                }
+            }
+
+            Line { }
+            HorizontalLayout {
+                height: 28px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 16px;
+                Label { text: root.status; muted: true; font-size: 12px; horizontal-stretch: 1; }
+                if root.read-only: Label { text: @tr("Read-only"); muted: true; font-size: 12px; }
+                Label { text: @tr("Line {}", root.line); muted: true; font-size: 12px; }
+                Label { text: root.info; muted: true; font-size: 12px; }
+            }
+        }
+    }
+
+    if root.ask-open: Modal {
+        width: 100%;
+        height: 100%;
+        title: root.ask-title;
+        panel-width: 460px;
+        closed => { root.ask-open = false; root.answer(0); code.focus-text(); }
+        Label { text: root.ask-text; wrap: word-wrap; vertical-alignment: top; }
+        Actions {
+            Button {
+                text: root.ask-ok == "" ? @tr("Close") : @tr("Cancel");
+                clicked => { root.ask-open = false; root.answer(0); code.focus-text(); }
+            }
+            if root.ask-other != "": Button { text: root.ask-other; clicked => { root.ask-open = false; root.answer(2); code.focus-text(); } }
+            if root.ask-ok != "": Button {
+                primary: !root.ask-danger;
+                danger: root.ask-danger;
+                text: root.ask-ok;
+                clicked => { root.ask-open = false; root.answer(1); code.focus-text(); }
+            }
+        }
+    }
+
+    init => { code.focus-text(); }
+}

@@ -122,7 +122,18 @@ pub fn reload(ctx: &Ctx) {
 
 fn set_job(ctx: &Ctx, name: &str, f: impl FnOnce(&mut Job)) {
     f(lock(&ctx.jobs).entry(name.into()).or_default());
-    on_ui(ctx, |ctx, _, _| reload(ctx));
+    let uv = name == catalog::UV;
+    let conda = name == catalog::MICROMAMBA;
+    on_ui(ctx, move |ctx, _, _| {
+        reload(ctx);
+        // Other pages show these too.
+        if uv {
+            crate::python::show(ctx);
+        }
+        if conda {
+            crate::conda::show(ctx);
+        }
+    });
 }
 
 fn end_job(ctx: &Ctx, name: &str) {
@@ -131,6 +142,7 @@ fn end_job(ctx: &Ctx, name: &str) {
     on_ui(ctx, |ctx, _, _| {
         reload(ctx);
         crate::prefs::show(ctx);
+        crate::python::show(ctx);
     });
 }
 
@@ -173,6 +185,7 @@ fn start_install(ctx: &Ctx, app: App) {
         jobs.insert(app.name.clone(), job);
     }
     reload(ctx);
+    crate::python::show(ctx);
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let r = install::install(&ctx.paths, &app, &cancel, &|step| {
@@ -262,6 +275,12 @@ fn installed(ctx: &Ctx, app: &App) {
     if matches!(app.source, catalog::Source::Brew(_)) {
         crate::local::scan(ctx);
     }
+    if app.name == catalog::UV {
+        crate::python::look(ctx);
+    }
+    if app.name == catalog::MICROMAMBA {
+        crate::conda::look(ctx);
+    }
     if app.kind != Kind::Server {
         return;
     }
@@ -291,6 +310,22 @@ fn ask_uninstall(ctx: &Ctx, app: App) {
             app.name
         )
     };
+    if app.name == catalog::UV {
+        text += "\n\n";
+        text += &msg!(
+            "用它安装的 Python 会保留，但没有 uv 就不能再安装、卸载或选择版本。",
+            "The Pythons it installed stay, but without uv no version can be installed, uninstalled or chosen.",
+            "Les Python qu'il a installés restent, mais sans uv aucune version ne peut être installée, désinstallée ou choisie."
+        );
+    }
+    if app.name == catalog::MICROMAMBA {
+        text += "\n\n";
+        text += &msg!(
+            "用它安装的 Java 和环境会保留，但没有 conda 就不能再新增或删除。",
+            "The Javas and environments it made stay, but without conda none can be added or deleted.",
+            "Les Java et les environnements qu'il a créés restent, mais sans conda on ne peut plus en ajouter ni en supprimer."
+        );
+    }
     if install::keeps_program(&ctx.paths, &app) {
         text += "\n\n";
         text += &msg!(
@@ -320,8 +355,16 @@ fn ask_uninstall(ctx: &Ctx, app: App) {
         });
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let r = install::uninstall(&ctx.paths, &app);
+            let r = install::uninstall(&ctx.paths, &app, &|line| {
+                set_job(&ctx, &app.name, |j| j.status = line.into());
+            });
             end_job(&ctx, &app.name);
+            if app.name == catalog::UV {
+                crate::python::look(&ctx);
+            }
+            if app.name == catalog::MICROMAMBA {
+                crate::conda::look(&ctx);
+            }
             if let Err(e) = r {
                 fail(&ctx, &e);
             }

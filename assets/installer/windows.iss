@@ -72,6 +72,28 @@ Name: "{autodesktop}\MServer"; Filename: "{app}\MServer.exe"; Tasks: desktopicon
 Filename: "{app}\MServer.exe"; Description: "{cm:LaunchProgram,MServer}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+{ MServer starts this with /UPDATE=1 to update itself, and ends right after. }
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+begin
+  if ExpandConstant('{param:UPDATE|0}') = '1' then
+    for I := 1 to 150 do
+      if CheckForMutexes('MServer-window') then
+        Sleep(200);
+  Result := True;
+end;
+
+{ It also names its data folder if it wants to be opened again. After a failed update that is still
+  the old version. }
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if ExpandConstant('{param:DATA}') <> '' then
+    Exec(ExpandConstant('{param:DIR}\MServer.exe'), ExpandConstant('--restarted --data "{param:DATA}"'), '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 function Plain(Dir: String): Boolean;
 var
   I: Integer;

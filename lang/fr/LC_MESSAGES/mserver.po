@@ -27,6 +27,9 @@ msgstr "Ajouter un site"
 msgid "Adds MServer's bin folder to your PATH"
 msgstr "Ajoute le dossier bin de MServer à votre PATH"
 
+msgid "All versions"
+msgstr "Toutes les versions"
+
 msgid "Already on this computer"
 msgstr "Déjà sur cet ordinateur"
 
@@ -78,8 +81,14 @@ msgstr "Fichier de configuration"
 msgid "Control program"
 msgstr "Programme de contrôle"
 
+msgid "Copy"
+msgstr "Copier"
+
 msgid "Custom programs"
 msgstr "Personnalisés"
+
+msgid "Cut"
+msgstr "Couper"
 
 msgid "Dark"
 msgstr "Sombre"
@@ -89,6 +98,9 @@ msgstr "Dossier de données"
 
 msgid "Database; user root, password root"
 msgstr "Base de données ; utilisateur root, mot de passe root"
+
+msgid "Document database; no password at first"
+msgstr "Base de données de documents ; sans mot de passe au départ"
 
 msgid "Default"
 msgstr "Par défaut"
@@ -129,6 +141,9 @@ msgstr "Fichiers"
 msgid "Fill in for"
 msgstr "Remplir pour"
 
+msgid "Find"
+msgstr "Rechercher"
+
 msgid "Folder"
 msgstr "Dossier"
 
@@ -143,6 +158,9 @@ msgstr "Pour les anciens projets ; n'est plus maintenu"
 
 msgid "Force HTTPS"
 msgstr "Forcer HTTPS"
+
+msgid "From the releases on GitHub"
+msgstr "Depuis les versions publiées sur GitHub"
 
 msgid "Global version"
 msgstr "Version globale"
@@ -159,11 +177,14 @@ msgstr "Cache en mémoire"
 msgid "Install"
 msgstr "Installer"
 
-msgid "Install a Node version"
-msgstr "Installer une version de Node"
+msgid "Install Node.js"
+msgstr "Installer Node.js"
 
 msgid "Install a version"
 msgstr "Installer une version"
+
+msgid "Install and restart"
+msgstr "Installer et redémarrer"
 
 msgid "Install as many versions as you need. One is used everywhere, and any project can have another."
 msgstr "Installez autant de versions que nécessaire. L'une sert partout, et chaque projet peut en avoir une autre."
@@ -183,11 +204,11 @@ msgstr "Installation…"
 msgid "Language"
 msgstr "Langue"
 
-msgid "Languages and runtimes"
-msgstr "Langages et environnements"
-
 msgid "Light"
 msgstr "Clair"
+
+msgid "Line {}"
+msgstr "Ligne {}"
 
 msgid "Loading…"
 msgstr "Chargement…"
@@ -207,6 +228,9 @@ msgstr "Minutes"
 msgid "More"
 msgstr "Plus"
 
+msgid "MServer's own"
+msgstr "Celui de MServer"
+
 msgid "MySQL password"
 msgstr "Mot de passe MySQL"
 
@@ -222,6 +246,9 @@ msgstr "Requis si plusieurs entrées partagent un programme"
 msgid "New password"
 msgstr "Nouveau mot de passe"
 
+msgid "Next"
+msgstr "Suivant"
+
 msgid "Nginx, PHP, MySQL and Redis on your own computer"
 msgstr "Nginx, PHP, MySQL et Redis sur votre ordinateur"
 
@@ -230,6 +257,9 @@ msgstr "Aucun site ne correspond."
 
 msgid "No websites yet. Install Nginx, then add the first one."
 msgstr "Aucun site. Installez Nginx, puis ajoutez le premier."
+
+msgid "Node.js already on this computer"
+msgstr "Node.js déjà sur cet ordinateur"
 
 msgid "Node version for {}"
 msgstr "Version de Node pour {}"
@@ -249,6 +279,27 @@ msgstr "Rien pour l'instant."
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "Rien n'est installé. Commencez par Nginx, PHP et MySQL."
 
+msgid "Paste"
+msgstr "Coller"
+
+msgid "Previous"
+msgstr "Précédent"
+
+msgid "Read-only"
+msgstr "Lecture seule"
+
+msgid "Redo"
+msgstr "Rétablir"
+
+msgid "Reload"
+msgstr "Relire"
+
+msgid "Select all"
+msgstr "Tout sélectionner"
+
+msgid "Text to find"
+msgstr "Texte à rechercher"
+
 msgid "This computer"
 msgstr "Cet ordinateur"
 
@@ -260,9 +311,6 @@ msgstr "Ouvrir"
 
 msgid "Open localhost"
 msgstr "Ouvrir localhost"
-
-msgid "Other Homebrew software"
-msgstr "Autres logiciels Homebrew"
 
 msgid "Other domains"
 msgstr "Autres domaines"
@@ -447,11 +495,11 @@ msgstr "Éditeur pour les fichiers de configuration"
 msgid "The Windows service runs these programs. Stop it to control them here."
 msgstr "Le service Windows exécute ces programmes. Arrêtez-le pour les contrôler ici."
 
-msgid "The system's own"
-msgstr "Celui du système"
-
 msgid "Theme"
 msgstr "Thème"
+
+msgid "This is the newest version"
+msgstr "Cette version est la plus récente"
 
 msgid "Tool"
 msgstr "Outil"
@@ -459,11 +507,17 @@ msgstr "Outil"
 msgid "Tools"
 msgstr "Outils"
 
+msgid "Undo"
+msgstr "Annuler"
+
 msgid "URL rewriting"
 msgstr "Réécriture d'URL"
 
 msgid "Uninstall"
 msgstr "Désinstaller"
+
+msgid "Updates"
+msgstr "Mises à jour"
 
 msgid "Upgrade to {}"
 msgstr "Passer à {}"
@@ -471,11 +525,17 @@ msgstr "Passer à {}"
 msgid "Use in terminals"
 msgstr "Utiliser dans les terminaux"
 
-msgid "Use php, composer and node in any terminal"
-msgstr "Utiliser php, composer et node dans tous les terminaux"
+msgid "Use php, composer, node, python and java in any terminal"
+msgstr "Utiliser php, composer, node, python et java dans tous les terminaux"
 
 msgid "Version"
 msgstr "Version"
+
+msgid "Version {} is available"
+msgstr "La version {} est disponible"
+
+msgid "Version {} is downloaded. MServer restarts to install it; your servers keep running."
+msgstr "La version {} est téléchargée. MServer redémarre pour l'installer ; vos serveurs restent actifs."
 
 msgid "Versions"
 msgstr "Versions"
@@ -488,6 +548,9 @@ msgstr "Dossier du site"
 
 msgid "Websites"
 msgstr "Sites"
+
+msgid "What is new"
+msgstr "Nouveautés"
 
 msgid "While MServer is open"
 msgstr "Tant que MServer est ouvert"
@@ -530,3 +593,105 @@ msgstr "Cliquez sur Tout démarrer ou lancez un service ci-dessous"
 
 msgid "Open in browser"
 msgstr "Ouvrir dans le navigateur"
+
+msgid "Wrap lines"
+msgstr "Retour à la ligne"
+
+msgid "Python versions are installed and managed by uv, which is not on this computer yet, or older than 0.8."
+msgstr "Les versions de Python sont installées et gérées par uv, qui est absent de cet ordinateur ou antérieur à 0.8."
+
+msgid "Install uv"
+msgstr "Installer uv"
+
+msgid "Update uv"
+msgstr "Mettre uv à jour"
+
+msgid "The commands python and pip do not follow the choices made here yet."
+msgstr "Les commandes python et pip ne suivent pas encore les choix faits ici."
+
+msgid "Terminals still find another Python first: {}"
+msgstr "Les terminaux trouvent d'abord un autre Python : {}"
+
+msgid "Python version for {}"
+msgstr "Version de Python pour {}"
+
+msgid "Install Python"
+msgstr "Installer Python"
+
+msgid "Any version, such as 3.12 or 3.11.9, or pypy"
+msgstr "N'importe quelle version, par exemple 3.12, 3.11.9 ou pypy"
+
+msgid "In-memory cache; needs no password"
+msgstr "Cache en mémoire ; sans mot de passe"
+
+msgid "Installs Python versions; see the Python page"
+msgstr "Installe les versions de Python ; voir la page Python"
+
+msgid "Conda environments"
+msgstr "Environnements conda"
+
+msgid "New environment"
+msgstr "Nouvel environnement"
+
+msgid "Install conda"
+msgstr "Installer conda"
+
+msgid "Update conda"
+msgstr "Mettre conda à jour"
+
+msgid "An environment has a Python and packages of its own. There is no conda on this computer yet; MServer can install a small one, micromamba."
+msgstr "Un environnement a son propre Python et ses propres paquets. Il n'y a pas encore de conda sur cet ordinateur ; MServer peut en installer un petit, micromamba."
+
+msgid "An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above."
+msgstr "Un environnement a son propre Python et ses propres paquets. Comme les versions ci-dessus, il peut servir partout ou pour un seul projet."
+
+msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here."
+msgstr "Ajoutez un dossier de projet pour choisir sa version de Python, notée dans son fichier .python-version, ou un environnement. Les dossiers qui ont déjà ce fichier sont reconnus d'eux-mêmes."
+
+msgid "New conda environment"
+msgstr "Nouvel environnement conda"
+
+msgid "Letters, digits and - _ ."
+msgstr "Lettres, chiffres et - _ ."
+
+msgid "Python version"
+msgstr "Version de Python"
+
+msgid "Packages come from conda-forge. pip is installed as well."
+msgstr "Les paquets viennent de conda-forge. pip est aussi installé."
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba."
+msgstr "Les versions de Java sont installées par conda, absent de cet ordinateur. MServer peut en installer un petit, micromamba."
+
+msgid "The commands java and javac do not follow the choices made here yet."
+msgstr "Les commandes java et javac ne suivent pas encore les choix faits ici."
+
+msgid "Terminals still find another Java first: {}"
+msgstr "Les terminaux trouvent d'abord un autre Java : {}"
+
+msgid "Java already on this computer"
+msgstr "Java déjà présents sur cet ordinateur"
+
+msgid "Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here."
+msgstr "Ajoutez un dossier de projet pour lui donner sa propre version de Java. Les dossiers avec un fichier .java-version ou .sdkmanrc sont reconnus d'eux-mêmes."
+
+msgid "Java version for {}"
+msgstr "Version de Java pour {}"
+
+msgid "JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version."
+msgstr "JAVA_HOME vaut {}. Maven, Gradle et d'autres utilisent ce Java, et non la version globale."
+
+msgid "Install Java"
+msgstr "Installer Java"
+
+msgid "Any version, such as 17 or 21.0.2"
+msgstr "N'importe quelle version, par exemple 17 ou 21.0.2"
+
+msgid "A small conda, for Java versions and environments; see the Java and Python pages"
+msgstr "Un petit conda, pour les versions de Java et les environnements ; voir les pages Java et Python"
+
+msgid "Delete"
+msgstr "Supprimer"

@@ -1,11 +1,11 @@
-# Tests and packages the Mac version. A tag such as v0.2.0 also puts it on the release page.
-# windows.yml does the same for Windows; neither waits for or depends on the other.
+# Nothing runs on a push to a branch or on a pull request. The tests run only when started by
+# hand on the Actions page (Run workflow). Only a tag such as v0.3.0 builds and packages the
+# program, and puts the package on the release page. windows.yml does the same for Windows; neither
+# waits for or depends on the other.
 name: macOS
 on:
   push:
-    branches: ['**']
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 # Only the newest commit of a branch matters. A release is never interrupted.
 concurrency:
@@ -15,7 +15,22 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    if: github.event_name == 'workflow_dispatch'
+    name: test (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: apple-silicon, os: macos-15 }
+          - { chip: intel, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo test -p mserver-core
+
   package:
+    if: github.event_name == 'push'
     name: package (${{ matrix.chip }})
     strategy:
       fail-fast: false
@@ -39,20 +54,14 @@ jobs:
           hdiutil detach "$RUNNER_TEMP/dmg"
           codesign --verify --deep --strict "$RUNNER_TEMP/MServer.app"
           sh scripts/ci-try.sh "Mac app ${{ matrix.chip }}" sh scripts/ci-open.sh "$RUNNER_TEMP/MServer.app/Contents/MacOS/MServer"
-      - uses: actions/upload-artifact@v6
-        if: github.ref_type != 'tag'
-        with:
-          name: MServer-macos-${{ matrix.chip }}
-          path: dist/*.dmg
       - name: Put it on the release page
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-try.sh "Release Mac ${{ matrix.chip }}" sh scripts/ci-release.sh dist/*.dmg
 
   # Real Node versions, Homebrew and terminals.
   real:
-    if: github.ref_type != 'tag'
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:

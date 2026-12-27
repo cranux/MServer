@@ -10,7 +10,7 @@ pub const COLORS: [&str; 6] = ["#2f6fde", "#0d8a96", "#16875f", "#6d4fc4", "#d65
 const LANGUAGES: [&str; 3] = ["zh", "en", "fr"];
 const MODES: [&str; 3] = ["system", "light", "dark"];
 
-fn color(hex: &str) -> Color {
+pub fn color(hex: &str) -> Color {
     let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0x2f6fde);
     Color::from_argb_encoded(0xff00_0000 | v)
 }
@@ -40,6 +40,9 @@ pub fn apply_look(ctx: &Ctx, ui: &MainWindow, first: bool) {
         // Untouched, the palette follows the system by itself.
         _ if first => {}
         _ => ui.invoke_set_dark(sys::dark_mode()),
+    }
+    if !first {
+        crate::editor::restyle(ctx);
     }
     ui.global::<Api>().set_site_menu(app::strings(crate::sites::menu()));
 }
@@ -218,6 +221,8 @@ fn changed(ctx: &Ctx) {
         crate::translate_tray();
         if now.language != before.language {
             crate::node::language_changed(ctx);
+            crate::python::language_changed(ctx);
+            crate::java::language_changed(ctx);
             show(ctx);
             ctx.wake();
         }
@@ -263,6 +268,8 @@ pub fn set_env(ctx: &Ctx, new: Settings) {
         on_ui(ctx, |ctx, _, _| {
             show(ctx);
             crate::node::show(ctx);
+            crate::python::show(ctx);
+            crate::java::show(ctx);
         });
         r
     });

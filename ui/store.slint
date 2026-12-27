@@ -13,7 +13,11 @@ global Blurb {
             : name.starts-with("PHP-") ? @tr("Runs PHP sites; versions work side by side")
             : name.starts-with("MySQL") ? @tr("Database; user root, password root")
             : name.starts-with("Redis") ? @tr("In-memory cache")
+            : name.starts-with("MongoDB") ? @tr("Document database; no password at first")
+            : name == "Memcached" ? @tr("In-memory cache; needs no password")
             : name == "Composer" ? @tr("Package manager for PHP")
+            : name == "uv" ? @tr("Installs Python versions; see the Python page")
+            : name == "micromamba" ? @tr("A small conda, for Java versions and environments; see the Java and Python pages")
             : name == "Notepad3" ? @tr("Text editor for configuration files") : ""
     }
 
@@ -22,6 +26,8 @@ global Blurb {
             : name.starts-with("PHP") ? "php"
             : name.starts-with("MySQL") ? "mysql"
             : name.starts-with("Redis") ? "redis"
+            : name.starts-with("MongoDB") ? "mongodb"
+            : name == "Memcached" ? "memcached"
             : "other"
     }
 }

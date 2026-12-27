@@ -3,10 +3,11 @@
 pub mod choose;
 
 use crate::install::{unpack_to, Step};
+use crate::local::{self, Found};
 use crate::settings::write_atomic;
 use crate::{i18n, net, Paths};
 use anyhow::{bail, Context, Result};
-use choose::Config;
+use choose::{Config, Other};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -27,7 +28,8 @@ pub struct Release {
 
 pub struct Project {
     pub dir: PathBuf,
-    pub version: String,
+    /// A version, or the folder of a Node MServer did not install.
+    pub choice: String,
 }
 
 fn platform() -> (&'static str, &'static str) {
@@ -95,12 +97,7 @@ fn change(paths: &Paths, f: impl FnOnce(&mut Config)) -> Result<()> {
     let mut new = old.clone();
     f(&mut new);
     // The launcher speaks the language MServer does.
-    new.lang = match i18n::lang() {
-        i18n::Lang::Zh => "zh",
-        i18n::Lang::En => "en",
-        i18n::Lang::Fr => "fr",
-    }
-    .into();
+    new.lang = i18n::code().into();
     if new == old {
         return Ok(());
     }
@@ -185,8 +182,59 @@ pub fn uninstall(paths: &Paths, version: &str) -> Result<()> {
     refresh_commands(paths)
 }
 
-pub fn set_global(paths: &Paths, version: &str) -> Result<()> {
-    change(paths, |c| c.global = version.into())?;
+/// Writes down the Nodes MServer did not install, for the launcher. They can only be chosen after
+/// that. `scanned` says that `found` is new; else it only adds what was missing.
+pub fn remember(paths: &Paths, found: &[Found], scanned: bool) -> Result<()> {
+    let mut now: Vec<Other> = local::nodes(found)
+        .into_iter()
+        .map(|f| {
+            let mut o = Other {
+                dir: f.node_folder(),
+                version: plain_version(&f.version).into(),
+                stamp: String::new(),
+            };
+            if scanned {
+                o.stamp = choose::stamp(&o.program());
+            }
+            o
+        })
+        .collect();
+    if now.is_empty() && !choose::conf_file(paths.root()).exists() {
+        return Ok(());
+    }
+    change(paths, |c| {
+        // One that is chosen stays known when it is gone, and the launcher says what is wrong.
+        let chosen: Vec<PathBuf> = c.chosen_folders().map(PathBuf::from).collect();
+        for old in std::mem::take(&mut c.others) {
+            let same = now.iter().position(|o| choose::same_dir(&o.dir, &old.dir));
+            match same {
+                Some(i) if !scanned => now[i] = old,
+                None if !scanned || chosen.iter().any(|d| choose::same_dir(d, &old.dir)) => now.push(old),
+                _ => {}
+            }
+        }
+        c.others = now;
+    })
+}
+
+/// A Node MServer did not install is gone. Projects keep their choice, and the launcher says what
+/// is wrong there.
+pub fn forget(paths: &Paths, dir: &Path) -> Result<()> {
+    let c = config(paths)?;
+    if choose::is_folder(&c.global) && choose::same_dir(Path::new(&c.global), dir) {
+        set_global(paths, "")?;
+    }
+    Ok(())
+}
+
+/// Homebrew counts its own changes too, as in 22.1.0_1.
+pub fn plain_version(version: &str) -> &str {
+    version.split('_').next().unwrap_or(version)
+}
+
+/// Takes a version of MServer's, or the folder of another Node.
+pub fn set_global(paths: &Paths, choice: &str) -> Result<()> {
+    change(paths, |c| c.global = choice.into())?;
     refresh_commands(paths)
 }
 
@@ -194,23 +242,26 @@ pub fn projects(paths: &Paths) -> Result<Vec<Project>> {
     Ok(config(paths)?
         .projects
         .into_iter()
-        .map(|(dir, version)| Project { dir, version })
+        .map(|(dir, choice)| Project { dir, choice })
         .collect())
 }
 
-pub fn set_project(paths: &Paths, dir: &Path, version: &str) -> Result<()> {
+/// Takes the same choices as `set_global`.
+pub fn set_project(paths: &Paths, dir: &Path, choice: &str) -> Result<()> {
     // Forward slashes from a file dialog become the system's own.
     let dir: PathBuf = dir.components().collect();
     change(paths, |c| {
         match c.projects.iter_mut().find(|p| choose::same_dir(&p.0, &dir)) {
-            Some(p) => p.1 = version.into(),
-            None => c.projects.push((dir.clone(), version.into())),
+            Some(p) => p.1 = choice.into(),
+            None => c.projects.push((dir.clone(), choice.into())),
         }
-    })
+    })?;
+    refresh_commands(paths)
 }
 
 pub fn remove_project(paths: &Paths, dir: &Path) -> Result<()> {
-    change(paths, |c| c.projects.retain(|p| !choose::same_dir(&p.0, dir)))
+    change(paths, |c| c.projects.retain(|p| !choose::same_dir(&p.0, dir)))?;
+    refresh_commands(paths)
 }
 
 /// Tells the launchers that the interface language changed.
@@ -224,41 +275,49 @@ pub fn save_language(paths: &Paths) -> Result<()> {
 /// The best start for a folder that is being added: what its own files ask for, else the global
 /// version, else the newest.
 pub fn suggest(paths: &Paths, dir: &Path) -> Option<String> {
-    let have = installed(paths);
-    let own = choose::from_file(dir).and_then(|(spec, _)| choose::matching(&spec, &have));
-    let global = config(paths).ok().map(|c| c.global).filter(|g| have.contains(g));
-    own.or(global).or(have.first().cloned())
+    let c = config(paths).unwrap_or_default();
+    let find = |spec: &str| choose::find(paths.root(), &c, spec).map(|n| n.choice);
+    let own = choose::from_file(dir).and_then(|(spec, _)| find(&spec));
+    own.or_else(|| find(&c.global)).or_else(|| find("node"))
 }
 
-/// Puts launchers for node, npm and global packages into `bin`, or takes them away once no
-/// version is left.
+/// Whether MServer decides about any Node, so that its launchers are needed.
+pub fn in_use(paths: &Paths) -> bool {
+    !installed(paths).is_empty() || config(paths).is_ok_and(|c| c.chosen_folders().next().is_some())
+}
+
+/// Puts launchers for node, npm and global packages, and for Python, uv, Java and micromamba, into
+/// `bin`, or takes them away once there is nothing left to choose from.
 pub fn refresh_commands(paths: &Paths) -> Result<()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _guard = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let bin = paths.bin();
-    let name = |n: &str| bin.join(format!("{n}{}", std::env::consts::EXE_SUFFIX));
-    let node = name("node");
-    let current = std::fs::read(&node).unwrap_or_default();
-    if installed(paths).is_empty() {
-        if !current.is_empty() {
-            clear(&bin, current.len() as u64);
+    // One of these is there whenever any launcher is.
+    let first = ["node", "python", "uv", "java", "micromamba"].map(|n| (n, bin.join(choose::exe_name(n))));
+    let old = first.iter().find_map(|f| std::fs::read(&f.1).ok()).unwrap_or_default();
+    let want = choose::all_commands(paths.root());
+    let Some((_, launcher)) = first.iter().find(|f| want.contains(f.0)) else {
+        if !old.is_empty() {
+            clear(&bin, old.len() as u64);
         }
         return Ok(());
-    }
+    };
     if LAUNCHER.is_empty() {
-        bail!("this build has no Node launcher");
+        bail!("this build has no launcher");
     }
-    if current != LAUNCHER {
-        std::fs::create_dir_all(&bin)?;
-        if !current.is_empty() {
-            clear(&bin, current.len() as u64);
-        }
-        write_atomic(&node, LAUNCHER)?;
+    std::fs::create_dir_all(&bin)?;
+    if !old.is_empty() && old != LAUNCHER {
+        clear(&bin, old.len() as u64);
+    }
+    if old != LAUNCHER || !launcher.exists() {
+        write_atomic(launcher, LAUNCHER)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755))?;
+            std::fs::set_permissions(launcher, std::fs::Permissions::from_mode(0o755))?;
         }
     }
-    choose::link_commands(paths.root(), &node).with_context(|| bin.display().to_string())
+    choose::link_commands(paths.root(), launcher).with_context(|| bin.display().to_string())
 }
 
 /// Removes every launcher, all of which are copies of one file.
@@ -306,12 +365,108 @@ mod tests {
         }
     }
 
+    /// An absolute path on either system.
+    fn top(rest: &str) -> PathBuf {
+        Path::new(if cfg!(windows) { "C:/" } else { "/" }).join(rest)
+    }
+
+    #[test]
+    fn nodes_from_elsewhere() {
+        let root = std::env::temp_dir().join(format!("mserver-others-{}", std::process::id()));
+        let paths = Paths::new(root.join("data"));
+        let exe = |n: &str| format!("{n}{}", std::env::consts::EXE_SUFFIX);
+        let other = |name: &str, version: &str| {
+            let dir = root.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            for n in ["node", "npm", "docker"] {
+                std::fs::write(dir.join(exe(n)), "").unwrap();
+            }
+            Found {
+                id: format!("{}{}", local::PREFIX, dir.join(exe("node")).display()),
+                kind: "node".into(),
+                name: "Node.js".into(),
+                version: version.into(),
+                exe: dir.join(exe("node")),
+                origin: local::Origin::Plain,
+                server: false,
+                latest: String::new(),
+                launch: None,
+                started: false,
+                about: String::new(),
+                dependency: false,
+                category: Default::default(),
+            }
+        };
+        let list = [other("a b", "22.1.0_1"), other("c", "20.5.0")];
+        let (a, c) = (list[0].node_folder(), list[1].node_folder());
+        let choice = |d: &Path| d.display().to_string();
+        let found = |spec: &str| choose::find(paths.root(), &config(&paths).unwrap(), spec).map(|n| n.choice);
+
+        remember(&paths, &[], true).unwrap();
+        assert!(!conf_file(paths.root()).exists());
+        remember(&paths, &list, true).unwrap();
+        assert!(!in_use(&paths));
+        assert_eq!(found("22"), Some(choice(&a)));
+        assert_eq!(found("lts/*"), Some(choice(&a)));
+        assert_eq!(found("18"), None);
+        assert_eq!(found(&choice(&c)), Some(choice(&c)));
+        // Not one that was scanned.
+        std::fs::create_dir_all(root.join("evil")).unwrap();
+        std::fs::write(root.join("evil").join(exe("node")), "").unwrap();
+        assert_eq!(found(&choice(&root.join("evil"))), None);
+
+        // MServer's own come first.
+        let own = home(&paths, "22.0.0");
+        std::fs::create_dir_all(command_dir(&own)).unwrap();
+        std::fs::write(command_dir(&own).join(exe("node")), "").unwrap();
+        assert_eq!(found("22").as_deref(), Some("22.0.0"));
+        std::fs::remove_dir_all(&own).unwrap();
+
+        // Replaced by something that does not say its version.
+        std::fs::write(a.join(exe("node")), "new").unwrap();
+        assert_eq!(found("22"), None);
+        assert_eq!(found(&choice(&a)), Some(choice(&a)));
+        remember(&paths, &list, false).unwrap();
+        assert_eq!(found("22"), None, "an old scan does not make it certain");
+
+        change(&paths, |x| x.global = choice(&a)).unwrap();
+        change(&paths, |x| x.projects.push((root.join("project"), choice(&c)))).unwrap();
+        assert!(in_use(&paths));
+        let launcher = paths.bin().join(exe("node"));
+        std::fs::create_dir_all(paths.bin()).unwrap();
+        std::fs::write(&launcher, "launcher").unwrap();
+        link_commands(paths.root(), &launcher).unwrap();
+        assert!(paths.bin().join(exe("npm")).exists());
+        assert!(
+            !paths.bin().join(exe("docker")).exists(),
+            "not everything in that folder"
+        );
+
+        // A chosen one is still known when it is gone, and others are not.
+        remember(&paths, &[], true).unwrap();
+        assert_eq!(config(&paths).unwrap().others.len(), 2);
+        change(&paths, |x| x.projects.clear()).unwrap();
+        remember(&paths, &[], true).unwrap();
+        assert_eq!(config(&paths).unwrap().others.len(), 1);
+        std::fs::remove_dir_all(&a).unwrap();
+        assert_eq!(found(&choice(&a)), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn configuration_survives_saving() {
         let c = Config {
             lang: "zh".into(),
             global: "22.24.0".into(),
-            projects: vec![("C:/www/我的 项目=1".into(), "18.20.8".into())],
+            projects: vec![
+                ("C:/www/我的 项目=1".into(), "18.20.8".into()),
+                (top("www/other one"), top("Program Files/nodejs").display().to_string()),
+            ],
+            others: vec![Other {
+                dir: top("Program Files/nodejs"),
+                version: "20.1.0".into(),
+                stamp: "1-2".into(),
+            }],
         };
         assert_eq!(Config::parse(&c.text()), c);
         assert_eq!(Config::parse("rubbish\nglobal"), Config::default());

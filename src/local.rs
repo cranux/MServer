@@ -2,10 +2,12 @@
 
 use crate::app::{self, fail, lock, on_ui, toast, Ctx};
 use crate::services::with_busy;
-use crate::{Api, LocalRow, MainWindow, ServiceRow};
+use crate::{Api, LocalGroup, LocalRow, MainWindow, ServiceRow};
 use anyhow::{Context, Result};
+use mserver_core::category::Category;
 use mserver_core::local::{self, Action, Found, Origin, State};
-use mserver_core::{msg, sys};
+use mserver_core::removal::{self, Plan};
+use mserver_core::{msg, node, python, sys};
 use slint::{ComponentHandle, Model, ModelRc};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
@@ -33,6 +35,25 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     });
     let c = ctx.clone();
     api.on_local_upgrade(move |id| upgrade(&c, &id));
+    let c = ctx.clone();
+    api.on_local_fold(move |id| fold(&c, &id));
+    let c = ctx.clone();
+    api.on_local_uninstall(move |id| ask_uninstall(&c, &id));
+}
+
+/// Folds or unfolds a group, and remembers it.
+fn fold(ctx: &Ctx, id: &str) {
+    if let Some(ui) = ctx.ui.upgrade() {
+        let groups = ui.global::<Api>().get_local_groups();
+        if let Some((i, mut g)) = groups.iter().enumerate().find(|(_, g)| g.id == id) {
+            g.folded = !g.folded;
+            groups.set_row_data(i, g);
+        }
+    }
+    app::change_settings(ctx, |s| match s.local_folds.iter().position(|x| x == id) {
+        Some(i) => drop(s.local_folds.remove(i)),
+        None => s.local_folds.push(id.into()),
+    });
 }
 
 /// Shows the last result at once. The very first start looks around by itself.
@@ -64,10 +85,24 @@ pub fn scan(ctx: &Ctx) {
         *lock(&ctx.scanned) = Some(Instant::now());
         ctx.scanning.store(false, Ordering::Relaxed);
         store(&ctx);
+        // Without its folder, `store` has complained already.
+        if ctx.paths.check().is_ok() {
+            let list = lock(&ctx.local).clone();
+            if let Err(e) = node::remember(&ctx.paths, &list, true) {
+                fail(&ctx, &e);
+            }
+        }
+        if let Err(e) = crate::java::refresh(&ctx) {
+            fail(&ctx, &e);
+        }
         ctx.wake();
         on_ui(&ctx, |ctx, _, api| {
             api.set_scanning(false);
             crate::store::reload(ctx);
+            crate::node::show(ctx);
+            // One may have been uninstalled on this page.
+            crate::python::show(ctx);
+            crate::java::show(ctx);
         });
     });
 }
@@ -154,6 +189,63 @@ fn upgrade(ctx: &Ctx, id: &str) {
     });
 }
 
+/// Finding out how can take a few seconds.
+fn ask_uninstall(ctx: &Ctx, id: &str) {
+    let id = id.to_string();
+    if lock(&ctx.busy).contains(&id) {
+        return;
+    }
+    with_busy(ctx, vec![id.clone()], move |ctx| {
+        let list = lock(&ctx.local).clone();
+        let plan = removal::plan(&ctx.paths, &find(ctx, &id)?, &list)?;
+        let ok = msg!("卸载", "Uninstall", "Désinstaller");
+        app::confirm(ctx, ok.clone(), plan.text(&ctx.paths), ok, move |ctx| {
+            uninstall(ctx, plan)
+        });
+        Ok(())
+    });
+}
+
+fn uninstall(ctx: &Ctx, plan: Plan) {
+    let id = plan.found.id.clone();
+    let ids: Vec<String> = std::iter::once(&plan.found)
+        .chain(&plan.with)
+        .map(|f| f.id.clone())
+        .collect();
+    if ids.iter().any(|i| lock(&ctx.busy).contains(i)) {
+        return;
+    }
+    with_busy(ctx, ids.clone(), move |ctx| {
+        let r = plan.run(&ctx.paths, &|line| {
+            lock(&ctx.local_status).insert(id.clone(), line.to_string());
+            ctx.wake();
+        });
+        lock(&ctx.local_status).remove(&id);
+        if matches!(r, Ok(true)) {
+            lock(&ctx.local).retain(|f| !ids.contains(&f.id));
+            store(ctx);
+        }
+        // One that began before may still have seen it.
+        while ctx.scanning.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        scan(ctx);
+        let name = &plan.found.name;
+        let text = if r? {
+            msg!("{} 已卸载", "{} is uninstalled", "{} est désinstallé", name)
+        } else {
+            msg!(
+                "{} 还在。如果卸载程序还开着，完成后点「重新扫描」。",
+                "{} is still there. If its uninstaller is still open, scan again when it is done.",
+                "{} est toujours là. Si son désinstallateur est encore ouvert, relancez l'analyse ensuite.",
+                name
+            )
+        };
+        toast(ctx, text);
+        Ok(())
+    });
+}
+
 // ---- rows ----------------------------------------------------------------------------------
 
 #[derive(Clone, PartialEq)]
@@ -184,25 +276,43 @@ pub fn rows(ctx: &Ctx, list: &[Found], states: &[State], busy: &HashSet<String>)
         .collect()
 }
 
-pub fn show(api: &Api, rows: &[Row]) {
+/// `folds` are the groups that are not as they are at first.
+pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
     let port = |r: &Row| r.state.port.map(|p| p.to_string()).unwrap_or_default();
     let files = |old: Option<ModelRc<slint::SharedString>>, r: &Row| {
         let folder = msg!("打开目录", "Open folder", "Ouvrir le dossier");
         app::keep_strings(old, std::iter::once(folder).chain(r.conf.clone()).collect())
     };
-    let group = |old: ModelRc<LocalRow>, want: &dyn Fn(&Found) -> bool| -> (ModelRc<LocalRow>, Vec<LocalRow>) {
-        let list = rows
+    let brewed = |r: &Row| matches!(r.found.origin, Origin::Brew { .. });
+    let groups = api.get_local_groups();
+    let mut new_groups = vec![];
+    for category in Category::ALL {
+        let mine: Vec<&Row> = rows.iter().filter(|r| r.found.category == category).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        // Says nothing where it goes for all of them.
+        let all_brewed = mine.iter().all(|r| brewed(r));
+        let known = groups.iter().find(|g| g.id == category.id());
+        let mut model = known.map(|g| g.rows).unwrap_or_default();
+        let list = mine
             .iter()
-            .filter(|r| want(&r.found))
             .enumerate()
             .map(|(i, r)| LocalRow {
                 id: r.found.id.as_str().into(),
                 name: r.found.name.as_str().into(),
                 version: r.found.version.as_str().into(),
-                path: r.found.exe.display().to_string().into(),
+                detail: if r.found.about.is_empty() {
+                    r.found.exe.display().to_string().into()
+                } else {
+                    r.found.about.as_str().into()
+                },
                 origin: match r.found.origin {
+                    Origin::Brew { .. } if all_brewed => "".into(),
                     Origin::Brew { .. } => "Homebrew".into(),
                     Origin::WinService(_) => msg!("Windows 服务", "Windows service", "Service Windows").into(),
+                    Origin::Plain if local::of_nvm(r.found.real_exe()) => "nvm".into(),
+                    Origin::Plain if python::of_uv(r.found.real_exe()).is_some() => "uv".into(),
                     Origin::Plain => "".into(),
                 },
                 server: r.found.server,
@@ -212,23 +322,44 @@ pub fn show(api: &Api, rows: &[Row]) {
                 port: port(r).into(),
                 latest: r.found.latest.as_str().into(),
                 can_start: r.found.can_start(),
-                files: files(old.row_data(i).map(|o| o.files), r),
+                files: files(model.row_data(i).map(|o| o.files), r),
             })
             .collect();
-        (old, list)
-    };
-    let (old, new) = group(api.get_local_servers(), &|f| f.server);
-    app::sync(old, new, |m| api.set_local_servers(m));
-    let (old, new) = group(api.get_local_tools(), &|f| !f.server && !f.kind.is_empty());
-    app::sync(old, new, |m| api.set_local_tools(m));
-    let (old, new) = group(api.get_local_others(), &|f| !f.server && f.kind.is_empty());
-    app::sync(old, new, |m| api.set_local_others(m));
+        app::sync(model.clone(), list, |m| model = m);
+        let newer = mine.iter().filter(|r| !r.found.latest.is_empty()).count();
+        new_groups.push(LocalGroup {
+            id: category.id().into(),
+            title: category.title().into(),
+            upgrades: if newer == 0 {
+                "".into()
+            } else {
+                msg!("{} 个可升级", "{} to upgrade", "{} à mettre à jour", newer).into()
+            },
+            folded: category.folded() != folds.iter().any(|f| f == category.id()),
+            pictures: matches!(category, Category::Web | Category::Data | Category::Services),
+            rows: model,
+        });
+    }
+    app::sync(groups, new_groups, |m| api.set_local_groups(m));
 
-    // The services page has them too, except those MServer runs with its own configuration.
+    // Some are on the pages for Node and Java too.
+    for list in [api.get_other_nodes(), api.get_other_javas()] {
+        for (i, mut n) in list.iter().enumerate() {
+            let busy = rows.iter().any(|r| r.busy && r.found.id == n.id.as_str());
+            if n.busy != busy {
+                n.busy = busy;
+                list.set_row_data(i, n);
+            }
+        }
+    }
+
+    // The services page has them too, except those MServer runs with its own configuration, and
+    // what only came along with something else.
     let old = api.get_local_services();
     let list = rows
         .iter()
         .filter(|r| r.found.server && !r.ours)
+        .filter(|r| r.found.category != Category::Dependencies || r.state.running)
         .enumerate()
         .map(|(i, r)| {
             let origin = match r.found.origin {

@@ -17,6 +17,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 winreg = "0.55"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_NetworkManagement_IpHelper",
     "Win32_Networking_WinSock",
     "Win32_Security",
@@ -37,5 +38,7 @@ windows-sys = { version = "0.61", features = [
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# The version Slint uses.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 # The proxy in the system's network settings can be a SOCKS one.
 ureq = { version = "3", default-features = false, features = ["native-tls", "socks-proxy"] }

@@ -1,0 +1,151 @@
+import { Theme } from "theme.slint";
+import { Api } from "api.slint";
+import { Label, Button, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
+import { Title, Notice, Version, Project, Releases, Tool } from "versions.slint";
+import { Environment, CondaTool } from "conda.slint";
+
+export component PythonPage inherits VerticalLayout {
+    padding: Theme.s5;
+    padding-right: 0px;
+    spacing: Theme.s4;
+    Header {
+        text: "Python";
+        padding-right: Theme.s5;
+        Button {
+            primary: true;
+            text: @tr("Install a version");
+            icon: @image-url("../assets/icons/plus.svg");
+            enabled: Api.uv-path != "";
+            clicked => { Api.python-releases-open(); }
+        }
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.s4;
+            padding-right: Theme.s5;
+            padding-bottom: Theme.s3;
+
+            if Api.uv-missing: Notice {
+                text: @tr("Python versions are installed and managed by uv, which is not on this computer yet, or older than 0.8.");
+                action: @tr("Install uv");
+                busy: Api.uv-busy;
+                status: Api.uv-status;
+                progress: Api.uv-progress;
+                clicked => { Api.app-install("uv"); }
+            }
+            if (Api.python-used || (Api.pythons.length > 0 && Api.uv-path != "")) && !(Api.python-used && Api.prefs.env): Notice {
+                text: @tr("The commands python and pip do not follow the choices made here yet.");
+                action: @tr("Use in terminals");
+                clicked => { Api.python-terminal(); }
+            }
+            if Api.python-used && Api.prefs.env && Api.python-in-front != "": Notice {
+                text: @tr("Terminals still find another Python first: {}", Api.python-in-front);
+                action: @tr("Put MServer first");
+                clicked => { Api.node-first(); }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Title { text: @tr("Versions"); }
+                Panel {
+                    clip: true;
+                    VerticalLayout {
+                        if Api.pythons.length == 0: Empty {
+                            text: @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
+                        }
+                        for row[i] in Api.pythons: VerticalLayout {
+                            if i > 0: Line { }
+                            Version {
+                                data: row;
+                                enabled: Api.uv-path != "";
+                                cancel => { Api.python-cancel(row.id); }
+                                make-global => { Api.python-global(row.id); }
+                                folder => { Api.python-folder(row.id); }
+                                uninstall => { Api.python-uninstall(row.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Title {
+                    text: @tr("Conda environments");
+                    VerticalLayout {
+                        alignment: center;
+                        if Api.conda-path != "": Button { soft: true; text: @tr("New environment"); height: 28px; clicked => { Api.env-new(); } }
+                        if Api.conda-missing && !Api.conda-busy: Button { soft: true; text: @tr("Install conda"); height: 28px; clicked => { Api.app-install("micromamba"); } }
+                        if Api.conda-missing && Api.conda-busy: Label { text: Api.conda-status; muted: true; font-size: 13px; }
+                    }
+                }
+                Panel {
+                    clip: true;
+                    VerticalLayout {
+                        if Api.envs.length == 0: Empty {
+                            text: Api.conda-missing
+                                ? @tr("An environment has a Python and packages of its own. There is no conda on this computer yet; MServer can install a small one, micromamba.")
+                                : @tr("An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above.");
+                        }
+                        for row[i] in Api.envs: VerticalLayout {
+                            if i > 0: Line { }
+                            Environment { data: row; }
+                        }
+                    }
+                }
+            }
+
+            if (Api.uv-path != "" && (Api.pythons.length > 0 || Api.python-projects.length > 0)) || Api.envs.length > 0: VerticalLayout {
+                spacing: 6px;
+                Title {
+                    text: @tr("Projects");
+                    VerticalLayout {
+                        alignment: center;
+                        Button { soft: true; text: @tr("Add project"); height: 28px; clicked => { Api.python-project-add(); } }
+                    }
+                }
+                Panel {
+                    clip: true;
+                    VerticalLayout {
+                        if Api.python-projects.length == 0: Empty {
+                            text: @tr("Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here.");
+                        }
+                        for row[i] in Api.python-projects: VerticalLayout {
+                            if i > 0: Line { }
+                            Project {
+                                data: row;
+                                label: @tr("Python version for {}", row.name);
+                                picked(v) => { Api.python-project-version(row.dir, v); }
+                                folder => { Api.project-folder(row.dir); }
+                                remove => { Api.python-project-remove(row.dir); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                if Api.uv-path != "": Tool {
+                    text: Api.uv-busy ? Api.uv-status : "uv " + Api.uv-version + "  ·  " + Api.uv-path;
+                    update: @tr("Update uv");
+                    own: Api.uv-own;
+                    busy: Api.uv-busy;
+                    clicked => { Api.app-install("uv"); }
+                }
+                if Api.conda-path != "": CondaTool { }
+            }
+        }
+    }
+}
+
+export component PythonReleases inherits Releases {
+    title: @tr("Install Python");
+    placeholder: @tr("Any version, such as 3.12 or 3.11.9, or pypy");
+    rows: Api.python-releases;
+    search <=> Api.release-search;
+    edited => { Api.python-releases-filter(); }
+    install(id) => { Api.python-install(id); }
+}

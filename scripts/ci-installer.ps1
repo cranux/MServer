@@ -25,6 +25,18 @@ for ($i = 0; $i -lt 60 -and -not (Test-Path "$dir\data\local.json"); $i++) { Sta
 Check (-not $app.HasExited -and (Test-Path "$dir\data\local.json")) "opens, and scanned after $i s"
 $code = Run $Setup ($quiet + "/DIR=$dir")
 Check ($code -ne 0 -and -not $app.HasExited) "an open MServer is not overwritten ($code)"
+
+# What MServer starts to update itself.
+$update = Start-Process $Setup -ArgumentList '/SILENT', '/NORESTART', '/UPDATE=1', "/DIR=$dir", "/DATA=$dir\data" -PassThru
+$null = $update.Handle # without it there is no exit code later
+Start-Sleep 3
+Check (-not $update.HasExited) 'an update waits for MServer to end'
+Stop-Process $app
+$app.WaitForExit()
+$code = if ($update.WaitForExit(120000)) { $update.ExitCode } else { 'still running' }
+Start-Sleep 3
+$app = Get-Process MServer -ErrorAction SilentlyContinue | Select-Object -First 1
+Check ($code -eq 0 -and $app.Path -eq "$dir\MServer.exe") "an update opens MServer again ($code)"
 Stop-Process $app
 $app.WaitForExit()
 $code = Run $Setup ($quiet + "/DIR=$dir")

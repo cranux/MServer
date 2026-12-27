@@ -31,6 +31,10 @@ pub fn brand_of(name: &str) -> &'static str {
         "mysql"
     } else if low.starts_with("redis") {
         "redis"
+    } else if low.starts_with("mongodb") {
+        "mongodb"
+    } else if low.starts_with("memcached") {
+        "memcached"
     } else if low.starts_with("postgres") {
         "postgres"
     } else {
@@ -56,7 +60,8 @@ fn subtitle_of(s: &Service) -> String {
             "FastCGI · Moteur PHP"
         ),
         "mysql" => msg!("关系型数据库 · InnoDB", "Database · InnoDB", "Base de données · InnoDB"),
-        "redis" => msg!("内存缓存", "In-memory cache", "Cache en mémoire"),
+        "redis" | "memcached" => msg!("内存缓存", "In-memory cache", "Cache en mémoire"),
+        "mongodb" => msg!("文档数据库", "Document database", "Base de données de documents"),
         _ => String::new(),
     }
 }
@@ -251,9 +256,10 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
         }
         shown = Some(now.clone());
         on_ui(&ctx, move |ctx, _, api| {
-            let one_click = service::one_click(&ctx.paths, &ctx.settings());
+            let settings = ctx.settings();
+            let one_click = service::one_click(&ctx.paths, &settings);
             let (rows, busy, localhost, localhost_port, by_windows, found) = now;
-            crate::local::show(&api, &found);
+            crate::local::show(&api, &found, &settings.local_folds);
             let running_count = rows.iter().filter(|r| r.running).count() as i32;
             let total_count = rows.len() as i32;
             api.set_running_count(running_count);

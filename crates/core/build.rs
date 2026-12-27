@@ -6,6 +6,9 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=shim/main.rs");
     println!("cargo:rerun-if-changed=src/node/choose.rs");
+    println!("cargo:rerun-if-changed=src/python/choose.rs");
+    println!("cargo:rerun-if-changed=src/conda/choose.rs");
+    println!("cargo:rerun-if-changed=src/java/choose.rs");
     // rustc takes the oldest macOS the launcher runs on from here.
     println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
     let out = std::path::Path::new(&var("OUT_DIR").unwrap()).join("shim.bin");
@@ -30,7 +33,9 @@ fn main() {
             system(&target) != system(&var("HOST").unwrap()),
             "the launcher does not compile"
         );
-        println!("cargo:warning=no linker for {target}: the Node launcher is missing from this build");
+        println!(
+            "cargo:warning=no linker for {target}: the launcher for Node, Python and Java is missing from this build"
+        );
         std::fs::write(&out, []).unwrap();
     }
 }

@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
-import { Api, LocalRow } from "api.slint";
+import { Api, LocalGroup, LocalRow } from "api.slint";
 import {
-    Label, Button, IconButton, IconMenuButton, BrandBadge, StatusPill, TagPill,
+    Icon, Label, Button, IconButton, IconMenuButton, BrandBadge, StatusPill, TagPill,
     Panel, Line, Header, Empty, ScrollView
 } from "widgets.slint";
 
@@ -11,6 +11,8 @@ global LocalBrand {
             : name.starts-with("PHP") || name.starts-with("php") ? "php"
             : name.starts-with("MySQL") || name.starts-with("mysql") || name.starts-with("MariaDB") || name.starts-with("mariadb") ? "mysql"
             : name.starts-with("Redis") || name.starts-with("redis") ? "redis"
+            : name.starts-with("MongoDB") || name.starts-with("mongodb") ? "mongodb"
+            : name.starts-with("Memcached") || name.starts-with("memcached") ? "memcached"
             : name.starts-with("PostgreSQL") || name.starts-with("postgres") ? "postgres"
             : "other"
     }
@@ -18,7 +20,8 @@ global LocalBrand {
 
 component Row inherits Rectangle {
     in property <LocalRow> data;
-    height: 64px;
+    in property <bool> picture;
+    height: root.data.server ? 64px : 54px;
     background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
     animate background { duration: 110ms; }
     row-touch := TouchArea { }
@@ -27,7 +30,7 @@ component Row inherits Rectangle {
         padding-left: Theme.s4;
         padding-right: Theme.s4;
         spacing: Theme.s3;
-        if root.data.server: VerticalLayout {
+        if root.picture: VerticalLayout {
             alignment: center;
             BrandBadge {
                 brand: LocalBrand.of(root.data.name);
@@ -48,7 +51,7 @@ component Row inherits Rectangle {
                 if root.data.version != "": TagPill { text: root.data.version; mono: true; fg: Theme.muted; bg: Theme.subtle; }
                 if root.data.origin != "": TagPill { text: root.data.origin; fg: Theme.muted; bg: Theme.subtle; }
             }
-            Label { text: root.data.busy && root.data.status != "" ? root.data.status : root.data.path; muted: true; font-size: 12.5px; }
+            Label { text: root.data.busy && root.data.status != "" ? root.data.status : root.data.detail; muted: true; font-size: 12.5px; }
         }
         if root.data.server && root.data.port != "": VerticalLayout {
             alignment: center;
@@ -96,29 +99,83 @@ component Row inherits Rectangle {
                     picked(i) => { Api.service-file(root.data.id, i); }
                 }
                 if !root.data.server: Button { ghost: true; height: 30px; text: @tr("Folder"); clicked => { Api.service-file(root.data.id, 0); } }
+                Button {
+                    ghost: true;
+                    danger: true;
+                    height: 30px;
+                    text: @tr("Uninstall");
+                    enabled: !root.data.busy;
+                    clicked => { Api.local-uninstall(root.data.id); }
+                }
             }
         }
     }
 }
 
-component Group inherits VerticalLayout {
-    in property <string> title;
-    in property <[LocalRow]> rows;
-    spacing: 6px;
-    Label { text: root.title; muted: true; font-size: 13px; font-weight: 600; height: 20px; }
-    Panel {
-        clip: true;
+/// The title of a group. A click on it folds the group.
+component GroupTitle inherits Rectangle {
+    in property <LocalGroup> data;
+    accessible-role: button;
+    accessible-label: root.data.title;
+    accessible-expandable: true;
+    accessible-expanded: !root.data.folded;
+    accessible-action-default => { Api.local-fold(root.data.id); }
+    height: 44px;
+    border-width: keys.has-focus ? 1.5px : 0px;
+    border-color: Theme.accent;
+    border-radius: Theme.card-radius;
+    background: touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: 110ms; }
+    HorizontalLayout {
+        padding-left: Theme.s4;
+        padding-right: Theme.s4;
+        spacing: Theme.s2;
+        Label { text: root.data.title; font-weight: 700; horizontal-stretch: 0; }
+        Label { text: root.data.rows.length; muted: true; horizontal-stretch: 0; }
+        Rectangle { horizontal-stretch: 1; }
+        if root.data.upgrades != "": VerticalLayout {
+            alignment: center;
+            TagPill { text: root.data.upgrades; fg: Theme.accent; bg: Theme.accent.with-alpha(Theme.dark ? 0.22 : 0.1); }
+        }
         VerticalLayout {
-            for row[i] in root.rows: VerticalLayout {
-                if i > 0: Line { }
-                Row { data: row; }
+            alignment: center;
+            Icon {
+                source: root.data.folded ? @image-url("../assets/icons/chevron.svg") : @image-url("../assets/icons/chevron-up.svg");
+                tint: Theme.muted;
+            }
+        }
+    }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                Api.local-fold(root.data.id);
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Api.local-fold(root.data.id); }
+    }
+}
+
+component Group inherits Panel {
+    in property <LocalGroup> data;
+    clip: true;
+    VerticalLayout {
+        GroupTitle { data: root.data; }
+        if !root.data.folded: VerticalLayout {
+            for row in root.data.rows: VerticalLayout {
+                Line { }
+                Row { data: row; picture: root.data.pictures; }
             }
         }
     }
 }
 
 export component LocalPage inherits VerticalLayout {
-    property <int> total: Api.local-servers.length + Api.local-tools.length + Api.local-others.length;
     padding: Theme.s5;
     padding-right: 0px;
     spacing: Theme.s4;
@@ -139,7 +196,7 @@ export component LocalPage inherits VerticalLayout {
             clicked => { Api.local-scan(); }
         }
     }
-    if root.total == 0: VerticalLayout {
+    if Api.local-groups.length == 0: VerticalLayout {
         vertical-stretch: 1;
         padding-right: Theme.s5;
         Panel {
@@ -147,16 +204,14 @@ export component LocalPage inherits VerticalLayout {
             Empty { text: Api.scanning ? @tr("Looking for installed software…") : @tr("Nothing found."); }
         }
     }
-    if root.total > 0: ScrollView {
+    if Api.local-groups.length > 0: ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            spacing: Theme.s4;
+            spacing: Theme.s3;
             padding-right: Theme.s5;
             padding-bottom: Theme.s3;
-            if Api.local-servers.length > 0: Group { title: @tr("Servers"); rows: Api.local-servers; }
-            if Api.local-tools.length > 0: Group { title: @tr("Languages and runtimes"); rows: Api.local-tools; }
-            if Api.local-others.length > 0: Group { title: @tr("Other Homebrew software"); rows: Api.local-others; }
+            for group in Api.local-groups: Group { data: group; }
         }
     }
 }

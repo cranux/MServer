@@ -1,24 +1,31 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+#[cfg(target_os = "macos")]
+mod bundle;
+mod conda;
 mod customs;
 #[cfg(target_os = "macos")]
 mod dock;
+mod editor;
+mod java;
 mod local;
 mod node;
 mod prefs;
+mod python;
 mod services;
 mod single;
 mod sites;
 mod store;
 mod tools;
+mod update;
 mod winservice;
 
 slint::include_modules!();
 
 use anyhow::{Context, Result};
 use app::{App, Ctx};
-use mserver_core::{hosts, i18n, msg, service, sys, Paths, Settings};
+use mserver_core::{hosts, i18n, msg, service, sys, textfile, Paths, Settings};
 use slint::{CloseRequestResponse, ComponentHandle};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -67,6 +74,11 @@ fn run(args: &[String]) -> Result<()> {
                 command = Some("--write-hosts");
                 operands.push(it.next().context(HELP)?);
             }
+            // What to write, then where.
+            "--write-file" => {
+                command = Some("--write-file");
+                operands.extend([it.next().context(HELP)?, it.next().context(HELP)?]);
+            }
             // A word, then what it applies to.
             c @ ("--control-service" | "--system-path") => {
                 command = Some(c);
@@ -79,13 +91,19 @@ fn run(args: &[String]) -> Result<()> {
             _ => anyhow::bail!(HELP),
         }
     }
+    // A data folder of its own means that somebody only tries something.
+    #[cfg(target_os = "macos")]
+    let settle = paths.is_none() || restarted;
     let paths = match paths {
         Some(p) => p,
         None => Paths::detect()?,
     };
     match command {
+        #[cfg(target_os = "macos")]
+        None if settle && bundle::settle(&paths, restarted)? => Ok(()),
         None => window(paths, restarted),
         Some("--write-hosts") => hosts::install_from(Path::new(operands[0])),
+        Some("--write-file") => textfile::install_from(Path::new(operands[0]), Path::new(operands[1])),
         Some(c @ ("--service=start" | "--service=stop")) => {
             let settings = Settings::load(&paths)?;
             i18n::set(prefs::language(&settings));
@@ -110,6 +128,9 @@ fn run(args: &[String]) -> Result<()> {
         }
         #[cfg(windows)]
         Some("--control-service") => {
+            if operands[0] == "remove" {
+                return mserver_core::sys::delete_service(operands[1]).with_context(|| operands[1].clone());
+            }
             let action = mserver_core::local::Action::parse(operands[0]).context(HELP)?;
             mserver_core::local::control_service(operands[1], action).with_context(|| operands[1].clone())
         }
@@ -189,14 +210,19 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         cancel: Default::default(),
         alerts: Default::default(),
         releases: Default::default(),
+        python: Default::default(),
+        conda: Default::default(),
+        java: Default::default(),
         local: Default::default(),
         scanned: Default::default(),
         scanning: Default::default(),
         local_status: Default::default(),
+        update: Default::default(),
     });
 
-    ui.set_ui_font(if cfg!(windows) { "Microsoft YaHei UI" } else { "" }.into());
-    ui.set_mono_font(if cfg!(windows) { "Consolas" } else { "SF Mono" }.into());
+    let (ui_font, mono_font) = app::fonts();
+    ui.set_ui_font(ui_font.into());
+    ui.set_mono_font(mono_font.into());
     prefs::apply_look(&ctx, &ui, true);
     let api = ui.global::<Api>();
     api.set_windows(cfg!(windows));
@@ -209,26 +235,10 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
             app::answer_alert(&c, ui.global::<Api>(), yes);
         }
     });
-    api.on_exit_app(|| {
-        let _ = slint::quit_event_loop();
-    });
     let c = ctx.clone();
-    api.on_restart_app(move || {
-        let data = c.paths.root().to_path_buf();
-        let started = std::env::current_exe().and_then(|exe| {
-            std::process::Command::new(exe)
-                .arg("--restarted")
-                .arg("--data")
-                .arg(data)
-                .spawn()
-        });
-        match started {
-            Ok(_) => {
-                let _ = slint::quit_event_loop();
-            }
-            Err(e) => app::fail(&c, &e.into()),
-        }
-    });
+    api.on_exit_app(move || editor::leave(&c, quit));
+    let c = ctx.clone();
+    api.on_restart_app(move || editor::leave(&c, restart));
     services::connect(&ctx, &ui);
     sites::connect(&ctx, &ui);
     store::connect(&ctx, &ui);
@@ -236,7 +246,11 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     tools::connect(&ctx, &ui);
     prefs::connect(&ctx, &ui);
     node::connect(&ctx, &ui);
+    python::connect(&ctx, &ui);
+    conda::connect(&ctx, &ui);
+    java::connect(&ctx, &ui);
     local::connect(&ctx, &ui);
+    update::connect(&ctx, &ui);
 
     let c = ctx.clone();
     ui.on_page_opened(move |page| {
@@ -250,6 +264,20 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
             node::PAGE => {
                 prefs::show(&c);
                 node::show(&c);
+                local::opened(&c);
+            }
+            python::PAGE => {
+                prefs::show(&c);
+                python::show(&c);
+                python::look(&c);
+                conda::look(&c);
+                local::opened(&c);
+            }
+            java::PAGE => {
+                prefs::show(&c);
+                java::show(&c);
+                conda::look(&c);
+                local::opened(&c);
             }
             local::PAGE => local::opened(&c),
             _ => {}
@@ -282,9 +310,8 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         Ok(tray) => {
             let open = show.clone();
             tray.on_open(open);
-            tray.on_exit(|| {
-                let _ = slint::quit_event_loop();
-            });
+            let c = ctx.clone();
+            tray.on_exit(move || editor::leave(&c, quit));
             let shown = tray.show().is_ok();
             TRAY.set(Some(tray));
             translate_tray();
@@ -296,8 +323,11 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     ui.window().on_close_requested(move || {
         if has_tray {
             c.visible.store(false, Ordering::Relaxed);
+        } else if editor::unsaved().is_empty() {
+            quit(&c);
         } else {
-            let _ = slint::quit_event_loop();
+            editor::leave(&c, quit);
+            return CloseRequestResponse::KeepWindowShown;
         }
         CloseRequestResponse::HideWindow
     });
@@ -308,6 +338,9 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
 
     local::start(&ctx);
     node::start(&ctx);
+    python::start(&ctx);
+    #[cfg(target_os = "macos")]
+    bundle::tidy(&ctx);
     let c = ctx.clone();
     service::on_exit(move || c.wake());
     let c = ctx.clone();
@@ -322,6 +355,25 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     slint::run_event_loop_until_quit()?;
     TRAY.set(None);
     Ok(())
+}
+
+fn quit(_: &Ctx) {
+    let _ = slint::quit_event_loop();
+}
+
+fn restart(ctx: &Ctx) {
+    let data = ctx.paths.root().to_path_buf();
+    let started = std::env::current_exe().and_then(|exe| {
+        std::process::Command::new(exe)
+            .arg("--restarted")
+            .arg("--data")
+            .arg(data)
+            .spawn()
+    });
+    match started {
+        Ok(_) => quit(ctx),
+        Err(e) => app::fail(ctx, &e.into()),
+    }
 }
 
 /// Asks for a file without blocking the window.

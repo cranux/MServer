@@ -1,0 +1,86 @@
+// conda's environments, and conda itself.
+
+import { Theme } from "theme.slint";
+import { Api, EnvRow, Dialog } from "api.slint";
+import { Label, Button, TagPill, Bar, Input, Select, Field, Modal, Actions } from "widgets.slint";
+import { Tool } from "versions.slint";
+
+export component Environment inherits Rectangle {
+    in property <EnvRow> data;
+    height: 62px;
+    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
+    animate background { duration: 110ms; }
+    row-touch := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: Theme.s4;
+        padding-right: Theme.s4;
+        spacing: Theme.s3;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            spacing: 2px;
+            Label { text: root.data.name; font-weight: 600; }
+            Label { text: root.data.busy ? root.data.status : root.data.dir; muted: true; font-size: 12.5px; }
+            if root.data.busy: Bar { value: root.data.progress; }
+        }
+        VerticalLayout {
+            alignment: center;
+            TagPill { text: "Python " + root.data.version; mono: true; }
+        }
+        if root.data.global: VerticalLayout {
+            alignment: center;
+            TagPill { text: @tr("Global version"); fg: Theme.good; bg: Theme.good-bg; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                if root.data.busy && root.data.can-cancel: Button { soft: true; height: 30px; text: @tr("Cancel"); clicked => { Api.env-cancel(root.data.name); } }
+                if !root.data.busy && !root.data.global: Button { soft: true; height: 30px; text: @tr("Make global"); clicked => { Api.env-global(root.data.dir); } }
+                if !root.data.busy: Button { ghost: true; height: 30px; text: @tr("Folder"); clicked => { Api.project-folder(root.data.dir); } }
+                if !root.data.busy && root.data.can-remove: Button { ghost: true; danger: true; height: 30px; text: @tr("Delete"); enabled: Api.conda-path != ""; clicked => { Api.env-remove(root.data.dir); } }
+            }
+        }
+    }
+}
+
+export component CondaTool inherits Tool {
+    text: Api.conda-busy ? Api.conda-status : Api.conda-version + "  ·  " + Api.conda-path;
+    update: @tr("Update conda");
+    own: Api.conda-own;
+    busy: Api.conda-busy;
+    clicked => { Api.app-install("micromamba"); }
+}
+
+export component NewEnvironment inherits Modal {
+    title: @tr("New conda environment");
+    panel-width: 480px;
+    closed => { Api.dialog = Dialog.none; }
+    Field {
+        label: @tr("Name");
+        Input {
+            label: @tr("Name");
+            placeholder: @tr("Letters, digits and - _ .");
+            text <=> Api.env-name;
+            accepted => { if (Api.env-versions.length > 0) { Api.env-create(); } }
+        }
+    }
+    Field {
+        label: @tr("Python version");
+        if Api.env-versions.length == 0: Label { text: @tr("Loading…"); muted: true; height: 32px; }
+        if Api.env-versions.length > 0: Select { label: @tr("Python version"); items: Api.env-versions; index <=> Api.env-version; }
+    }
+    Label { text: @tr("Packages come from conda-forge. pip is installed as well."); muted: true; wrap: word-wrap; }
+    Actions {
+        Button { soft: true; text: @tr("Cancel"); clicked => { Api.dialog = Dialog.none; } }
+        Button {
+            primary: true;
+            text: @tr("Create");
+            enabled: Api.env-versions.length > 0 && Api.env-name != "";
+            clicked => { Api.env-create(); }
+        }
+    }
+}
