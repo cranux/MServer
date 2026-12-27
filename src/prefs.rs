@@ -112,6 +112,101 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     api.on_winservice_manage(move || work(&c, |_| sys::open("services.msc")));
     let c = ctx.clone();
     api.on_reset_configs(move || reset(&c));
+    let c = ctx.clone();
+    api.on_agent_changed(move || agent_changed(&c));
+    let c = ctx.clone();
+    api.on_agent_copy(move |what| {
+        let k = crate::agent::connection(&c);
+        let text = if what == 0 { k.json } else { k.http_json };
+        match sys::set_clipboard(&text) {
+            Ok(()) => app::toast(
+                &c,
+                msg!(
+                    "已复制。粘贴到 AI 助手的 MCP 设置里，或者直接发给 AI 助手，让它自己添加",
+                    "Copied. Paste it into the agent's MCP settings, or send it to the agent to add itself",
+                    "Copié. Collez-le dans les réglages MCP de l'agent, ou envoyez-le à l'agent pour qu'il l'ajoute lui-même"
+                ),
+            ),
+            Err(e) => fail(&c, &e),
+        }
+    });
+    let c = ctx.clone();
+    api.on_agent_skill(move |pick| {
+        let saved = |ctx: &Ctx, dir: PathBuf| match crate::agent::write_skill(&ctx.paths, &dir) {
+            Ok(file) => app::toast(
+                ctx,
+                msg!("已保存到 {}", "Saved to {}", "Enregistré dans {}", file.display()),
+            ),
+            Err(e) => fail(ctx, &e),
+        };
+        if pick {
+            let ctx = c.clone();
+            crate::pick_folder(&c, move |_, dir| saved(&ctx, PathBuf::from(dir)));
+        } else if let Some(dir) = crate::agent::claude_skills() {
+            saved(&c, dir);
+        }
+    });
+}
+
+thread_local! {
+    /// A port applies once typing pauses: 39393 would otherwise pass through 3939.
+    static PORT_TYPED: slint::Timer = slint::Timer::default();
+}
+
+/// The switch or the port for agents changed.
+fn agent_changed(ctx: &Ctx) {
+    let Some(ui) = ctx.ui.upgrade() else { return };
+    let enabled = ui.global::<Api>().get_prefs().agent;
+    if enabled && ctx.settings().agent_enabled {
+        let c = ctx.clone();
+        PORT_TYPED.with(|t| {
+            t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(700), move || {
+                apply_agent(&c)
+            })
+        });
+    } else {
+        PORT_TYPED.with(|t| t.stop());
+        apply_agent(ctx);
+    }
+}
+
+fn apply_agent(ctx: &Ctx) {
+    let Some(ui) = ctx.ui.upgrade() else { return };
+    let p = ui.global::<Api>().get_prefs();
+    // Only a number that can be used counts.
+    let port = p.agent_port.trim().parse::<u16>().ok().filter(|p| *p >= 1024);
+    let before = ctx.settings();
+    change_settings(ctx, |s| {
+        s.agent_enabled = p.agent;
+        if let Some(port) = port {
+            s.agent_port = port;
+        }
+        if s.agent_enabled && s.agent_token.is_empty() {
+            match crate::agent::new_token() {
+                Ok(t) => s.agent_token = t,
+                Err(e) => fail(ctx, &e),
+            }
+        }
+    });
+    let now = ctx.settings();
+    if (now.agent_enabled, now.agent_port) == (before.agent_enabled, before.agent_port) {
+        return;
+    }
+    // A port another program just let go of can take a moment.
+    work(ctx, |ctx| {
+        crate::agent::apply(ctx);
+        on_ui(ctx, |ctx, _, _| show_agent(ctx));
+        Ok(())
+    });
+}
+
+fn show_agent(ctx: &Ctx) {
+    let Some(ui) = ctx.ui.upgrade() else { return };
+    let api = ui.global::<Api>();
+    let k = crate::agent::connection(ctx);
+    api.set_agent_command(k.command.into());
+    api.set_agent_url(k.url.into());
+    api.set_agent_problem(crate::agent::problem().into());
 }
 
 /// Shows the current settings, and what can be chosen now.
@@ -122,12 +217,7 @@ pub fn show(ctx: &Ctx) {
     let services = service::all(&ctx.paths);
 
     let mut cli = vec![String::new()];
-    cli.extend(
-        services
-            .iter()
-            .filter(|x| x.kind == Kind::Php && !x.custom)
-            .filter_map(|x| mserver_core::custom::php_version(&x.name)),
-    );
+    cli.extend(cli_versions(ctx));
     if !cli.contains(&s.php_cli_version) {
         cli.push(s.php_cli_version.clone());
     }
@@ -182,7 +272,19 @@ pub fn show(ctx: &Ctx) {
         composer: s.enable_composer,
         text_editor: s.text_editor.into(),
         website_dir: s.website_dir.into(),
+        agent: s.agent_enabled,
+        agent_port: s.agent_port.to_string().into(),
     });
+    show_agent(ctx);
+}
+
+/// The PHP versions that `php` in terminals can be.
+pub fn cli_versions(ctx: &Ctx) -> Vec<String> {
+    service::all(&ctx.paths)
+        .iter()
+        .filter(|x| x.kind == Kind::Php && !x.custom)
+        .filter_map(|x| mserver_core::custom::php_version(&x.name))
+        .collect()
 }
 
 fn changed(ctx: &Ctx) {
@@ -211,12 +313,19 @@ fn changed(ctx: &Ctx) {
             s.timer_seconds = m * 60;
         }
     });
+    after_change(ctx, &before);
+}
+
+/// What changed settings mean at once: another look or language, another timer.
+pub fn after_change(ctx: &Ctx, before: &Settings) {
+    let Some(ui) = ctx.ui.upgrade() else { return };
     let now = ctx.settings();
-    if (now.timer_enabled, now.timer_seconds) != (before.timer_enabled, before.timer_seconds) {
+    let timer = |s: &Settings| (s.timer_enabled, s.timer_seconds, s.timer_services.clone());
+    if timer(&now) != timer(before) {
         let _ = ctx.timer.send(());
     }
     let look = |s: &Settings| (s.language.clone(), s.theme_mode.clone(), s.theme_color.clone());
-    if look(&now) != look(&before) {
+    if look(&now) != look(before) {
         apply_look(ctx, &ui, false);
         crate::translate_tray();
         if now.language != before.language {
@@ -253,26 +362,29 @@ fn env_changed(ctx: &Ctx) {
 
 /// Applies what the settings say about the command line, and keeps them if that worked.
 pub fn set_env(ctx: &Ctx, new: Settings) {
+    work(ctx, move |ctx| set_env_now(ctx, new));
+}
+
+/// [`set_env`], done before it returns.
+pub fn set_env_now(ctx: &Ctx, new: Settings) -> anyhow::Result<()> {
     let before = ctx.settings();
-    work(ctx, move |ctx| {
-        let r = ctx.paths.prepare().and_then(|_| envvar::apply(&ctx.paths, &new));
-        if r.is_ok() {
-            let turned_on = new.enable_env && !before.enable_env;
-            change_settings(ctx, |s| *s = new);
-            if turned_on {
-                crate::node::terminal_enabled(ctx);
-            }
-        } else if let Err(e) = envvar::apply(&ctx.paths, &before) {
-            fail(ctx, &e);
+    let r = ctx.paths.prepare().and_then(|_| envvar::apply(&ctx.paths, &new));
+    if r.is_ok() {
+        let turned_on = new.enable_env && !before.enable_env;
+        change_settings(ctx, |s| *s = new);
+        if turned_on {
+            crate::node::terminal_enabled(ctx);
         }
-        on_ui(ctx, |ctx, _, _| {
-            show(ctx);
-            crate::node::show(ctx);
-            crate::python::show(ctx);
-            crate::java::show(ctx);
-        });
-        r
+    } else if let Err(e) = envvar::apply(&ctx.paths, &before) {
+        fail(ctx, &e);
+    }
+    on_ui(ctx, |ctx, _, _| {
+        show(ctx);
+        crate::node::show(ctx);
+        crate::python::show(ctx);
+        crate::java::show(ctx);
     });
+    r
 }
 
 fn reset(ctx: &Ctx) {

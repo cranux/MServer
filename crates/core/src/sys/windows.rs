@@ -606,6 +606,73 @@ pub fn attach_console() {
     unsafe { AttachConsole(u32::MAX) };
 }
 
+/// Whether whoever started this program reads what it prints, through a pipe or a file.
+pub fn has_stdout() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetStdHandle(which: u32) -> HANDLE;
+    }
+    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+    let h = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+    !h.is_null() && h != INVALID_HANDLE_VALUE
+}
+
+/// Fills `buf` from the system's generator of random numbers.
+pub fn random_bytes(buf: &mut [u8]) -> Result<()> {
+    use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+    let r = unsafe {
+        BCryptGenRandom(
+            null_mut(),
+            buf.as_mut_ptr(),
+            buf.len() as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    anyhow::ensure!(r == 0, "BCryptGenRandom {r:#x}");
+    Ok(())
+}
+
+/// Puts text on the clipboard.
+pub fn set_clipboard(text: &str) -> Result<()> {
+    use windows_sys::Win32::System::DataExchange::*;
+    use windows_sys::Win32::System::Memory::*;
+    const CF_UNICODETEXT: u32 = 13;
+    let w = wide(text);
+    unsafe {
+        // Another program may hold it for a moment.
+        let mut tries = 20;
+        while OpenClipboard(null_mut()) == 0 {
+            tries -= 1;
+            if tries == 0 {
+                bail!(msg!(
+                    "剪贴板正被其他程序占用",
+                    "Another program holds the clipboard",
+                    "Un autre programme occupe le presse-papiers"
+                ));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        EmptyClipboard();
+        let mem = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2);
+        let mut ok = false;
+        if !mem.is_null() {
+            let p = GlobalLock(mem) as *mut u16;
+            if !p.is_null() {
+                std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len());
+                GlobalUnlock(mem);
+                // From here on the memory belongs to the system.
+                ok = !SetClipboardData(CF_UNICODETEXT, mem as HANDLE).is_null();
+            }
+            if !ok {
+                GlobalFree(mem);
+            }
+        }
+        CloseClipboard();
+        anyhow::ensure!(ok, "SetClipboardData");
+    }
+    Ok(())
+}
+
 /// Brings this program's window to the front.
 pub fn to_front() {
     unsafe extern "system" fn found(w: HWND, _: LPARAM) -> i32 {

@@ -20,9 +20,9 @@ pub const PAGE: i32 = 10;
 #[derive(Default)]
 pub struct State {
     /// Every Java there is.
-    all: Vec<Java>,
+    pub all: Vec<Java>,
     /// Every version conda can install, once it was asked for.
-    releases: Vec<String>,
+    pub releases: Vec<String>,
     /// Where `JAVA_HOME` points to, if not to the global version.
     other_home: Option<PathBuf>,
 }
@@ -323,7 +323,7 @@ fn releases(ctx: &Ctx) {
 }
 
 /// The newest of each major version, or whatever matches the search.
-fn offered<'a>(all: &'a [String], search: &str) -> Vec<&'a String> {
+pub fn offered<'a>(all: &'a [String], search: &str) -> Vec<&'a String> {
     let search = search.trim().to_lowercase();
     if search == "lts" {
         let list = offered(all, "").into_iter();
@@ -364,7 +364,7 @@ pub fn filter(ctx: &Ctx) {
     app::sync(api.get_java_releases(), rows, |m| api.set_java_releases(m));
 }
 
-fn install(ctx: &Ctx, version: String) {
+pub fn install(ctx: &Ctx, version: String) {
     let changed = |ctx: &Ctx| {
         show(ctx);
         filter(ctx);
@@ -399,14 +399,16 @@ fn ask_uninstall(ctx: &Ctx, home: String) {
     };
     let text = java::removal_text(&ctx.paths, &java);
     let ok = msg!("卸载", "Uninstall", "Désinstaller");
-    app::confirm(ctx, ok.clone(), text, ok, move |ctx| {
-        let label = format!("Java {}", java.version);
-        let done = msg!("{} 已卸载", "{} is uninstalled", "{} est désinstallé", label);
-        start_job(ctx, job_name(&java.version), label, show, move |ctx, _, on| {
-            // Not something to stop halfway.
-            on(Step::Configuring);
-            java::uninstall(&ctx.paths, &conda(ctx)?, &java).map(|_| done)
-        });
+    app::confirm(ctx, ok.clone(), text, ok, move |ctx| uninstall(ctx, java));
+}
+
+pub fn uninstall(ctx: &Ctx, java: Java) {
+    let label = format!("Java {}", java.version);
+    let done = msg!("{} 已卸载", "{} is uninstalled", "{} est désinstallé", label);
+    start_job(ctx, job_name(&java.version), label, show, move |ctx, _, on| {
+        // Not something to stop halfway.
+        on(Step::Configuring);
+        java::uninstall(&ctx.paths, &conda(ctx)?, &java).map(|_| done)
     });
 }
 

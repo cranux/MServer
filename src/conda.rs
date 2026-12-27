@@ -191,9 +191,11 @@ pub fn start_job(
             crate::java::show(ctx);
             crate::java::filter(ctx);
         });
-        match r.and_then(|done| looked.map(|_| done)) {
+        let r = r.and_then(|done| looked.map(|_| done));
+        let quiet = crate::agent::done(&name, &r);
+        match r {
             Ok(done) => toast(&ctx, done),
-            Err(_) if cancel.load(Ordering::Relaxed) => {}
+            Err(_) if quiet || cancel.load(Ordering::Relaxed) => {}
             Err(e) => fail(&ctx, &e.context(label)),
         }
     });
@@ -241,6 +243,11 @@ fn create(ctx: &Ctx) {
         return fail(ctx, &e);
     }
     api.set_dialog(Dialog::None);
+    create_env(ctx, name, version);
+}
+
+/// Makes an environment with this version of Python, and pip.
+pub fn create_env(ctx: &Ctx, name: String, version: String) {
     let label = msg!("conda 环境 {}", "conda environment {}", "environnement conda {}", name);
     start_job(ctx, job_name(&name), label, show, move |ctx, cancel, on| {
         let packages = [format!("python=={version}"), "pip".into()];
@@ -262,18 +269,20 @@ fn ask_remove(ctx: &Ctx, dir: String) {
     };
     let text = python::env_removal_text(&ctx.paths, &env);
     let ok = msg!("删除", "Delete", "Supprimer");
-    app::confirm(ctx, ok.clone(), text, ok, move |ctx| {
-        let done = msg!(
-            "conda 环境 {} 已删除",
-            "The conda environment {} is deleted",
-            "L'environnement conda {} est supprimé",
-            env.name
-        );
-        let label = env.name.clone();
-        start_job(ctx, job_name(&env.name), label, show, move |ctx, _, on| {
-            // Not something to stop halfway.
-            on(Step::Configuring);
-            python::remove_env(&ctx.paths, &conda(ctx)?, &env).map(|_| done)
-        });
+    app::confirm(ctx, ok.clone(), text, ok, move |ctx| remove_env(ctx, env));
+}
+
+pub fn remove_env(ctx: &Ctx, env: Env) {
+    let done = msg!(
+        "conda 环境 {} 已删除",
+        "The conda environment {} is deleted",
+        "L'environnement conda {} est supprimé",
+        env.name
+    );
+    let label = env.name.clone();
+    start_job(ctx, job_name(&env.name), label, show, move |ctx, _, on| {
+        // Not something to stop halfway.
+        on(Step::Configuring);
+        python::remove_env(&ctx.paths, &conda(ctx)?, &env).map(|_| done)
     });
 }

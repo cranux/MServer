@@ -695,3 +695,36 @@ msgstr "Un petit conda, pour les versions de Java et les environnements ; voir l
 
 msgid "Delete"
 msgstr "Supprimer"
+
+msgid "AI agents"
+msgstr "Agents IA"
+
+msgid "Let AI agents control MServer"
+msgstr "Laisser les agents IA piloter MServer"
+
+msgid "Claude Code, Codex, Cursor and others can manage services, websites, software and settings through MCP; only this computer can connect"
+msgstr "Claude Code, Codex, Cursor et d'autres gèrent alors services, sites, logiciels et réglages via MCP ; seul cet ordinateur peut se connecter"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "Copy with token"
+msgstr "Copier avec le jeton"
+
+msgid "Teaches agents how best to use MServer, also from the command line"
+msgstr "Apprend aux agents à bien utiliser MServer, aussi en ligne de commande"
+
+msgid "Add to Claude Code"
+msgstr "Ajouter à Claude Code"
+
+msgid "Save to folder"
+msgstr "Enregistrer dans un dossier"
+
+msgid "Skill"
+msgstr "Skill"
+
+msgid "Connect an agent"
+msgstr "Connecter un agent"
+
+msgid "Copy configuration"
+msgstr "Copier la configuration"

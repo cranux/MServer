@@ -307,6 +307,29 @@ pub fn dark_mode() -> bool {
 
 pub fn attach_console() {}
 
+pub fn has_stdout() -> bool {
+    true
+}
+
+/// Fills `buf` from the system's generator of random numbers.
+pub fn random_bytes(buf: &mut [u8]) -> Result<()> {
+    use std::io::Read;
+    std::fs::File::open("/dev/urandom")?.read_exact(buf)?;
+    Ok(())
+}
+
+/// Puts text on the clipboard.
+pub fn set_clipboard(text: &str) -> Result<()> {
+    use std::io::Write;
+    let mut child = Command::new("pbcopy")
+        .env("LANG", "en_US.UTF-8")
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    child.stdin.take().context("pbcopy")?.write_all(text.as_bytes())?;
+    anyhow::ensure!(child.wait()?.success(), "pbcopy");
+    Ok(())
+}
+
 /// Opening a running bundle only activates it, and needs no permission.
 pub fn to_front() {
     if let Some(bundle) = std::env::current_exe()

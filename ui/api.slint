@@ -204,6 +204,8 @@ export struct Prefs {
     composer: bool,
     text-editor: string,
     website-dir: string,
+    agent: bool,
+    agent-port: string,
 }
 
 // How far an update of MServer itself is.
@@ -444,6 +446,14 @@ export global Api {
     in property <int> winservice;
     callback winservice-set(install: bool);
     callback winservice-manage();
+    // AI agents through MCP.
+    in property <string> agent-command;
+    in property <string> agent-url;
+    in property <string> agent-problem;
+    callback agent-changed();
+    // 0 the configuration every agent can use, 1 the address with the token.
+    callback agent-copy(what: int);
+    callback agent-skill(pick-folder: bool);
     callback reset-configs();
     callback restart-app();
     callback exit-app();

@@ -181,6 +181,41 @@ export component SettingsPage inherits VerticalLayout {
             }
 
             Section {
+                title: @tr("AI agents");
+                Item {
+                    label: @tr("Let AI agents control MServer");
+                    hint: @tr("Claude Code, Codex, Cursor and others can manage services, websites, software and settings through MCP; only this computer can connect");
+                    Switch { label: @tr("Let AI agents control MServer"); checked <=> Api.prefs.agent; toggled => { Api.agent-changed(); } }
+                }
+                if Api.prefs.agent: Line { }
+                if Api.prefs.agent: Item {
+                    label: @tr("Connect an agent");
+                    hint: Api.agent-command;
+                    Button { soft: true; text: @tr("Copy configuration"); clicked => { Api.agent-copy(0); } }
+                }
+                if Api.prefs.agent: Line { }
+                if Api.prefs.agent: Item {
+                    label: @tr("Address");
+                    hint: Api.agent-problem != "" ? Api.agent-problem : Api.agent-url;
+                    Input {
+                        label: @tr("Port");
+                        width: 80px;
+                        horizontal-stretch: 0;
+                        text <=> Api.prefs.agent-port;
+                        edited => { Api.agent-changed(); }
+                    }
+                    Button { soft: true; text: @tr("Copy with token"); clicked => { Api.agent-copy(1); } }
+                }
+                if Api.prefs.agent: Line { }
+                if Api.prefs.agent: Item {
+                    label: @tr("Skill");
+                    hint: @tr("Teaches agents how best to use MServer, also from the command line");
+                    Button { soft: true; text: @tr("Add to Claude Code"); clicked => { Api.agent-skill(false); } }
+                    Button { ghost: true; text: @tr("Save to folder"); clicked => { Api.agent-skill(true); } }
+                }
+            }
+
+            Section {
                 title: @tr("Files");
                 Item {
                     label: @tr("Text editor");

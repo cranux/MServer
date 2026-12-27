@@ -13,6 +13,7 @@ mserver-core = { path = "crates/core" }
 anyhow = "1"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "system-tray"] }
 rfd = { version = "0.15", default-features = false }
+serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8"
