@@ -99,6 +99,9 @@ msgstr "数据目录"
 msgid "Database; user root, password root"
 msgstr "数据库；用户名 root，密码 root"
 
+msgid "Document database; no password at first"
+msgstr "文档数据库；初始没有密码"
+
 msgid "Default"
 msgstr "恢复默认"
 
@@ -201,9 +204,6 @@ msgstr "正在安装…"
 msgid "Language"
 msgstr "语言"
 
-msgid "Languages and runtimes"
-msgstr "语言与运行环境"
-
 msgid "Light"
 msgstr "浅色"
 
@@ -258,6 +258,9 @@ msgstr "没有符合条件的网站。"
 msgid "No websites yet. Install Nginx, then add the first one."
 msgstr "还没有网站。安装 Nginx 后即可添加。"
 
+msgid "Node.js already on this computer"
+msgstr "本机已有的 Node.js"
+
 msgid "Node version for {}"
 msgstr "{} 的 Node 版本"
 
@@ -308,9 +311,6 @@ msgstr "打开"
 
 msgid "Open localhost"
 msgstr "打开 localhost"
-
-msgid "Other Homebrew software"
-msgstr "其他 Homebrew 软件"
 
 msgid "Other domains"
 msgstr "其他域名"

@@ -2530,6 +2530,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "libc",
+ "objc2-foundation 0.3.2",
  "regex-lite",
  "serde",
  "serde_json",

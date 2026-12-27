@@ -75,7 +75,7 @@ fn parse(text: &str, current: &str, system: &str) -> Result<Option<Release>> {
 }
 
 /// `0.4.0` comes after `0.4.0-beta.1`, and that after `0.3.9`.
-fn order(version: &str) -> Option<([u64; 3], bool)> {
+pub(crate) fn order(version: &str) -> Option<([u64; 3], bool)> {
     let (numbers, finished) = match version.split_once('-') {
         Some((numbers, _)) => (numbers, false),
         None => (version, true),
@@ -131,52 +131,57 @@ pub fn install(paths: &Paths, file: &Path) -> Result<()> {
 /// ended, which has to be right after this.
 #[cfg(target_os = "macos")]
 pub fn install(paths: &Paths, file: &Path) -> Result<()> {
-    let exe = std::env::current_exe()?;
-    let bundle = exe
-        .ancestors()
-        .nth(3)
-        .filter(|b| b.extension().is_some_and(|e| e == "app"))
-        .with_context(|| exe.display().to_string())?;
-    replace(file, bundle)?;
-    let mut c = std::process::Command::new("/usr/bin/open");
-    c.arg("-n").arg(bundle).args(["--args", "--restarted", "--data"]);
-    run(c.arg(paths.root()))
+    let bundle = crate::bundle::path().context("not in an application")?;
+    replace(file, &bundle)?;
+    crate::bundle::open(&bundle, paths.root())
 }
 
 /// The old application stays if anything goes wrong.
 #[cfg(target_os = "macos")]
 fn replace(image: &Path, bundle: &Path) -> Result<()> {
     use std::process::Command;
-    // Beside the application, so that only names change once everything is there. This also fails
-    // at once where nothing can be written, such as on the disk image itself.
-    let work = bundle.with_file_name(format!(".MServer-update-{}", std::process::id()));
-    std::fs::create_dir(&work).with_context(|| work.display().to_string())?;
     let disk = std::env::temp_dir().join(format!("mserver-update-{}", std::process::id()));
-    let (new, old) = (work.join("new.app"), work.join("old.app"));
-    let r = (|| {
+    let r = put(bundle, |new| {
         std::fs::create_dir_all(&disk)?;
         let mut c = Command::new("/usr/bin/hdiutil");
         c.args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"]);
         run(c.arg(&disk).arg(image))?;
-        let copied = run(Command::new("/usr/bin/ditto").arg(disk.join("MServer.app")).arg(&new));
+        let copied = run(Command::new("/usr/bin/ditto").arg(disk.join("MServer.app")).arg(new));
         let _ = run(Command::new("/usr/bin/hdiutil").args(["detach", "-force"]).arg(&disk));
-        copied?;
-        std::fs::rename(bundle, &old).with_context(|| bundle.display().to_string())?;
+        copied
+    });
+    let _ = std::fs::remove_dir(&disk);
+    r
+}
+
+/// Puts the application that `copy` makes in the place of `bundle`, if there is one already. That
+/// one stays if anything goes wrong.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn put(bundle: &Path, copy: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    // Beside the application, so that only names change once everything is there. This also fails
+    // at once where nothing can be written, such as on the disk image itself.
+    let work = bundle.with_file_name(format!(".MServer-update-{}", std::process::id()));
+    std::fs::create_dir(&work).with_context(|| work.display().to_string())?;
+    let (new, old) = (work.join("new.app"), work.join("old.app"));
+    let r = (|| {
+        copy(&new)?;
+        if bundle.exists() {
+            std::fs::rename(bundle, &old).with_context(|| bundle.display().to_string())?;
+        }
         std::fs::rename(&new, bundle).with_context(|| {
             let _ = std::fs::rename(&old, bundle);
             bundle.display().to_string()
         })
     })();
-    let _ = std::fs::remove_dir(&disk);
     // If the old one could not go back to its place, it is still in there.
-    if bundle.exists() {
+    if bundle.exists() || !old.exists() {
         let _ = std::fs::remove_dir_all(&work);
     }
     r
 }
 
 #[cfg(target_os = "macos")]
-fn run(c: &mut std::process::Command) -> Result<()> {
+pub(crate) fn run(c: &mut std::process::Command) -> Result<()> {
     let out = c.stdin(std::process::Stdio::null()).output()?;
     anyhow::ensure!(
         out.status.success(),
@@ -246,6 +251,34 @@ mod tests {
         clean(&p);
         assert!(!old.exists() && other.exists());
         std::fs::remove_dir_all(p.root()).unwrap();
+    }
+
+    #[test]
+    fn an_application_is_put_in_its_place() {
+        let dir = std::env::temp_dir().join(format!("mserver-put-{}", std::process::id()));
+        let bundle = dir.join("MServer.app");
+        std::fs::create_dir_all(&dir).unwrap();
+        let version = || std::fs::read_to_string(bundle.join("version")).ok();
+        let copy = |text: &'static str| {
+            move |new: &Path| {
+                std::fs::create_dir(new)?;
+                Ok(std::fs::write(new.join("version"), text)?)
+            }
+        };
+        let fails = |new: &Path| {
+            std::fs::create_dir(new)?;
+            anyhow::bail!("disk full")
+        };
+        assert!(put(&bundle, fails).is_err());
+        assert_eq!(version(), None);
+        put(&bundle, copy("1")).unwrap();
+        assert_eq!(version().as_deref(), Some("1"));
+        assert!(put(&bundle, fails).is_err());
+        assert_eq!(version().as_deref(), Some("1"), "the old one stays");
+        put(&bundle, copy("2")).unwrap();
+        assert_eq!(version().as_deref(), Some("2"));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing is left behind");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(target_os = "macos")]

@@ -3,6 +3,7 @@
 //! Nothing here installs, moves or configures anything. What Homebrew installed is started,
 //! stopped and upgraded through Homebrew, Windows services through Windows.
 
+use crate::category::Category;
 use crate::settings::write_atomic;
 use crate::{install, sys, Paths, Service};
 #[cfg(windows)]
@@ -47,6 +48,14 @@ pub struct Found {
     pub launch: Option<Launch>,
     /// Homebrew's own view at the last scan; some of its services run inside another program.
     pub started: bool,
+    /// Homebrew's description, in English.
+    #[serde(default)]
+    pub about: String,
+    /// Homebrew installed it because something else needs it.
+    #[serde(default)]
+    pub dependency: bool,
+    #[serde(skip)]
+    pub category: Category,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -256,7 +265,7 @@ const PLACES: &[&str] = &[
 ];
 
 /// Folders matching a pattern in which `*` stands for any part of one name.
-fn glob(pattern: &Path) -> Vec<PathBuf> {
+pub(crate) fn glob(pattern: &Path) -> Vec<PathBuf> {
     let mut found = vec![PathBuf::new()];
     for part in pattern.components() {
         let name = part.as_os_str().to_string_lossy();
@@ -347,7 +356,7 @@ fn registered_pythons() -> Vec<PathBuf> {
         .collect()
 }
 
-fn program(dir: &Path, name: &str) -> PathBuf {
+pub(crate) fn program(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
 }
 
@@ -512,11 +521,21 @@ pub fn scan(paths: &Paths, old: &[Found]) -> Vec<Found> {
         }
     }
     brewed.append(&mut found);
-    let rank = |f: &Found| SPECS.iter().position(|s| s.kind == f.kind).unwrap_or(SPECS.len());
-    brewed.sort_by(|a, b| {
-        (rank(a), version_key(&b.version), &a.name, &a.exe).cmp(&(rank(b), version_key(&a.version), &b.name, &b.exe))
-    });
+    sort(&mut brewed);
     brewed
+}
+
+/// Sorts everything into its category. In there, what MServer knows comes first with the newest
+/// version on top, then the rest by name.
+fn sort(list: &mut [Found]) {
+    for f in list.iter_mut() {
+        f.category = f.find_category();
+    }
+    let rank = |f: &Found| SPECS.iter().position(|s| s.kind == f.kind).unwrap_or(SPECS.len());
+    let version = |f: &Found| (!f.kind.is_empty()).then(|| version_key(&f.version));
+    list.sort_by(|a, b| {
+        (rank(a), version(b), a.name.to_lowercase(), &a.exe).cmp(&(rank(b), version(a), b.name.to_lowercase(), &b.exe))
+    });
 }
 
 fn version_key(v: &str) -> Vec<u32> {
@@ -527,7 +546,7 @@ fn spec(kind: &str) -> Option<&'static Spec> {
     SPECS.iter().find(|s| s.kind == kind)
 }
 
-fn inside(p: &Path, dir: &Path) -> bool {
+pub(crate) fn inside(p: &Path, dir: &Path) -> bool {
     let lower = |p: &Path| p.to_string_lossy().to_lowercase();
     Path::new(&lower(p)).starts_with(lower(dir))
 }
@@ -586,6 +605,9 @@ fn inspect(c: &Candidate, old: &[Found]) -> Option<Found> {
         latest: String::new(),
         launch: None,
         started: false,
+        about: String::new(),
+        dependency: false,
+        category: Category::default(),
     };
     if let Some(service) = &c.service {
         f.id = format!("{PREFIX}service:{service}");
@@ -675,8 +697,48 @@ fn guess(f: &Found) -> Option<Launch> {
 }
 
 impl Found {
+    fn find_category(&self) -> Category {
+        let brew = matches!(self.origin, Origin::Brew { .. });
+        // Something like PHP is there to be used, even if Composer brought it.
+        let known_server = self.server && !self.kind.is_empty();
+        if self.dependency && !self.started && !known_server {
+            return Category::Dependencies;
+        }
+        // There are never many on Windows.
+        if self.server && !brew && cfg!(windows) {
+            return Category::Services;
+        }
+        match self.kind.as_str() {
+            "" => {
+                let name = short_name(&self.name);
+                let base = name.split('@').next().unwrap_or(name);
+                Category::of_formula(base, &self.about, self.server)
+            }
+            "nginx" | "apache" => Category::Web,
+            "php" if self.server => Category::Web,
+            "mysql" | "mariadb" | "postgresql" | "redis" | "mongodb" | "memcached" => Category::Data,
+            _ => Category::Languages,
+        }
+    }
+
     pub fn can_start(&self) -> bool {
         self.origin != Origin::Plain || self.launch.is_some()
+    }
+
+    /// The program with links resolved, but for Homebrew's.
+    pub fn real_exe(&self) -> &Path {
+        match self.origin {
+            Origin::Plain => Path::new(self.id.trim_start_matches(PREFIX)),
+            _ => &self.exe,
+        }
+    }
+
+    /// Where a Node has its commands.
+    pub fn node_folder(&self) -> PathBuf {
+        // fnm gives every terminal a link of its own, which goes away with it.
+        let passing = self.exe.components().any(|c| c.as_os_str() == "fnm_multishells");
+        let dir = self.real_exe().parent().filter(|_| passing);
+        dir.unwrap_or(self.folder()).into()
     }
 
     pub fn folder(&self) -> &Path {
@@ -944,6 +1006,15 @@ pub fn control_service(name: &str, action: Action) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Stops a Windows service and removes it.
+#[cfg(windows)]
+pub(crate) fn remove_windows(name: &str) -> Result<()> {
+    match sys::delete_service(name) {
+        Err(e) if e.raw_os_error() == Some(5) => sys::run_elevated(&["--control-service", "remove", name]),
+        r => r.with_context(|| name.to_string()),
+    }
+}
+
 #[cfg(not(windows))]
 fn control_windows(name: &str, _: Action) -> Result<()> {
     bail!("{name}")
@@ -1112,6 +1183,9 @@ fn parse_brew(info: &str, services: &str, prefix: &Path) -> (Vec<Found>, Vec<Cas
                 },
                 launch: None,
                 started: is_started(&services, &name),
+                about: text(&f["desc"]),
+                dependency: have["installed_on_request"] != true,
+                category: Category::default(),
                 name,
             })
         })
@@ -1140,7 +1214,7 @@ pub fn check_updates() -> Result<()> {
 }
 
 /// MServer-managed services (catalog or custom) backed by this Homebrew formula.
-fn matching_services(paths: &Paths, formula: &str) -> Vec<crate::Service> {
+pub(crate) fn matching_services(paths: &Paths, formula: &str) -> Vec<crate::Service> {
     let opt = opt_dir(formula);
     let cellar = keg(formula);
     crate::service::all(paths)
@@ -1195,9 +1269,29 @@ fn file(paths: &Paths) -> PathBuf {
     paths.root().join("local.json")
 }
 
+/// The Node versions in a scan, but for those of nvm: that has its own way to switch between them.
+pub fn nodes(list: &[Found]) -> Vec<&Found> {
+    list.iter()
+        .filter(|f| f.kind == "node" && !of_nvm(f.real_exe()) && program(&f.node_folder(), "node").is_file())
+        .collect()
+}
+
+/// Whether nvm installed a program. Needs the path with links resolved: on Windows, nvm puts a link
+/// to the version in use where others install Node.
+pub fn of_nvm(exe: &Path) -> bool {
+    exe.ancestors().skip(1).any(|dir| {
+        let name = dir.file_name().unwrap_or_default();
+        [".nvm", "nvm"].iter().any(|n| name.eq_ignore_ascii_case(n))
+            // In a folder with a name of the user's own.
+            || ["nvm.exe", "nvm.sh"].iter().any(|n| dir.join(n).is_file())
+    })
+}
+
 /// `None` if nothing was ever scanned.
 pub fn load(paths: &Paths) -> Option<Vec<Found>> {
-    serde_json::from_str(&std::fs::read_to_string(file(paths)).ok()?).ok()
+    let mut list: Vec<Found> = serde_json::from_str(&std::fs::read_to_string(file(paths)).ok()?).ok()?;
+    sort(&mut list);
+    Some(list)
 }
 
 pub fn save(paths: &Paths, list: &[Found]) -> Result<()> {
@@ -1286,6 +1380,9 @@ mod tests {
                 seen: true,
             }),
             started: false,
+            about: String::new(),
+            dependency: false,
+            category: Category::default(),
         };
         let redis = found("redis", &["etc/redis.conf", "--save", ""]);
         assert_eq!(redis.conf(), Some(dir.join("etc").join("redis.conf")));
@@ -1413,6 +1510,130 @@ mod tests {
     }
 
     #[test]
+    fn homebrew_software_in_groups() {
+        let formula = |name: &str, about: &str, service: bool, asked: bool, version: &str| {
+            serde_json::json!({
+                "name": name, "full_name": name, "desc": about, "versions": {"stable": version}, "revision": 0,
+                "service": if service { serde_json::json!({"run": ["x"]}) } else { serde_json::Value::Null },
+                "installed": [{"version": version, "installed_on_request": asked}], "outdated": false,
+            })
+        };
+        let info = serde_json::json!({"casks": [], "formulae": [
+            formula("wget", "Internet file retriever", false, true, "1.25"),
+            formula("aria2", "Download with resuming", false, true, "0.9"),
+            formula("some-tool", "Kubernetes helper", false, true, "3.0"),
+            formula("rabbitmq", "Messaging and streaming broker", true, true, "4.2"),
+            formula("mysql@8.4", "Relational database", true, true, "8.4.7"),
+            formula("mysql", "Relational database", true, true, "9.5.0"),
+            // Composer brings PHP, GnuTLS brings Unbound, and Dnsmasq was started nevertheless.
+            formula("php", "Scripting language", true, false, "8.5.1"),
+            formula("unbound", "DNS resolver", true, false, "1.24"),
+            formula("dnsmasq", "Lightweight DNS forwarder", true, false, "2.91"),
+            formula("python@3.14", "Programming language", false, false, "3.14.2"),
+            formula("python@3.13", "Programming language", false, true, "3.13.9"),
+        ]});
+        let services = r#"[{"name":"dnsmasq","status":"started"}]"#;
+        let (mut list, _) = parse_brew(&info.to_string(), services, Path::new("/none"));
+        sort(&mut list);
+        let group = |c: Category| -> Vec<&str> {
+            let mine = list.iter().filter(|f| f.category == c);
+            mine.map(|f| f.name.as_str()).collect()
+        };
+        assert_eq!(group(Category::Web), ["php"]);
+        assert_eq!(group(Category::Data), ["mysql", "mysql@8.4"], "the newest first");
+        assert_eq!(group(Category::Services), ["dnsmasq", "rabbitmq"]);
+        assert_eq!(group(Category::Languages), ["python@3.13"]);
+        assert_eq!(group(Category::Network), ["aria2", "wget"], "by name, not by version");
+        assert_eq!(group(Category::Operations), ["some-tool"]);
+        assert_eq!(group(Category::Dependencies), ["python@3.14", "unbound"]);
+        assert!(list.iter().any(|f| f.about == "Internet file retriever"));
+
+        // What an earlier version wrote down is still read, and sorted.
+        let dir = std::env::temp_dir().join(format!("mserver-groups-{}", std::process::id()));
+        let paths = Paths::new(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut old = serde_json::to_value(&list).unwrap();
+        for f in old.as_array_mut().unwrap() {
+            for key in ["about", "dependency"] {
+                f.as_object_mut().unwrap().remove(key).unwrap();
+            }
+        }
+        std::fs::write(file(&paths), old.to_string()).unwrap();
+        let again = load(&paths).unwrap();
+        assert_eq!(again.len(), list.len());
+        assert!(again
+            .iter()
+            .any(|f| f.name == "wget" && f.category == Category::Network));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn nodes_without_those_of_nvm() {
+        let top = std::env::temp_dir().join(format!("mserver-nvm-{}", std::process::id()));
+        let node = |dir: &str| {
+            let exe = program(&top.join(dir), "node");
+            std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            std::fs::write(&exe, "").unwrap();
+            exe
+        };
+        let found = |kind: &str, exe: &Path| Found {
+            id: format!("{PREFIX}{}", crate::service::real(exe).display()),
+            kind: kind.into(),
+            name: "Node.js".into(),
+            version: "22.1.0".into(),
+            exe: exe.into(),
+            origin: Origin::Plain,
+            server: false,
+            latest: String::new(),
+            launch: None,
+            started: false,
+            about: String::new(),
+            dependency: false,
+            category: Category::default(),
+        };
+        let mut list = vec![
+            found("node", &node("nodejs")),
+            found("node", &node("fnm/node-versions/v20.1.0/installation")),
+            found("node", &node(".nvm/versions/node/v18.1.0/bin")),
+            found("node", &node("Roaming/NVM/v16.1.0")),
+            found("node", &node("my versions/v14.1.0")),
+            found("bun", &node("bun")),
+        ];
+        std::fs::write(top.join("my versions/nvm.exe"), "").unwrap();
+        list.push(Found {
+            id: format!("{PREFIX}brew:node@22"),
+            ..found("node", &node("opt/node@22/bin"))
+        });
+        // Uninstalled since.
+        list.push(found("node", &program(&top.join("gone"), "node")));
+        // The link nvm makes for the version in use.
+        let link = top.join("link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(top.join(".nvm/versions/node/v18.1.0/bin"), &link).unwrap();
+        #[cfg(windows)]
+        {
+            let mut make = sys::command(Path::new("cmd.exe"));
+            make.args(["/c", "mklink", "/J"]).arg(&link);
+            let made = make
+                .arg(top.join("Roaming").join("NVM").join("v16.1.0"))
+                .output()
+                .unwrap();
+            assert!(made.status.success());
+        }
+        list.push(found("node", &program(&link, "node")));
+        assert!(list.last().unwrap().exe.is_file());
+
+        let shown: Vec<_> = nodes(&list).iter().map(|f| f.id.clone()).collect();
+        let want = [&list[0], &list[1], &list[6]].map(|f| f.id.clone());
+        assert_eq!(shown, want);
+        let mut fnm = list[1].clone();
+        fnm.exe = program(&top.join("fnm_multishells/12_34"), "node");
+        assert_eq!(fnm.node_folder(), crate::service::real(&list[1].exe).parent().unwrap());
+        assert_eq!(list[0].node_folder(), top.join("nodejs"));
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    #[test]
     fn homebrew_matches_catalog_app() {
         let paths = Paths::new(std::env::temp_dir().join("mserver-match-app"));
         let brew = |formula: &str| Found {
@@ -1429,6 +1650,9 @@ mod tests {
             latest: "8.4.6".into(),
             launch: None,
             started: false,
+            about: String::new(),
+            dependency: false,
+            category: Category::default(),
         };
         let mac = crate::catalog::macos(true, 15);
         let php84 = mac.iter().find(|a| a.name == "PHP-8.4").unwrap();

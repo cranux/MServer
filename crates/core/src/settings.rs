@@ -26,6 +26,8 @@ pub struct Settings {
     pub timer_enabled: bool,
     pub timer_services: Vec<String>,
     pub timer_seconds: u64,
+    /// Groups of the software on this computer that are folded or unfolded other than at first.
+    pub local_folds: Vec<String>,
 }
 
 impl Default for Settings {
@@ -45,6 +47,7 @@ impl Default for Settings {
             timer_enabled: false,
             timer_services: vec![],
             timer_seconds: 3600,
+            local_folds: vec![],
         }
     }
 }

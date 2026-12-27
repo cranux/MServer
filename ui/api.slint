@@ -29,6 +29,19 @@ export struct NodeRow {
     progress: float,
 }
 
+// A Node version that MServer did not install.
+export struct OtherNodeRow {
+    // As in LocalRow.
+    id: string,
+    version: string,
+    lts: string,
+    origin: string,
+    global: bool,
+    busy: bool,
+    // Also what chooses it, like the version of MServer's own.
+    dir: string,
+}
+
 export struct ReleaseRow {
     version: string,
     lts: string,
@@ -41,6 +54,8 @@ export struct ProjectRow {
     name: string,
     dir: string,
     choices: [string],
+    // What to keep for each choice.
+    values: [string],
     index: int,
 }
 
@@ -49,7 +64,8 @@ export struct LocalRow {
     id: string,
     name: string,
     version: string,
-    path: string,
+    // What it is, or where.
+    detail: string,
     origin: string,
     server: bool,
     running: bool,
@@ -59,6 +75,17 @@ export struct LocalRow {
     latest: string,
     can-start: bool,
     files: [string],
+}
+
+export struct LocalGroup {
+    id: string,
+    title: string,
+    // How many can be upgraded; empty if none.
+    upgrades: string,
+    folded: bool,
+    // Mostly servers, which have a picture each.
+    pictures: bool,
+    rows: [LocalRow],
 }
 
 export struct SiteRow {
@@ -209,6 +236,9 @@ export global Api {
 
     // ---- Node ----
     in property <[NodeRow]> nodes;
+    in property <[OtherNodeRow]> other-nodes;
+    // Whether MServer decides about any Node.
+    in property <bool> node-used;
     in property <[ReleaseRow]> releases;
     in-out property <string> release-search;
     in property <[ProjectRow]> projects;
@@ -219,12 +249,12 @@ export global Api {
     callback node-install(version: string);
     callback node-cancel(version: string);
     callback node-uninstall(version: string);
-    callback node-global(version: string);
+    callback node-global(choice: string);
     callback node-folder(version: string);
     callback node-terminal();
     callback node-first();
     callback project-add();
-    callback project-version(dir: string, index: int);
+    callback project-version(dir: string, choice: string);
     callback project-folder(dir: string);
     callback project-remove(dir: string);
 
@@ -232,12 +262,12 @@ export global Api {
     in property <bool> homebrew;
     in property <bool> scanning;
     in property <bool> checking-updates;
-    in property <[LocalRow]> local-servers;
-    in property <[LocalRow]> local-tools;
-    in property <[LocalRow]> local-others;
+    in property <[LocalGroup]> local-groups;
+    callback local-fold(id: string);
     callback local-scan();
     callback local-updates();
     callback local-upgrade(id: string);
+    callback local-uninstall(id: string);
 
     // ---- websites ----
     in property <[SiteRow]> sites;

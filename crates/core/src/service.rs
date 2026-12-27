@@ -3,7 +3,7 @@
 #[cfg(windows)]
 use crate::redis;
 use crate::settings::SITE_PHP;
-use crate::{custom, nginx, sys, Kind, Paths, Settings};
+use crate::{custom, mongodb, nginx, sys, Kind, Paths, Settings};
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
@@ -165,6 +165,13 @@ pub fn explain_exit(s: &ExitStatus) -> String {
             "Le runtime Visual C++ est absent (PHP 5.6 : 2012, MySQL 5.7 : 2013, le reste : 2015-2022) :\nhttps://learn.microsoft.com/cpp/windows/latest-supported-vc-redist"
         );
     }
+    if code as u32 == 0xC000_001D {
+        return msg!(
+            "这台电脑的处理器不支持程序需要的指令（MongoDB 需要 AVX）",
+            "This computer's processor lacks instructions the program needs (MongoDB needs AVX)",
+            "Le processeur de cet ordinateur n'a pas les instructions nécessaires au programme (MongoDB exige AVX)"
+        );
+    }
     msg!(
         "程序已退出（代码 {}）",
         "The program exited (code {})",
@@ -173,9 +180,9 @@ pub fn explain_exit(s: &ExitStatus) -> String {
     )
 }
 
-fn output_log(paths: &Paths, s: &Service) -> PathBuf {
-    let safe: String = s
-        .name
+/// Where the server of this name writes what it would show in a terminal.
+pub(crate) fn output_log(paths: &Paths, name: &str) -> PathBuf {
+    let safe: String = name
         .chars()
         .map(|c| {
             if c.is_alphanumeric() || "-._".contains(c) {
@@ -190,9 +197,11 @@ fn output_log(paths: &Paths, s: &Service) -> PathBuf {
 
 fn tail(file: &Path) -> String {
     let bytes = std::fs::read(file).unwrap_or_default();
-    let text = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(1500)..])
-        .trim()
-        .to_string();
+    let all = mongodb::errors_only(&String::from_utf8_lossy(&bytes));
+    let from = (0..=all.len().saturating_sub(1500))
+        .rev()
+        .find(|i| all.is_char_boundary(*i));
+    let text = all[from.unwrap_or(0)..].trim().to_string();
     if text.is_empty() {
         text
     } else {
@@ -220,7 +229,7 @@ pub fn start(paths: &Paths, s: &Service) -> Result<()> {
         // For MySQL's socket.
         std::fs::create_dir_all(paths.temp())?;
     }
-    let log = output_log(paths, s);
+    let log = output_log(paths, &s.name);
     let out = std::fs::File::create(&log).with_context(|| log.display().to_string())?;
     let mut child = sys::command(program)
         .args(&s.start_args)
@@ -396,6 +405,8 @@ fn ask_to_stop(s: &Service, main: u32) -> bool {
                     .iter()
                     .any(|name| sys::signal_event(name))
             }
+            // Every MongoDB on Windows waits for this one.
+            "mongod.exe" => sys::signal_event(&format!("Global\\Mongo_{main}")),
             "redis-server.exe" if !s.custom => {
                 let given = s.start_args.iter().position(|a| a == "--requirepass");
                 let password = given

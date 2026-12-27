@@ -2,12 +2,16 @@
 
 #[macro_use]
 pub mod i18n;
+#[cfg(any(target_os = "macos", test))]
+pub mod bundle;
 pub mod catalog;
+pub mod category;
 pub mod custom;
 pub mod envvar;
 pub mod hosts;
 pub mod install;
 pub mod local;
+pub mod mongodb;
 pub mod mysql;
 pub mod net;
 pub mod nginx;
@@ -15,6 +19,7 @@ pub mod node;
 pub mod paths;
 pub mod php;
 pub mod redis;
+pub mod removal;
 pub mod service;
 pub mod settings;
 pub mod sys;

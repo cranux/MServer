@@ -42,7 +42,6 @@ fn run(args: &[OsString]) -> Result<i32, String> {
         _ => en,
     };
     let here = std::env::current_dir().unwrap_or_default();
-    let have = installed(root);
     let Some((spec, from)) = wanted(&config, &here) else {
         // No version chosen: stay out of the way of another Node on this computer.
         let program = next_on_path(name, bin).ok_or_else(|| {
@@ -56,20 +55,29 @@ fn run(args: &[OsString]) -> Result<i32, String> {
         c.args(rest);
         return start(c, false);
     };
-    let Some(version) = matching(&spec, &have) else {
+    let Some(node) = find(root, &config, &spec) else {
         let from = if from.as_os_str().is_empty() {
             say("全局版本".into(), "the global version".into(), "version globale".into())
         } else {
             from.display().to_string()
         };
+        if is_folder(&spec) {
+            return Err(say(
+                format!("{spec} 里没有 Node（{from}）。请在 MServer 的 Node 页面另选一个。"),
+                format!("There is no Node in {spec} ({from}); choose another one on MServer's Node page."),
+                format!("Aucun Node dans {spec} ({from}) ; choisissez-en un autre sur la page Node de MServer."),
+            ));
+        }
         return Err(say(
             format!("需要 Node {spec}（{from}），但没有安装。请在 MServer 的 Node 页面安装。"),
             format!("Node {spec} is needed ({from}) but not installed; install it on MServer's Node page."),
             format!("Node {spec} est requis ({from}) mais absent ; installez-le depuis la page Node de MServer."),
         ));
     };
-    let home = versions_dir(root).join(&version);
-    let Some((program, lead)) = target(&home, name) else {
+    let version = &node.version;
+    // What other Nodes install globally is somewhere else on PATH.
+    let elsewhere = || next_on_path(name, bin).filter(|_| !node.own).map(|p| (p, vec![]));
+    let Some((program, lead)) = target(&node.commands, name).or_else(elsewhere) else {
         return Err(say(
             format!("Node {version} 没有安装 {name}，可以运行：npm install -g {name}"),
             format!("{name} is not installed for Node {version}; try: npm install -g {name}"),
@@ -80,7 +88,7 @@ fn run(args: &[OsString]) -> Result<i32, String> {
     c.args(lead).args(rest);
     // Whatever it starts gets the same version.
     let old = std::env::var_os("PATH").unwrap_or_default();
-    let dirs = std::iter::once(command_dir(&home)).chain(std::env::split_paths(&old));
+    let dirs = std::iter::once(node.commands.clone()).chain(std::env::split_paths(&old));
     if let Ok(path) = std::env::join_paths(dirs) {
         c.env("PATH", path);
     }
@@ -97,26 +105,30 @@ fn run(args: &[OsString]) -> Result<i32, String> {
 
 /// The program to run for a command, and the arguments that come before the user's.
 #[cfg(windows)]
-fn target(home: &Path, name: &str) -> Option<(PathBuf, Vec<OsString>)> {
-    let node = home.join("node.exe");
+fn target(dir: &Path, name: &str) -> Option<(PathBuf, Vec<OsString>)> {
+    let node = dir.join("node.exe");
     if name.eq_ignore_ascii_case("node") {
         return Some((node, vec![]));
     }
-    let modules = home.join("node_modules");
+    let modules = dir.join("node_modules");
     let script = match name.to_ascii_lowercase().as_str() {
-        n @ ("npm" | "npx") => Some(modules.join("npm\\bin").join(format!("{n}-cli.js"))),
+        n @ ("npm" | "npx") => {
+            let cli = Path::new("npm\\bin").join(format!("{n}-cli.js"));
+            let newer = global_folder(&modules).map(|g| g.join("node_modules").join(&cli));
+            newer.filter(|f| f.is_file()).or(Some(modules.join(cli)))
+        }
         "corepack" => Some(modules.join("corepack\\dist\\corepack.js")),
         _ => None,
     };
     if let Some(s) = script.filter(|s| s.is_file()) {
         return Some((node, vec![s.into()]));
     }
-    let cmd = home.join(format!("{name}.cmd"));
+    let cmd = dir.join(format!("{name}.cmd"));
     let text = std::fs::read_to_string(&cmd).ok()?;
     // Going around cmd.exe keeps every argument intact, and Ctrl+C from asking about a batch job.
     let script = text.lines().rev().find_map(|l| {
         let (_, tail) = l.rsplit_once("\"%dp0%\\")?;
-        let file = home.join(tail.split('"').next()?);
+        let file = dir.join(tail.split('"').next()?);
         let ext = file.extension()?.to_string_lossy().to_ascii_lowercase();
         (matches!(ext.as_str(), "js" | "cjs" | "mjs") && file.is_file()).then_some(file)
     });
@@ -126,9 +138,23 @@ fn target(home: &Path, name: &str) -> Option<(PathBuf, Vec<OsString>)> {
     })
 }
 
+/// Where the npm of Node's installer keeps global packages, a newer npm among them. It is set in a
+/// file beside npm, as in `prefix=${APPDATA}\npm`.
+#[cfg(windows)]
+fn global_folder(modules: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(modules.join("npm\\npmrc")).ok()?;
+    let value = text.lines().find_map(|l| l.trim().strip_prefix("prefix"))?;
+    let value = value.trim_start().strip_prefix('=')?.trim();
+    let path = match value.strip_prefix("${").and_then(|v| v.split_once('}')) {
+        Some((variable, rest)) => std::env::var(variable).ok()? + rest,
+        None => value.into(),
+    };
+    Some(path.into())
+}
+
 #[cfg(unix)]
-fn target(home: &Path, name: &str) -> Option<(PathBuf, Vec<OsString>)> {
-    let p = command_dir(home).join(name);
+fn target(dir: &Path, name: &str) -> Option<(PathBuf, Vec<OsString>)> {
+    let p = dir.join(name);
     p.exists().then_some((p, vec![]))
 }
 

@@ -99,6 +99,9 @@ msgstr "Dossier de données"
 msgid "Database; user root, password root"
 msgstr "Base de données ; utilisateur root, mot de passe root"
 
+msgid "Document database; no password at first"
+msgstr "Base de données de documents ; sans mot de passe au départ"
+
 msgid "Default"
 msgstr "Par défaut"
 
@@ -201,9 +204,6 @@ msgstr "Installation…"
 msgid "Language"
 msgstr "Langue"
 
-msgid "Languages and runtimes"
-msgstr "Langages et environnements"
-
 msgid "Light"
 msgstr "Clair"
 
@@ -258,6 +258,9 @@ msgstr "Aucun site ne correspond."
 msgid "No websites yet. Install Nginx, then add the first one."
 msgstr "Aucun site. Installez Nginx, puis ajoutez le premier."
 
+msgid "Node.js already on this computer"
+msgstr "Node.js déjà sur cet ordinateur"
+
 msgid "Node version for {}"
 msgstr "Version de Node pour {}"
 
@@ -308,9 +311,6 @@ msgstr "Ouvrir"
 
 msgid "Open localhost"
 msgstr "Ouvrir localhost"
-
-msgid "Other Homebrew software"
-msgstr "Autres logiciels Homebrew"
 
 msgid "Other domains"
 msgstr "Autres domaines"

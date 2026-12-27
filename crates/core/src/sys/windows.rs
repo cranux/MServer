@@ -284,6 +284,18 @@ pub fn control_service(name: &str, start: bool) -> std::io::Result<()> {
     Err(std::io::ErrorKind::TimedOut.into())
 }
 
+/// Stops a service and removes it.
+pub fn delete_service(name: &str) -> std::io::Result<()> {
+    const DELETE: u32 = 0x0001_0000;
+    // Asked for first, so that nothing is stopped without the right to remove it.
+    let s = open_service(name, DELETE)?;
+    control_service(name, false)?;
+    if unsafe { DeleteService(s.0) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 pub fn alive(pid: u32) -> bool {
     unsafe {
         let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
@@ -452,37 +464,72 @@ pub fn open_text(editor: &str, file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Runs this program again as administrator and waits for it. Windows asks the user first.
-pub fn run_elevated(args: &[&str]) -> Result<()> {
-    let exe = std::env::current_exe()?;
-    let params = args.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ");
+/// Runs a program and waits for it. `None` if Windows asked the user for permission in vain.
+fn shell_run(as_admin: bool, program: &Path, params: &str, show: SHOW_WINDOW_CMD) -> Result<Option<u32>> {
+    let (verb, file, params) = (wide("runas"), wide(program), wide(params));
     unsafe {
-        let (verb, file, params) = (wide("runas"), wide(&exe), wide(params));
         let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
         info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
-        info.fMask = SEE_MASK_NOCLOSEPROCESS;
-        info.lpVerb = verb.as_ptr();
+        // Without the last one, Windows itself shows what went wrong, and waits for an answer.
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+        if as_admin {
+            info.lpVerb = verb.as_ptr();
+        }
         info.lpFile = file.as_ptr();
         info.lpParameters = params.as_ptr();
-        info.nShow = SW_HIDE;
+        info.nShow = show;
         if ShellExecuteExW(&mut info) == 0 {
             if GetLastError() == ERROR_CANCELLED {
-                bail!(msg!("已取消授权", "Permission was not granted", "Autorisation refusée"));
+                return Ok(None);
             }
-            return Err(std::io::Error::last_os_error().into());
+            let e = std::io::Error::last_os_error();
+            return Err(e).with_context(|| program.display().to_string());
         }
         let h = Handle(info.hProcess);
         WaitForSingleObject(h.0, INFINITE);
         let mut code = 0;
         GetExitCodeProcess(h.0, &mut code);
-        if code != 0 {
-            bail!(msg!(
-                "管理员操作失败（代码 {}）",
-                "The administrator step failed (code {})",
-                "L'étape administrateur a échoué (code {})",
-                code
-            ));
-        }
+        Ok(Some(code))
+    }
+}
+
+/// Runs this program again as administrator and waits for it. Windows asks the user first.
+pub fn run_elevated(args: &[&str]) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let params = args.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ");
+    match shell_run(true, &exe, &params, SW_HIDE)? {
+        Some(0) => Ok(()),
+        None => bail!(msg!("已取消授权", "Permission was not granted", "Autorisation refusée")),
+        Some(code) => bail!(msg!(
+            "管理员操作失败（代码 {}）",
+            "The administrator step failed (code {})",
+            "L'étape administrateur a échoué (code {})",
+            code
+        )),
+    }
+}
+
+/// Runs a program with its windows, as administrator if it wants that, and waits for it.
+pub fn run_program(program: &Path, params: &str) -> Result<Option<u32>> {
+    shell_run(false, program, params, SW_SHOWNORMAL)
+}
+
+/// Moves a file or folder to the Recycle Bin. Where there is none, Windows asks whether to delete
+/// it for good.
+pub fn trash(path: &Path) -> Result<()> {
+    // A list, which another zero ends.
+    let mut from = wide(path);
+    from.push(0);
+    let r = unsafe {
+        let mut op: SHFILEOPSTRUCTW = std::mem::zeroed();
+        op.wFunc = FO_DELETE;
+        op.pFrom = from.as_ptr();
+        op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_NOERRORUI) as u16;
+        SHFileOperationW(&mut op)
+    };
+    if r != 0 {
+        // Mostly codes of its own, which nothing can put into words.
+        bail!(msg!("错误码 {}", "error {}", "erreur {}", r));
     }
     Ok(())
 }

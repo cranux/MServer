@@ -1,6 +1,8 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+#[cfg(target_os = "macos")]
+mod bundle;
 mod customs;
 #[cfg(target_os = "macos")]
 mod dock;
@@ -86,11 +88,16 @@ fn run(args: &[String]) -> Result<()> {
             _ => anyhow::bail!(HELP),
         }
     }
+    // A data folder of its own means that somebody only tries something.
+    #[cfg(target_os = "macos")]
+    let settle = paths.is_none() || restarted;
     let paths = match paths {
         Some(p) => p,
         None => Paths::detect()?,
     };
     match command {
+        #[cfg(target_os = "macos")]
+        None if settle && bundle::settle(&paths, restarted)? => Ok(()),
         None => window(paths, restarted),
         Some("--write-hosts") => hosts::install_from(Path::new(operands[0])),
         Some("--write-file") => textfile::install_from(Path::new(operands[0]), Path::new(operands[1])),
@@ -118,6 +125,9 @@ fn run(args: &[String]) -> Result<()> {
         }
         #[cfg(windows)]
         Some("--control-service") => {
+            if operands[0] == "remove" {
+                return mserver_core::sys::delete_service(operands[1]).with_context(|| operands[1].clone());
+            }
             let action = mserver_core::local::Action::parse(operands[0]).context(HELP)?;
             mserver_core::local::control_service(operands[1], action).with_context(|| operands[1].clone())
         }
@@ -245,6 +255,7 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
             node::PAGE => {
                 prefs::show(&c);
                 node::show(&c);
+                local::opened(&c);
             }
             local::PAGE => local::opened(&c),
             _ => {}
@@ -305,6 +316,8 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
 
     local::start(&ctx);
     node::start(&ctx);
+    #[cfg(target_os = "macos")]
+    bundle::tidy(&ctx);
     let c = ctx.clone();
     service::on_exit(move || c.wake());
     let c = ctx.clone();

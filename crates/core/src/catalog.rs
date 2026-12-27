@@ -148,6 +148,13 @@ pub(crate) fn windows() -> Vec<App> {
         "8.12.2",
         urls(&["https://github.com/redis-windows/redis-windows/releases/download/8.12.2/Redis-8.12.2-Windows-x64-msys2.zip"]),
     ));
+    for (series, version) in MONGODB {
+        v.push(mongodb(
+            series,
+            version,
+            format!("windows/mongodb-windows-x86_64-{version}.zip"),
+        ));
+    }
     v.extend(tools());
     v.push(app(
         "Notepad3",
@@ -168,6 +175,21 @@ fn macos_mysql(system: u32) -> &'static [(&'static str, &'static str, &'static s
         13 => &[("8.0", "8.0.40", "macos14"), ("8.4", "8.4.3", "macos14")],
         _ => &[("8.0", "8.0.44", "macos15"), ("8.4", "8.4.8", "macos15")],
     }
+}
+
+/// series, exact version
+const MONGODB: &[(&str, &str)] = &[("7.0", "7.0.50"), ("8.0", "8.0.40"), ("9.0", "9.0.9")];
+
+/// `file` is its place on MongoDB's server.
+fn mongodb(series: &str, version: &str, file: String) -> App {
+    app(
+        &format!("MongoDB-{series}"),
+        Kind::Server,
+        &format!("mongodb-{series}"),
+        series,
+        version,
+        Source::Urls(vec![format!("https://fastdl.mongodb.org/{file}")]),
+    )
 }
 
 /// `system` is the major version of macOS, 0 if unknown.
@@ -198,6 +220,16 @@ pub(crate) fn macos(arm: bool, system: u32) -> Vec<App> {
         ));
     }
     v.push(app("Redis", Kind::Server, "redis", "", "", brew("redis".into())));
+    for (series, version) in MONGODB {
+        // Since 8.0 the programs are built for macOS 15 and later.
+        if *series == "7.0" || !(1..15).contains(&system) {
+            v.push(mongodb(
+                series,
+                version,
+                format!("osx/mongodb-macos-{arch}-{version}.tgz"),
+            ));
+        }
+    }
     v.extend(tools());
     v
 }
@@ -222,6 +254,9 @@ impl App {
     }
     pub fn is_redis(&self) -> bool {
         self.dir.starts_with("redis")
+    }
+    pub fn is_mongodb(&self) -> bool {
+        self.dir.starts_with("mongodb-")
     }
     pub fn is_nginx(&self) -> bool {
         self.dir == "nginx"
@@ -348,6 +383,12 @@ impl App {
             s.start_args = vec!["redis.conf".into()];
             s.port = Some(crate::redis::port(&cfg));
             s.files = vec![conf(cfg)];
+        } else if self.is_mongodb() {
+            let cfg = crate::mongodb::conf_path(paths, self);
+            s.exe = dir.join(if win { "bin/mongod.exe" } else { "bin/mongod" });
+            s.start_args = vec!["--config".into(), slash(&cfg)];
+            s.port = Some(crate::mongodb::port(&cfg));
+            s.files = vec![conf(cfg), conf(crate::service::output_log(paths, &s.name))];
         }
         // `join` leaves mixed separators behind; the OS reports only native ones.
         s.exe = s.exe.components().collect();
@@ -401,6 +442,20 @@ mod tests {
         assert_eq!(url(true, 13, "8.4").unwrap(), "mysql-8.4.3-macos14-arm64.tar.gz");
         assert_eq!(url(true, 12, "8.0").unwrap(), "mysql-8.0.35-macos13-arm64.tar.gz");
         assert_eq!(url(true, 12, "8.4"), None);
+    }
+
+    #[test]
+    fn mongodb_suits_the_mac() {
+        let names = |system| -> Vec<String> {
+            let list = macos(true, system).into_iter().filter(App::is_mongodb);
+            list.map(|a| a.series).collect()
+        };
+        for new in [0, 15, 26] {
+            assert_eq!(names(new), ["7.0", "8.0", "9.0"], "{new}");
+        }
+        for old in [12, 13, 14] {
+            assert_eq!(names(old), ["7.0"], "{old}");
+        }
     }
 
     #[test]

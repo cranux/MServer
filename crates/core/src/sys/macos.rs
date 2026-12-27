@@ -222,6 +222,14 @@ pub fn open_text(editor: &str, file: &Path) -> Result<()> {
     Ok(())
 }
 
+pub fn trash(path: &Path) -> Result<()> {
+    use objc2_foundation::{NSFileManager, NSURL};
+    let url = NSURL::from_file_path(path).context("path")?;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .map_err(|e| anyhow::anyhow!("{}", e.localizedDescription()))
+}
+
 /// Runs this program again as root and waits for it. macOS asks for the password itself, so
 /// MServer never sees or stores it.
 pub fn run_elevated(args: &[&str]) -> Result<()> {
