@@ -130,7 +130,7 @@ fn change(ctx: &Ctx, f: impl FnOnce(&Ctx, &Uv) -> Result<()> + Send + 'static) {
 }
 
 /// Where the versions are. They work without uv too.
-fn folder(ctx: &Ctx) -> Option<PathBuf> {
+pub fn folder(ctx: &Ctx) -> Option<PathBuf> {
     let known = lock(&ctx.python).uv.as_ref().map(|u| u.dir.clone());
     known.or_else(|| Some(python::config(&ctx.paths).ok()??.dir))
 }
@@ -159,7 +159,7 @@ fn tag_of(p: &Python) -> String {
 }
 
 /// How to tell one from the others in a menu.
-fn name_of(p: &Python) -> String {
+pub fn name_of(p: &Python) -> String {
     format!("{} {}", p.version, tag_of(p)).trim().into()
 }
 
@@ -319,17 +319,20 @@ fn choices(
 
 /// Looks for uv, which may have been installed, updated or removed, and then shows everything.
 pub fn look(ctx: &Ctx) {
-    work(ctx, |ctx| {
-        let uv = python::find_uv(&ctx.paths);
-        let r = ctx.paths.check().and_then(|_| python::refresh(&ctx.paths, uv.as_ref()));
-        {
-            let mut state = lock(&ctx.python);
-            state.uv = uv;
-            state.looked = true;
-        }
-        on_ui(ctx, |ctx, _, _| show(ctx));
-        r
-    });
+    work(ctx, look_now);
+}
+
+/// [`look`], done before it returns.
+pub fn look_now(ctx: &Ctx) -> Result<()> {
+    let uv = python::find_uv(&ctx.paths);
+    let r = ctx.paths.check().and_then(|_| python::refresh(&ctx.paths, uv.as_ref()));
+    {
+        let mut state = lock(&ctx.python);
+        state.uv = uv;
+        state.looked = true;
+    }
+    on_ui(ctx, |ctx, _, _| show(ctx));
+    r
 }
 
 // ---- installing ----------------------------------------------------------------------------
@@ -360,7 +363,7 @@ fn releases(ctx: &Ctx) {
 }
 
 /// The newest of each minor version, or whatever matches the search.
-fn offered<'a>(all: &'a [Python], search: &str) -> Vec<&'a Python> {
+pub fn offered<'a>(all: &'a [Python], search: &str) -> Vec<&'a Python> {
     let search = search.trim().to_lowercase();
     if !search.is_empty() {
         let fits = |p: &&Python| {
@@ -405,7 +408,7 @@ fn filter(ctx: &Ctx) {
     app::sync(api.get_python_releases(), rows, |m| api.set_python_releases(m));
 }
 
-fn install(ctx: &Ctx, key: String) {
+pub fn install(ctx: &Ctx, key: String) {
     let Some(what) = Python::parse(&key) else { return };
     let name = job_name(&key);
     let cancel = Arc::new(AtomicBool::new(false));
@@ -452,12 +455,13 @@ fn install(ctx: &Ctx, key: String) {
         lock(&ctx.jobs).remove(&name);
         changed(&ctx);
         let label = format!("Python {}", name_of(&what));
+        let quiet = crate::agent::done(&name, &r);
         match r {
             Ok(()) => {
                 toast(&ctx, msg!("{} 已安装", "{} is installed", "{} est installé", label));
                 crate::local::scan(&ctx);
             }
-            Err(_) if cancel.load(Ordering::Relaxed) => {}
+            Err(_) if quiet || cancel.load(Ordering::Relaxed) => {}
             Err(e) => fail(&ctx, &e.context(label)),
         }
     });

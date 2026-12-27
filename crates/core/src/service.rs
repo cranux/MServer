@@ -181,7 +181,7 @@ pub fn explain_exit(s: &ExitStatus) -> String {
 }
 
 /// Where the server of this name writes what it would show in a terminal.
-pub(crate) fn output_log(paths: &Paths, name: &str) -> PathBuf {
+pub fn output_log(paths: &Paths, name: &str) -> PathBuf {
     let safe: String = name
         .chars()
         .map(|c| {

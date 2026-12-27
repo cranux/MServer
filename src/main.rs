@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod agent;
 mod app;
 #[cfg(target_os = "macos")]
 mod bundle;
@@ -32,7 +33,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 
-const HELP: &str = "MServer [--data <folder>] [--service=start|--service=stop]";
+const HELP: &str = "MServer [--data <folder>] [--background] [--service=start|--service=stop]
+        [mcp | call [<tool> [<JSON object> | - | <name>=<value>...]] | skill [<folder>]]";
 
 fn main() {
     sys::init();
@@ -40,11 +42,14 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Err(e) = run(&args) {
         let text = format!("{e:#}");
-        if args
-            .iter()
-            .any(|a| a.starts_with("--") && !["--data", "--restarted"].contains(&a.as_str()))
-        {
-            sys::attach_console();
+        let console = args.iter().any(|a| {
+            (a.starts_with("--") && !["--data", "--restarted", "--background"].contains(&a.as_str()))
+                || CONSOLE.contains(&a.as_str())
+        });
+        if console {
+            if !sys::has_stdout() {
+                sys::attach_console();
+            }
             eprintln!("{text}");
         } else {
             rfd::MessageDialog::new()
@@ -57,11 +62,19 @@ fn main() {
     }
 }
 
+/// Commands that answer in a terminal or a pipe, never in a window.
+const CONSOLE: [&str; 3] = ["mcp", "call", "skill"];
+
+fn owned(v: &[&String]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
 fn run(args: &[String]) -> Result<()> {
     let mut paths = None;
     let mut command = None;
     let mut operands: Vec<&String> = vec![];
     let mut restarted = false;
+    let mut background = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -70,6 +83,22 @@ fn run(args: &[String]) -> Result<()> {
                 paths = Some(Paths::new(std::path::absolute(dir)?));
             }
             "--restarted" => restarted = true,
+            // In the tray only, as when an agent needs it.
+            "--background" => background = true,
+            "mcp" if command.is_none() => command = Some("mcp"),
+            // What follows is the tool's or the folder; only `--data` is still MServer's.
+            c @ ("call" | "skill") if command.is_none() => {
+                command = Some(c);
+                while let Some(x) = it.next() {
+                    match x.as_str() {
+                        "--data" => {
+                            let dir = PathBuf::from(it.next().context(HELP)?);
+                            paths = Some(Paths::new(std::path::absolute(dir)?));
+                        }
+                        _ => operands.push(x),
+                    }
+                }
+            }
             "--write-hosts" => {
                 command = Some("--write-hosts");
                 operands.push(it.next().context(HELP)?);
@@ -101,7 +130,17 @@ fn run(args: &[String]) -> Result<()> {
     match command {
         #[cfg(target_os = "macos")]
         None if settle && bundle::settle(&paths, restarted)? => Ok(()),
-        None => window(paths, restarted),
+        None => window(paths, restarted, background),
+        Some(c @ ("mcp" | "call" | "skill")) => {
+            if let Ok(settings) = Settings::load(&paths) {
+                i18n::set(prefs::language(&settings));
+            }
+            match c {
+                "mcp" => agent::stdio(paths),
+                "call" => agent::call(paths, &owned(&operands)),
+                _ => agent::skill_command(paths, &owned(&operands)),
+            }
+        }
         Some("--write-hosts") => hosts::install_from(Path::new(operands[0])),
         Some("--write-file") => textfile::install_from(Path::new(operands[0]), Path::new(operands[1])),
         Some(c @ ("--service=start" | "--service=stop")) => {
@@ -186,8 +225,8 @@ pub fn translate_tray() {
     });
 }
 
-fn window(paths: Paths, restarted: bool) -> Result<()> {
-    let Some(instance) = single::Instance::acquire(paths.root(), restarted) else {
+fn window(paths: Paths, restarted: bool, background: bool) -> Result<()> {
+    let Some(instance) = single::Instance::acquire(paths.root(), restarted, !background) else {
         // The running one has been told to show its window.
         return Ok(());
     };
@@ -202,7 +241,7 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         ui: ui.as_weak(),
         refresh,
         timer,
-        visible: true.into(),
+        visible: (!background).into(),
         page: AtomicI32::new(0),
         busy: Default::default(),
         one_click_busy: false.into(),
@@ -351,7 +390,11 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         services::one_click(&ctx, true);
     }
 
-    ui.show()?;
+    agent::apply(&ctx);
+    std::thread::spawn(agent::place_console);
+    if !background {
+        ui.show()?;
+    }
     slint::run_event_loop_until_quit()?;
     TRAY.set(None);
     Ok(())

@@ -68,7 +68,7 @@ pub fn settle(paths: &Paths, restarted: bool) -> Result<bool> {
             msg!("取消", "Cancel", "Annuler"),
         ) {
             // Shows the window of the one that is open.
-            drop(single::Instance::acquire(paths.root(), false));
+            drop(single::Instance::acquire(paths.root(), false, true));
             return Ok(true);
         }
         bundle::quit(&others)?;

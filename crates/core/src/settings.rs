@@ -6,6 +6,9 @@ use std::path::PathBuf;
 /// Stands for "every PHP version that some website uses" in the one-click list.
 pub const SITE_PHP: &str = "PHP-FPM";
 
+/// Where agents reach MServer unless told otherwise.
+pub const DEFAULT_AGENT_PORT: u16 = 9393;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -28,6 +31,11 @@ pub struct Settings {
     pub timer_seconds: u64,
     /// Groups of the software on this computer that are folded or unfolded other than at first.
     pub local_folds: Vec<String>,
+    /// AI agents may control MServer through MCP, on a port of this computer only.
+    pub agent_enabled: bool,
+    pub agent_port: u16,
+    /// What every request has to show; made when agents are first let in.
+    pub agent_token: String,
 }
 
 impl Default for Settings {
@@ -48,6 +56,9 @@ impl Default for Settings {
             timer_services: vec![],
             timer_seconds: 3600,
             local_folds: vec![],
+            agent_enabled: false,
+            agent_port: DEFAULT_AGENT_PORT,
+            agent_token: String::new(),
         }
     }
 }

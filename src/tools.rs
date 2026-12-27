@@ -6,7 +6,7 @@ use mserver_core::{catalog, hosts, msg, mysql, service, sys};
 use slint::ComponentHandle;
 use std::path::Path;
 
-fn installed_mysql(ctx: &Ctx) -> Vec<String> {
+pub fn installed_mysql(ctx: &Ctx) -> Vec<String> {
     catalog::all()
         .into_iter()
         .filter(|a| a.is_mysql() && a.installed(&ctx.paths))

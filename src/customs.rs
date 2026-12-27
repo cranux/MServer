@@ -88,7 +88,7 @@ fn find(ctx: &Ctx, name: &str) -> anyhow::Result<Custom> {
         .with_context(|| name.to_string())
 }
 
-fn changed(ctx: &Ctx) {
+pub fn changed(ctx: &Ctx) {
     reload(ctx);
     ctx.wake();
     crate::prefs::show(ctx);

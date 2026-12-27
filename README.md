@@ -15,6 +15,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 - **自定义程序**：把已有的服务、PHP、工具加进来，带 PHP / MySQL / PostgreSQL / Node 模板
 - **工具**：编辑 hosts、重设 MySQL 密码、查看并结束占用端口的程序
 - **设置**：中文 / English / Français，浅色 / 深色，六种主题色，定时重启，命令行 PHP、Composer、Node、Python 和 Java，Windows 服务
+- **AI 助手**：Claude Code、Codex、Cursor 等可以通过 MCP 或命令行使用 MServer 的全部功能：启停服务、添加网站、安装软件、修改配置、查看日志
 - **版本更新**：在「关于」页检查 GitHub 上的新版本，下载、安装并重新打开
 - 关闭窗口后留在托盘；命令行 `mserver --service=start` / `--service=stop`
 
@@ -114,6 +115,20 @@ Windows 的路径不能超过 260 个字符，而 Java 的软件包里有很长�
   - 正在运行的服务会先停止；数据库停不下来时，不会强行结束。
   - 分不清哪些文件属于它时，MServer 不会动手，只说明原因。
 
+### AI 助手
+
+在「设置 → AI 助手」打开「允许 AI 助手控制 MServer」（默认关闭），AI 助手就能做窗口里能做的事：启停服务，添加和修改网站，安装软件和 PHP 扩展，读写配置文件、查看日志，选择 Node、Python、Java 版本等。它操作的就是正在运行的 MServer，窗口里会立刻显示结果。
+
+- **接入**：MServer 是一个通用的 MCP 服务器，任何支持 MCP 的 AI 助手都能用，启动命令是 `MServer.exe mcp`。在「接入 AI 助手」一栏点「复制配置」，得到标准的 `mcpServers` 配置，Cursor、Claude Desktop、Claude Code、Cline、Windsurf、Gemini CLI 等可以直接粘贴到 MCP 设置里；配置格式不同的（例如 Codex），把它发给 AI 助手，让它自己添加。
+- **只能填网址的程序**：用设置里显示的地址（默认 `http://127.0.0.1:9393/mcp`），点「复制（含令牌）」得到带令牌的配置。改了端口要重新复制。
+- **不支持 MCP 的助手**：用命令行 `mserver call <工具> [参数]`，不带参数时列出全部工具。「技能」一栏可以把使用说明 `SKILL.md` 添加到 Claude Code，或保存到别的助手的目录；也可以运行 `mserver skill [<目录>]`。
+
+通过命令接入时，如果 MServer 没有运行，会在托盘里启动它，不打开窗口；关掉 AI 助手后，服务照常运行。
+
+- 只接受本机连接，每个请求都要带上随机生成的令牌，来自网页的请求一律拒绝。
+- 网站目录由 AI 助手自己读写；在 MServer 这边，它只能读写数据目录、服务和网站的配置文件与日志，以及 hosts。
+- 删除网站、卸载软件等操作不会再弹出确认框。给 AI 助手的说明要求它动手前先问你，多数 AI 助手默认也会请你批准每一次操作。
+
 ## 编译
 
 需要 [Rust](https://rustup.rs)。Windows 上还需要 Visual Studio 的 C++ 生成工具；或者用 MinGW，把 [w64devkit](https://github.com/skeeto/w64devkit) 解压到 `.toolchain/`，然后先执行 `. scripts/env.sh`。
@@ -147,6 +162,7 @@ git push origin v0.3.0
 | `crates/core` | 全部逻辑，不含界面：软件目录、下载安装、配置生成、进程管理 |
 | `crates/core/shim` | `node`、`npm`、`python`、`pip`、`java` 等命令的启动器，按当前目录选择版本；编译时嵌入主程序 |
 | `src` | 界面与逻辑之间的连接，每个页面一个文件 |
+| `src/agent` | AI 助手的接口：MCP（本机 HTTP 和标准输入输出）、`mserver call`、技能说明 |
 | `ui` | Slint 界面 |
 | `lang` | 界面翻译；逻辑里的提示用 `msg!("中文", "English", "Français")` |
 

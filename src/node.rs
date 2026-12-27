@@ -111,7 +111,7 @@ fn tag_of(version: &str) -> String {
 }
 
 /// A Node found earlier may not be written down yet, if this is the first time one is chosen.
-fn remember(ctx: &Ctx) {
+pub fn remember(ctx: &Ctx) {
     let found = lock(&ctx.local).clone();
     if let Err(e) = node::remember(&ctx.paths, &found, false) {
         fail(ctx, &e);
@@ -352,7 +352,7 @@ fn filter(ctx: &Ctx) {
     app::sync(api.get_releases(), rows, |m| api.set_releases(m));
 }
 
-fn install(ctx: &Ctx, version: String) {
+pub fn install(ctx: &Ctx, version: String) {
     let name = job_name(&version);
     let cancel = Arc::new(AtomicBool::new(false));
     {
@@ -388,6 +388,7 @@ fn install(ctx: &Ctx, version: String) {
         });
         lock(&ctx.jobs).remove(&name);
         changed(&ctx);
+        let quiet = crate::agent::done(&name, &r);
         match r {
             Ok(()) => toast(
                 &ctx,
@@ -398,7 +399,7 @@ fn install(ctx: &Ctx, version: String) {
                     version
                 ),
             ),
-            Err(_) if cancel.load(Ordering::Relaxed) => {}
+            Err(_) if quiet || cancel.load(Ordering::Relaxed) => {}
             Err(e) => fail(&ctx, &e.context(format!("Node {version}"))),
         }
     });

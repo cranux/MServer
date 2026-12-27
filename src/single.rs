@@ -10,8 +10,8 @@ unsafe impl Send for Instance {}
 
 #[cfg(windows)]
 impl Instance {
-    /// `None` if another one runs; it has then been asked to come forward.
-    pub fn acquire(root: &Path, wait: bool) -> Option<Self> {
+    /// `None` if another one runs; with `knock` it has then been asked to come forward.
+    pub fn acquire(root: &Path, wait: bool, knock: bool) -> Option<Self> {
         use std::hash::{Hash, Hasher};
         use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
         use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, SetEvent};
@@ -31,8 +31,10 @@ impl Instance {
                 }
                 tries -= 1;
                 if tries == 0 {
-                    AllowSetForegroundWindow(ASFW_ANY);
-                    SetEvent(e);
+                    if knock {
+                        AllowSetForegroundWindow(ASFW_ANY);
+                        SetEvent(e);
+                    }
                     CloseHandle(e);
                     return None;
                 }
@@ -65,8 +67,8 @@ pub struct Instance {
 
 #[cfg(not(windows))]
 impl Instance {
-    /// `None` if another one runs; it has then been asked to come forward.
-    pub fn acquire(root: &Path, wait: bool) -> Option<Self> {
+    /// `None` if another one runs; with `knock` it has then been asked to come forward.
+    pub fn acquire(root: &Path, wait: bool, knock: bool) -> Option<Self> {
         use std::hash::{Hash, Hasher};
         use std::io::Write;
         use std::os::unix::net::{UnixListener, UnixStream};
@@ -83,6 +85,9 @@ impl Instance {
         while let Some(Err(std::fs::TryLockError::WouldBlock)) = lock.as_ref().map(std::fs::File::try_lock) {
             tries -= 1;
             if tries == 0 {
+                if !knock {
+                    return None;
+                }
                 match UnixStream::connect(&path) {
                     // Being there says it all; the other side may have hung up by now.
                     Ok(mut s) => drop(s.write_all(b"show")),
@@ -137,12 +142,12 @@ mod tests {
     fn the_second_one_calls_the_first() {
         let dir = |n: &str| std::env::temp_dir().join(format!("mserver-single-{n}-{}", std::process::id()));
         let (a, b) = (dir("a"), dir("b"));
-        let first = Instance::acquire(&a, false).expect("nobody else is there");
-        let other = Instance::acquire(&b, false).expect("another data directory");
+        let first = Instance::acquire(&a, false, true).expect("nobody else is there");
+        let other = Instance::acquire(&b, false, true).expect("another data directory");
         let (called, calls) = std::sync::mpsc::channel();
         first.on_open(move || called.send(()).unwrap());
         for _ in 0..2 {
-            assert!(Instance::acquire(&a, false).is_none());
+            assert!(Instance::acquire(&a, false, true).is_none());
             calls
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .expect("the first one is told");
@@ -151,7 +156,7 @@ mod tests {
         #[cfg(not(windows))]
         {
             drop(other);
-            assert!(Instance::acquire(&b, false).is_some());
+            assert!(Instance::acquire(&b, false, true).is_some());
         }
         #[cfg(windows)]
         let _ = other;

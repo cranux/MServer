@@ -139,17 +139,29 @@ pub fn act(ctx: &Ctx, id: &str, action: &str) {
     let (Some(action), id) = (Action::parse(action), id.to_string()) else {
         return;
     };
-    with_busy(ctx, vec![id.clone()], move |ctx| {
-        let mut f = find(ctx, &id)?;
-        if action != Action::Start {
-            local::observe(&mut f);
-            update(ctx, &f);
-        }
-        let r = local::control(&ctx.paths, &f, action);
-        local::ask_homebrew(&mut f);
+    with_busy(ctx, vec![id.clone()], move |ctx| control(ctx, &id, action));
+}
+
+fn control(ctx: &Ctx, id: &str, action: Action) -> Result<()> {
+    let mut f = find(ctx, id)?;
+    if action != Action::Start {
+        local::observe(&mut f);
         update(ctx, &f);
-        r
-    });
+    }
+    let r = local::control(&ctx.paths, &f, action);
+    local::ask_homebrew(&mut f);
+    update(ctx, &f);
+    r
+}
+
+/// [`act`], done before it returns.
+pub fn control_now(ctx: &Ctx, id: &str, action: Action) -> Result<()> {
+    lock(&ctx.busy).insert(id.to_string());
+    ctx.wake();
+    let r = control(ctx, id, action);
+    lock(&ctx.busy).remove(id);
+    ctx.wake();
+    r
 }
 
 pub fn open_file(ctx: &Ctx, id: &str, index: i32) -> Result<()> {
@@ -174,19 +186,40 @@ fn upgrade(ctx: &Ctx, id: &str) {
                 .map(|a| a.name),
         );
     }
-    with_busy(ctx, busy, move |ctx| {
-        let f = find(ctx, &id)?;
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let r = local::upgrade(&ctx.paths, &f, &cancel, &|line| {
-            lock(&ctx.local_status).insert(id.clone(), line.to_string());
-            ctx.wake();
-        });
-        lock(&ctx.local_status).remove(&id);
-        scan(ctx);
-        r?;
-        toast(ctx, msg!("{} 已升级", "{} is upgraded", "{} est à jour", f.name));
-        Ok(())
+    with_busy(ctx, busy, move |ctx| upgrade_found(ctx, &id));
+}
+
+fn upgrade_found(ctx: &Ctx, id: &str) -> Result<()> {
+    let f = find(ctx, id)?;
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let r = local::upgrade(&ctx.paths, &f, &cancel, &|line| {
+        lock(&ctx.local_status).insert(id.to_string(), line.to_string());
+        ctx.wake();
     });
+    lock(&ctx.local_status).remove(id);
+    scan(ctx);
+    r?;
+    toast(ctx, msg!("{} 已升级", "{} is upgraded", "{} est à jour", f.name));
+    Ok(())
+}
+
+/// [`upgrade`], done before it returns.
+pub fn upgrade_now(ctx: &Ctx, id: &str) -> Result<()> {
+    ensure_free(ctx, &[id.to_string()])?;
+    lock(&ctx.busy).insert(id.to_string());
+    ctx.wake();
+    let r = upgrade_found(ctx, id);
+    lock(&ctx.busy).remove(id);
+    ctx.wake();
+    r
+}
+
+fn ensure_free(ctx: &Ctx, ids: &[String]) -> Result<()> {
+    let busy = lock(&ctx.busy);
+    match ids.iter().find(|i| busy.contains(*i)) {
+        Some(i) => anyhow::bail!("{i} is busy with something else; try again in a moment"),
+        None => Ok(()),
+    }
 }
 
 /// Finding out how can take a few seconds.
@@ -207,7 +240,6 @@ fn ask_uninstall(ctx: &Ctx, id: &str) {
 }
 
 fn uninstall(ctx: &Ctx, plan: Plan) {
-    let id = plan.found.id.clone();
     let ids: Vec<String> = std::iter::once(&plan.found)
         .chain(&plan.with)
         .map(|f| f.id.clone())
@@ -216,34 +248,55 @@ fn uninstall(ctx: &Ctx, plan: Plan) {
         return;
     }
     with_busy(ctx, ids.clone(), move |ctx| {
-        let r = plan.run(&ctx.paths, &|line| {
-            lock(&ctx.local_status).insert(id.clone(), line.to_string());
-            ctx.wake();
-        });
-        lock(&ctx.local_status).remove(&id);
-        if matches!(r, Ok(true)) {
-            lock(&ctx.local).retain(|f| !ids.contains(&f.id));
-            store(ctx);
-        }
-        // One that began before may still have seen it.
-        while ctx.scanning.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        scan(ctx);
-        let name = &plan.found.name;
-        let text = if r? {
-            msg!("{} 已卸载", "{} is uninstalled", "{} est désinstallé", name)
-        } else {
-            msg!(
-                "{} 还在。如果卸载程序还开着，完成后点「重新扫描」。",
-                "{} is still there. If its uninstaller is still open, scan again when it is done.",
-                "{} est toujours là. Si son désinstallateur est encore ouvert, relancez l'analyse ensuite.",
-                name
-            )
-        };
+        let text = carry_out(ctx, &plan, &ids)?;
         toast(ctx, text);
         Ok(())
     });
+}
+
+/// Uninstalls as planned; says how that went.
+fn carry_out(ctx: &Ctx, plan: &Plan, ids: &[String]) -> Result<String> {
+    let id = &plan.found.id;
+    let r = plan.run(&ctx.paths, &|line| {
+        lock(&ctx.local_status).insert(id.clone(), line.to_string());
+        ctx.wake();
+    });
+    lock(&ctx.local_status).remove(id);
+    if matches!(r, Ok(true)) {
+        lock(&ctx.local).retain(|f| !ids.contains(&f.id));
+        store(ctx);
+    }
+    // One that began before may still have seen it.
+    while ctx.scanning.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    scan(ctx);
+    let name = &plan.found.name;
+    Ok(if r? {
+        msg!("{} 已卸载", "{} is uninstalled", "{} est désinstallé", name)
+    } else {
+        msg!(
+            "{} 还在。如果卸载程序还开着，完成后点「重新扫描」。",
+            "{} is still there. If its uninstaller is still open, scan again when it is done.",
+            "{} est toujours là. Si son désinstallateur est encore ouvert, relancez l'analyse ensuite.",
+            name
+        )
+    })
+}
+
+/// [`uninstall`], done before it returns.
+pub fn uninstall_now(ctx: &Ctx, plan: Plan) -> Result<String> {
+    let ids: Vec<String> = std::iter::once(&plan.found)
+        .chain(&plan.with)
+        .map(|f| f.id.clone())
+        .collect();
+    ensure_free(ctx, &ids)?;
+    lock(&ctx.busy).extend(ids.iter().cloned());
+    ctx.wake();
+    let r = carry_out(ctx, &plan, &ids);
+    lock(&ctx.busy).retain(|n| !ids.contains(n));
+    ctx.wake();
+    r
 }
 
 // ---- rows ----------------------------------------------------------------------------------

@@ -193,19 +193,21 @@ pub fn keep_strings(old: Option<ModelRc<slint::SharedString>>, new: Vec<String>)
 
 /// Changes the settings and saves them. They stay as they were if that fails.
 pub fn change_settings(ctx: &Ctx, f: impl FnOnce(&mut Settings)) {
+    if let Err(e) = try_change_settings(ctx, f) {
+        fail(ctx, &e);
+    }
+}
+
+/// [`change_settings`] for whoever reports the error itself.
+pub fn try_change_settings(ctx: &Ctx, f: impl FnOnce(&mut Settings)) -> Result<()> {
     let mut now = lock(&ctx.settings);
     let mut new = now.clone();
     f(&mut new);
-    if new == *now {
-        return;
+    if new != *now {
+        new.save(&ctx.paths)?;
+        *now = new;
     }
-    match new.save(&ctx.paths) {
-        Ok(()) => *now = new,
-        Err(e) => {
-            drop(now);
-            fail(ctx, &e);
-        }
-    }
+    Ok(())
 }
 
 /// Starts services, offering to end whatever occupies a port.

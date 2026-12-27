@@ -64,6 +64,10 @@ Name: desktopicon; Description: "{cm:CreateDesktopIcon}"
 Source: "{#Root}\target\release\mserver.exe"; DestDir: "{app}"; DestName: "MServer.exe"; Flags: ignoreversion
 Source: "{#Root}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 
+[UninstallDelete]
+; MServer puts it beside itself for terminals; see console/main.rs.
+Type: files; Name: "{app}\MServer.com"
+
 [Icons]
 Name: "{autoprograms}\MServer"; Filename: "{app}\MServer.exe"
 Name: "{autodesktop}\MServer"; Filename: "{app}\MServer.exe"; Tasks: desktopicon

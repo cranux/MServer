@@ -169,7 +169,7 @@ pub fn describe(step: Step) -> (String, f32, bool) {
     }
 }
 
-fn start_install(ctx: &Ctx, app: App) {
+pub fn start_install(ctx: &Ctx, app: App) {
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut jobs = lock(&ctx.jobs);
@@ -197,9 +197,13 @@ fn start_install(ctx: &Ctx, app: App) {
             });
         });
         end_job(&ctx, &app.name);
+        if r.is_ok() {
+            installed(&ctx, &app);
+        }
+        let quiet = crate::agent::done(&app.name, &r);
         match r {
-            Ok(()) => installed(&ctx, &app),
-            Err(_) if cancel.load(Ordering::Relaxed) => {}
+            Ok(()) => {}
+            Err(_) if quiet || cancel.load(Ordering::Relaxed) => {}
             Err(e) => fail(&ctx, &e.context(app.name)),
         }
     });
@@ -299,7 +303,8 @@ fn installed(ctx: &Ctx, app: &App) {
     on_ui(ctx, |ctx, _, _| crate::prefs::show(ctx));
 }
 
-fn ask_uninstall(ctx: &Ctx, app: App) {
+/// What uninstalling it means, to be agreed to first.
+pub fn uninstall_text(ctx: &Ctx, app: &App) -> String {
     let mut text = if app.kind == Kind::Tool {
         msg!("卸载 {}？", "Uninstall {}?", "Désinstaller {} ?", app.name)
     } else {
@@ -326,7 +331,7 @@ fn ask_uninstall(ctx: &Ctx, app: App) {
             "Les Java et les environnements qu'il a créés restent, mais sans conda on ne peut plus en ajouter ni en supprimer."
         );
     }
-    if install::keeps_program(&ctx.paths, &app) {
+    if install::keeps_program(&ctx.paths, app) {
         text += "\n\n";
         text += &msg!(
             "它不是由 MServer 安装的，Homebrew 里的程序会保留。",
@@ -347,28 +352,39 @@ fn ask_uninstall(ctx: &Ctx, app: App) {
             used
         );
     }
+    text
+}
+
+fn ask_uninstall(ctx: &Ctx, app: App) {
+    let text = uninstall_text(ctx, &app);
     let ok = msg!("卸载", "Uninstall", "Désinstaller");
-    app::confirm(ctx, ok.clone(), text, ok, move |ctx| {
-        set_job(ctx, &app.name, |j| {
-            j.status = msg!("正在卸载…", "Removing…", "Suppression…");
-            j.progress = -1.0;
+    app::confirm(ctx, ok.clone(), text, ok, move |ctx| uninstall(ctx, app));
+}
+
+pub fn uninstall(ctx: &Ctx, app: App) {
+    if lock(&ctx.jobs).contains_key(&app.name) {
+        return;
+    }
+    set_job(ctx, &app.name, |j| {
+        j.status = msg!("正在卸载…", "Removing…", "Suppression…");
+        j.progress = -1.0;
+    });
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let r = install::uninstall(&ctx.paths, &app, &|line| {
+            set_job(&ctx, &app.name, |j| j.status = line.into());
         });
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let r = install::uninstall(&ctx.paths, &app, &|line| {
-                set_job(&ctx, &app.name, |j| j.status = line.into());
-            });
-            end_job(&ctx, &app.name);
-            if app.name == catalog::UV {
-                crate::python::look(&ctx);
-            }
-            if app.name == catalog::MICROMAMBA {
-                crate::conda::look(&ctx);
-            }
-            if let Err(e) = r {
-                fail(&ctx, &e);
-            }
-        });
+        end_job(&ctx, &app.name);
+        if app.name == catalog::UV {
+            crate::python::look(&ctx);
+        }
+        if app.name == catalog::MICROMAMBA {
+            crate::conda::look(&ctx);
+        }
+        let quiet = crate::agent::done(&app.name, &r);
+        if let (Err(e), false) = (r, quiet) {
+            fail(&ctx, &e);
+        }
     });
 }
 
@@ -413,7 +429,7 @@ fn connect_extensions(ctx: &Ctx, api: &Api) {
         c.cancel.store(false, Ordering::Relaxed);
         let (ctx, ext) = (c.clone(), ext.to_string());
         std::thread::spawn(move || {
-            let r = install_extension(&ctx, &php, &ext);
+            let r = install_extension(&ctx, &php, &ext, &ctx.cancel, &|l| log(&ctx, l));
             let cancelled = ctx.cancel.load(Ordering::Relaxed);
             on_ui(&ctx, |ctx, _, api| {
                 api.set_working(false);
@@ -439,21 +455,51 @@ fn log(ctx: &Ctx, line: &str) {
     });
 }
 
-fn install_extension(ctx: &Ctx, php: &str, name: &str) -> Result<()> {
+fn install_extension(ctx: &Ctx, php: &str, name: &str, cancel: &AtomicBool, log: &dyn Fn(&str)) -> Result<()> {
     let series = custom::php_version(php).context("PHP")?;
     let ext = php::extensions().iter().find(|e| e.name == name).context("extension")?;
-    php::install_ext(&ctx.paths, &series, ext, &ctx.cancel, &|l| log(ctx, l))?;
+    php::install_ext(&ctx.paths, &series, ext, cancel, log)?;
     if ctx.settings().auto_restart {
         if let Some(s) = service::find(&ctx.paths, php).filter(|s| service::pid(s).is_some()) {
-            log(
-                ctx,
-                &msg!("正在重启 {}…", "Restarting {}…", "Redémarrage de {}…", s.label),
-            );
+            log(&msg!("正在重启 {}…", "Restarting {}…", "Redémarrage de {}…", s.label));
             service::restart(&ctx.paths, &s)?;
             ctx.wake();
         }
     }
     Ok(())
+}
+
+/// Adds an extension as a job of its own, for an agent; the dialog has its own way.
+pub fn start_extension(ctx: &Ctx, job: String, php: String, ext: String) {
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut jobs = lock(&ctx.jobs);
+        if jobs.contains_key(&job) {
+            return;
+        }
+        let j = Job {
+            status: msg!("正在连接…", "Connecting…", "Connexion…"),
+            progress: -1.0,
+            can_cancel: true,
+            cancel: cancel.clone(),
+        };
+        jobs.insert(job.clone(), j);
+    }
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let r = install_extension(&ctx, &php, &ext, &cancel, &|line| {
+            if let Some(j) = lock(&ctx.jobs).get_mut(&job) {
+                j.status = line.to_string();
+            }
+        });
+        lock(&ctx.jobs).remove(&job);
+        on_ui(&ctx, |ctx, _, api| show_extensions(ctx, &api));
+        if !crate::agent::done(&job, &r) {
+            if let Err(e) = r {
+                fail(&ctx, &e);
+            }
+        }
+    });
 }
 
 fn show_extensions(ctx: &Ctx, api: &Api) {

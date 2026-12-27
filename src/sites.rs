@@ -76,7 +76,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     });
 }
 
-fn folder(ctx: &Ctx, name: &str) -> String {
+pub fn folder(ctx: &Ctx, name: &str) -> String {
     let dir = ctx.settings().website_dir(&ctx.paths);
     mserver_core::paths::slash(dir.join(name.trim()))
 }
@@ -122,6 +122,32 @@ pub fn menu() -> Vec<String> {
     ]
 }
 
+/// Removes a website's configuration, applies that, and frees its domains in the hosts file.
+pub fn delete_site(ctx: &Ctx, conf: &str) -> Result<()> {
+    let site = nginx::site(&ctx.paths, conf)?;
+    nginx::remove(&ctx.paths, conf)?;
+    app::on_ui(ctx, |ctx, _, _| reload(ctx));
+    app::reload_nginx(ctx)?;
+    if site.sync_hosts {
+        hosts::sync(&[], &nginx::unused(&ctx.paths, &site.domains()))?;
+    }
+    Ok(())
+}
+
+/// Where a browser finds the website.
+pub fn url(site: &Site, ssl: &Ssl) -> String {
+    let (scheme, port, usual) = match ssl.enabled && ssl.force {
+        true => ("https", ssl.port, 443),
+        false => ("http", site.port, 80),
+    };
+    let port = if port == usual {
+        String::new()
+    } else {
+        format!(":{port}")
+    };
+    format!("{scheme}://{}{port}/", site.name)
+}
+
 fn action(ctx: &Ctx, conf: String, i: i32) {
     if i == 6 {
         let text = msg!(
@@ -132,16 +158,7 @@ fn action(ctx: &Ctx, conf: String, i: i32) {
         );
         let ok = msg!("删除", "Delete", "Supprimer");
         return app::confirm(ctx, ok.clone(), text, ok, move |ctx| {
-            work(ctx, move |ctx| {
-                let site = nginx::site(&ctx.paths, &conf)?;
-                nginx::remove(&ctx.paths, &conf)?;
-                app::on_ui(ctx, |ctx, _, _| reload(ctx));
-                app::reload_nginx(ctx)?;
-                if site.sync_hosts {
-                    hosts::sync(&[], &nginx::unused(&ctx.paths, &site.domains()))?;
-                }
-                Ok(())
-            });
+            work(ctx, move |ctx| delete_site(ctx, &conf));
         });
     }
     work(ctx, move |ctx| {
@@ -149,19 +166,7 @@ fn action(ctx: &Ctx, conf: String, i: i32) {
         let site = nginx::site(p, &conf)?;
         let text = |f: PathBuf| app::open_text(ctx, &f);
         match i {
-            0 => {
-                let ssl = nginx::ssl(p, &conf)?;
-                let (scheme, port, usual) = match ssl.enabled && ssl.force {
-                    true => ("https", ssl.port, 443),
-                    false => ("http", site.port, 80),
-                };
-                let port = if port == usual {
-                    String::new()
-                } else {
-                    format!(":{port}")
-                };
-                sys::open(format!("{scheme}://{}{port}/", site.name))
-            }
+            0 => sys::open(url(&site, &nginx::ssl(p, &conf)?)),
             1 => sys::open(&site.root),
             2 => text(nginx::conf_path(p, &conf)),
             3 => text(nginx::rewrite_path(p, &conf)),
@@ -259,22 +264,29 @@ pub fn port(text: &str) -> Result<u16> {
         .with_context(|| msg!("端口无效：{}", "Invalid port: {}", "Port invalide : {}", text))
 }
 
+/// A website to save: a new one has no `conf` yet. Rewrite rules and HTTPS that are `None` stay
+/// as they are.
+pub struct SiteInput {
+    pub site: Site,
+    pub rewrite: Option<String>,
+    pub ssl: Option<Ssl>,
+}
+
 fn save(ctx: &Ctx) {
     let Some(ui) = ctx.ui.upgrade() else { return };
     let form = ui.global::<Api>().get_site();
     let mut versions = vec![String::new()];
     versions.extend(app::php_versions(ctx));
     dialog_work(ctx, move |ctx| {
-        let p = &ctx.paths;
         let old = match form.conf.as_str() {
             "" => None,
-            conf => Some(nginx::site(p, conf)?),
+            conf => Some(nginx::site(&ctx.paths, conf)?),
         };
         let php = match versions.get(form.php as usize) {
             Some(v) => v.clone(),
             None => old.as_ref().map(|o| o.php.clone()).unwrap_or_default(),
         };
-        let mut site = Site {
+        let site = Site {
             conf: form.conf.to_string(),
             name: form.name.trim().into(),
             aliases: form.aliases.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -284,9 +296,10 @@ fn save(ctx: &Ctx) {
             sync_hosts: form.sync_hosts,
             note: form.note.trim().into(),
         };
-        match &old {
-            None => site = nginx::add(p, &site)?,
-            Some(old) => {
+        // A new one is added with neither.
+        let (rewrite, ssl) = match old {
+            None => (None, None),
+            Some(_) => {
                 let ssl = Ssl {
                     enabled: form.ssl,
                     port: if form.ssl {
@@ -298,37 +311,54 @@ fn save(ctx: &Ctx) {
                     key: form.key.trim().into(),
                     force: form.force,
                 };
-                if site != *old {
-                    nginx::update(p, &site)?;
-                }
-                if form.rewrite != nginx::rewrite(p, &site.conf).as_str() {
-                    nginx::set_rewrite(p, &site.conf, &form.rewrite)?;
-                }
-                if ssl != nginx::ssl(p, &site.conf)? && (ssl.enabled || nginx::ssl(p, &site.conf)?.enabled) {
-                    nginx::set_ssl(p, &site.conf, &ssl)?;
-                }
+                (Some(form.rewrite.to_string()), Some(ssl))
             }
-        }
-        app::on_ui(ctx, |ctx, _, _| reload(ctx));
-        app::reload_nginx(ctx)?;
-        start_php(ctx, &site.php);
-
-        let before = old.filter(|o| o.sync_hosts).map(|o| o.domains()).unwrap_or_default();
-        let after = if site.sync_hosts { site.domains() } else { vec![] };
-        let gone: Vec<String> = before.iter().filter(|d| !after.contains(d)).cloned().collect();
-        let new: Vec<String> = after.into_iter().filter(|d| !before.contains(d)).collect();
-        let gone = nginx::unused(p, &gone);
-        if !new.is_empty() || !gone.is_empty() {
-            hosts::sync(&new, &gone).with_context(|| {
-                msg!(
-                    "网站已保存，但 hosts 没有更新",
-                    "The website is saved, but the hosts file was not updated",
-                    "Le site est enregistré, mais le fichier hosts n'a pas été mis à jour"
-                )
-            })?;
-        }
-        Ok(())
+        };
+        save_site(ctx, SiteInput { site, rewrite, ssl }).map(|_| ())
     });
+}
+
+/// Adds or changes a website, applies it, and keeps the hosts file in step.
+pub fn save_site(ctx: &Ctx, input: SiteInput) -> Result<Site> {
+    let p = &ctx.paths;
+    let SiteInput { mut site, rewrite, ssl } = input;
+    let old = match site.conf.as_str() {
+        "" => None,
+        conf => Some(nginx::site(p, conf)?),
+    };
+    match &old {
+        None => site = nginx::add(p, &site)?,
+        Some(old) if site != *old => nginx::update(p, &site)?,
+        Some(_) => {}
+    }
+    if let Some(text) = rewrite.filter(|t| *t != nginx::rewrite(p, &site.conf)) {
+        nginx::set_rewrite(p, &site.conf, &text)?;
+    }
+    if let Some(ssl) = ssl {
+        let now = nginx::ssl(p, &site.conf)?;
+        if ssl != now && (ssl.enabled || now.enabled) {
+            nginx::set_ssl(p, &site.conf, &ssl)?;
+        }
+    }
+    app::on_ui(ctx, |ctx, _, _| reload(ctx));
+    app::reload_nginx(ctx)?;
+    start_php(ctx, &site.php);
+
+    let before = old.filter(|o| o.sync_hosts).map(|o| o.domains()).unwrap_or_default();
+    let after = if site.sync_hosts { site.domains() } else { vec![] };
+    let gone: Vec<String> = before.iter().filter(|d| !after.contains(d)).cloned().collect();
+    let new: Vec<String> = after.into_iter().filter(|d| !before.contains(d)).collect();
+    let gone = nginx::unused(p, &gone);
+    if !new.is_empty() || !gone.is_empty() {
+        hosts::sync(&new, &gone).with_context(|| {
+            msg!(
+                "网站已保存，但 hosts 没有更新",
+                "The website is saved, but the hosts file was not updated",
+                "Le site est enregistré, mais le fichier hosts n'a pas été mis à jour"
+            )
+        })?;
+    }
+    Ok(site)
 }
 
 /// A site that moves to a version nobody used before needs that PHP while Nginx runs.
