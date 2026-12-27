@@ -480,6 +480,9 @@ msgstr "已停止"
 msgid "System"
 msgstr "系统"
 
+msgid "Task board for coding assistants, over MCP; needs Node.js"
+msgstr "编码 AI 用的任务看板，通过 MCP 接入；需要 Node.js"
+
 msgid "Terminals do not use these versions yet. MServer's bin folder has to be on your PATH."
 msgstr "终端还没有使用这些版本，需要先把 MServer 的 bin 目录加入 PATH。"
 

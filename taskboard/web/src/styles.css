@@ -1,0 +1,230 @@
+/*
+  TaskBoard 视觉方向 v4 ——「柔和 · 便当格」
+  浅灰底 + 大圆角白卡 + 柔影；三列淡彩：待办淡紫 / 进行中蜜桃 / 完成薄荷；主色紫。浅色为基础，深色跟随系统覆盖。
+  状态语言：圆形状态图标（StatusIcon）。字体：Plus Jakarta Sans + 系统中文；等宽只用于 ID / 代码 / 计数。
+  纪律：表面一律纯色（无渐变、光晕、颗粒）；hover 150ms 仅色彩/阴影；正文与状态色对比 ≥ 4.5:1；reduced-motion 全关。
+*/
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f6;
+  --panel: #ffffff;
+  --card: #ffffff;
+  --card-hover: #fafafc;
+  --line: #e7e7ee;
+  --line-strong: #d6d6e0;
+  --ink: #1d1d26;
+  --ink-2: #5c5c70;
+  --ink-3: #74748a;
+  --accent: #6e56cf;
+  --accent-ink: #ffffff;
+  --accent-soft: #eeebfb;
+  --todo: #6b6b85;
+  --todo-soft: #eeecf9;
+  --doing: #a8501a;
+  --doing-soft: #fcebdd;
+  --done: #1f7a54;
+  --done-soft: #e1f3ea;
+  --danger: #d93a40;
+  --p-high: #d93a40;
+  --p-medium: #3f63c7;
+  --p-low: #72728a;
+  --col-todo: #eeecf9;
+  --col-doing: #fcefe4;
+  --col-done: #e7f4ed;
+  --field: #ffffff;
+  --track: #ededf2;
+  --thumb: #ffffff;
+  --hover: rgba(29, 29, 38, 0.045);
+  --shadow-1: 0 1px 2px rgba(29, 29, 38, 0.05), 0 2px 8px -3px rgba(29, 29, 38, 0.07);
+  --shadow-hover: 0 2px 4px rgba(29, 29, 38, 0.05), 0 10px 22px -8px rgba(29, 29, 38, 0.16);
+  --shadow-2: 0 2px 6px rgba(29, 29, 38, 0.05), 0 18px 40px -12px rgba(29, 29, 38, 0.22);
+  --overlay: rgba(29, 29, 38, 0.32);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121217;
+    --panel: #17171d;
+    --card: #1d1d24;
+    --card-hover: #23232b;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --ink: #ececf2;
+    --ink-2: #a9a9b8;
+    --ink-3: #8b8ba0;
+    --accent: #9b87f5;
+    --accent-ink: #16121f;
+    --accent-soft: rgba(155, 135, 245, 0.16);
+    --todo: #a3a0c2;
+    --todo-soft: rgba(163, 160, 194, 0.12);
+    --doing: #f0a15c;
+    --doing-soft: rgba(240, 161, 92, 0.14);
+    --done: #5bd39a;
+    --done-soft: rgba(91, 211, 154, 0.13);
+    --danger: #ff7a80;
+    --p-high: #ff7a80;
+    --p-medium: #8aa6f5;
+    --p-low: #9696aa;
+    --col-todo: rgba(155, 135, 245, 0.06);
+    --col-doing: rgba(240, 161, 92, 0.07);
+    --col-done: rgba(91, 211, 154, 0.06);
+    --field: rgba(255, 255, 255, 0.03);
+    --track: rgba(255, 255, 255, 0.06);
+    --thumb: #31313c;
+    --hover: rgba(255, 255, 255, 0.05);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-hover: 0 10px 26px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --shadow-2: 0 20px 48px -14px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --overlay: rgba(5, 5, 8, 0.6);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-todo: var(--todo);
+  --color-todo-soft: var(--todo-soft);
+  --color-doing: var(--doing);
+  --color-doing-soft: var(--doing-soft);
+  --color-done: var(--done);
+  --color-done-soft: var(--done-soft);
+  --color-danger: var(--danger);
+  --color-p-high: var(--p-high);
+  --color-p-medium: var(--p-medium);
+  --color-p-low: var(--p-low);
+  --color-field: var(--field);
+  --color-track: var(--track);
+  --color-hover: var(--hover);
+  --font-sans: "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-panel: 20px;
+  --color-col-todo: var(--col-todo);
+  --color-col-doing: var(--col-doing);
+  --color-col-done: var(--col-done);
+  --shadow-1: var(--shadow-1);
+  --shadow-2: var(--shadow-2);
+  --shadow-hover: var(--shadow-hover);
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --animate-card-in: card-in 320ms var(--ease-out-quart) both;
+  --animate-fade-in: fade-in 150ms var(--ease-out-quart) both;
+  --animate-sheet-in: sheet-in 220ms var(--ease-out-quart) both;
+  --animate-check: check 260ms var(--ease-out-quart) both;
+}
+
+@keyframes card-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes check { 0% { transform: scale(0.85); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+/* 基础层放进 @layer base：工具类（outline-none、rounded-*）才能覆盖它们 */
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background-color: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+  }
+  :focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 75%, transparent); outline-offset: 2px; }
+  ::selection { background: var(--accent-soft); }
+  button, [role="button"], a, label[for], select, summary { cursor: pointer; }
+  button:disabled { cursor: default; }
+  /* 细滚动条：悬停才出现 */
+  * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  *:hover { scrollbar-color: var(--line-strong) transparent; }
+}
+
+/* 子任务勾选：划线 */
+@layer components {
+  .strike { background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-size: 0% 1px; background-position: 0 58%; transition: background-size 200ms var(--ease-out-quart), color 200ms; }
+  .strike[data-done="true"] { background-size: 100% 1px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Markdown 渲染（备注预览） */
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md pre, .md blockquote, .md table { margin: 0.5em 0; }
+.md h1, .md h2, .md h3, .md h4 { margin: 1em 0 0.4em; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+.md h1 { font-size: 1.25em; } .md h2 { font-size: 1.12em; } .md h3 { font-size: 1.04em; } .md h4 { font-size: 1em; }
+.md ul, .md ol { padding-left: 1.4em; } .md ul { list-style: disc; } .md ol { list-style: decimal; }
+.md li { margin: 0.15em 0; } .md li > p { margin: 0; }
+.md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; display: flex; gap: 0.5em; align-items: baseline; }
+.md input[type="checkbox"] { accent-color: var(--done); margin: 0; position: relative; top: 1px; }
+.md code { font-family: var(--font-mono); font-size: 0.9em; background: var(--line); padding: 0.1em 0.35em; border-radius: 4px; }
+.md pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.7em 0.9em; overflow-x: auto; }
+.md pre code { background: none; padding: 0; font-size: 0.86em; }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.md blockquote { border-left: 2px solid var(--line-strong); padding-left: 0.9em; color: var(--ink-2); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+.md table { border-collapse: collapse; font-size: 0.92em; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--line); padding: 0.3em 0.6em; text-align: left; }
+.md th { background: var(--panel); font-weight: 500; }
+.md strong { font-weight: 600; color: var(--ink); }
+
+/* TipTap 编辑区 */
+.rich-editor { caret-color: var(--accent); }
+.rich-editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--ink-3); pointer-events: none; float: left; height: 0; }
+.rich-editor ul[data-type="taskList"] { list-style: none; padding-left: 0.2em; }
+.rich-editor ul[data-type="taskList"] li { display: flex; gap: 0.55em; align-items: flex-start; }
+.rich-editor ul[data-type="taskList"] li > label { flex: 0 0 auto; margin-top: 0.3em; user-select: none; }
+.rich-editor ul[data-type="taskList"] li > div { flex: 1 1 auto; min-width: 0; }
+.rich-editor ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.rich-editor img { max-width: 100%; border-radius: 8px; display: block; margin: 0.5em 0; cursor: zoom-in; transition: filter 150ms; }
+.rich-editor img:hover { filter: brightness(1.06); }
+.rich-editor img.ProseMirror-selectednode, .rich-editor .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.rich-editor table { table-layout: fixed; width: 100%; display: table; }
+.rich-editor td, .rich-editor th { position: relative; min-width: 3em; vertical-align: top; }
+.rich-editor td > p, .rich-editor th > p { margin: 0; }
+.rich-editor .selectedCell::after { content: ''; position: absolute; inset: 0; background: var(--accent-soft); pointer-events: none; }
+.rich-editor mark { background: var(--doing-soft); color: inherit; padding: 0.05em 0.2em; border-radius: 3px; }
+.rich-editor hr.ProseMirror-selectednode { border-top-color: var(--accent); }
+.rich-editor .ProseMirror-gapcursor:after { border-top-color: var(--ink); }
+
+/* ---------- 材质层：组件类放进 @layer components，调用方写的工具类（bg-*、border-*）可以覆盖它们 ---------- */
+@layer components {
+.surface { background: var(--card); border: 1px solid color-mix(in oklab, var(--line) 75%, transparent); box-shadow: var(--shadow-1); }
+.surface-hover { transition: border-color 150ms, box-shadow 150ms; }
+.surface-hover:hover { border-color: var(--line-strong); box-shadow: var(--shadow-hover); }
+.surface-selected, .surface-selected:hover { border-color: color-mix(in oklab, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-1); }
+.track { background: var(--track); }
+.thumb { background: var(--thumb); box-shadow: var(--shadow-1); }
+.field { background: var(--field); }
+/* 聚焦光环；边框变色由组件自己的 focus:border-accent/50 给（工具类层级更高，这里写了也会被 border-line 盖掉） */
+.field:focus-visible, .field:focus-within, .field[data-state="open"] { outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
+/* 滚动列表底部渐隐：下面还有内容时加上（useMoreBelow），滚到底就去掉 */
+.fade-end { mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
+/* 弹出层（下拉、浮层）：卡片表面 + 进场 */
+.popover { background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-2); animation: pop-in 140ms var(--ease-out-quart) both; }
+.btn-primary { background: var(--accent); transition: background-color 150ms, transform 150ms; }
+/* 浅色往墨色压暗、深色往墨色提亮：同一句在两套主题里都是「按下去更实」 */
+.btn-primary:hover { background: color-mix(in oklab, var(--accent) 88%, var(--ink)); }
+/* 不可用的主按钮：退成淡主色，避免看起来像「能点但很淡」 */
+.btn-primary:disabled { background: color-mix(in oklab, var(--accent) 18%, var(--bg)); }
+.hairline-b { border-bottom: 1px solid var(--line); }
+
+/* 进场错落（首屏 / 新卡片） */
+.stagger > * { animation: card-in 360ms var(--ease-out-quart) both; }
+.stagger > *:nth-child(2) { animation-delay: 30ms; } .stagger > *:nth-child(3) { animation-delay: 60ms; } .stagger > *:nth-child(4) { animation-delay: 90ms; }
+.stagger > *:nth-child(5) { animation-delay: 120ms; } .stagger > *:nth-child(6) { animation-delay: 150ms; } .stagger > *:nth-child(7) { animation-delay: 180ms; }
+.stagger > *:nth-child(n+8) { animation-delay: 210ms; }
+}

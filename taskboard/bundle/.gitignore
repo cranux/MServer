@@ -1,0 +1,3 @@
+# Made by `pnpm bundle`; build.rs puts the one for its system into MServer.
+*
+!.gitignore

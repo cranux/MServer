@@ -281,6 +281,41 @@ pub fn suggest(paths: &Paths, dir: &Path) -> Option<String> {
     own.or_else(|| find(&c.global)).or_else(|| find("node"))
 }
 
+/// The Node for a program that is not in a project: the global one if it is new enough, else the
+/// newest there is. MServer's own come first, as they do not change by themselves, and the
+/// launchers of version managers last, as what they start depends on more than MServer knows.
+pub fn at_least(paths: &Paths, major: u32) -> Option<PathBuf> {
+    let c = config(paths).unwrap_or_default();
+    let fits = |v: &str| choose::parse_version(v).is_some_and(|p| p[0] >= major);
+    let root = paths.root();
+    let global = (!c.global.is_empty())
+        .then(|| choose::find(root, &c, &c.global))
+        .flatten();
+    let own = || {
+        installed(paths)
+            .into_iter()
+            .find(|v| fits(v))
+            .and_then(|v| choose::find(root, &c, &v))
+    };
+    let mut others: Vec<&Other> = c
+        .others
+        .iter()
+        .filter(|o| fits(&o.version) && o.program().is_file())
+        .collect();
+    let real = |o: &Other| {
+        let program = o.program().canonicalize().unwrap_or_default();
+        program
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case(choose::exe_name("node")))
+    };
+    others.sort_by_key(|o| std::cmp::Reverse((real(o), choose::parse_version(&o.version))));
+    global
+        .filter(|n| fits(&n.version))
+        .or_else(own)
+        .map(|n| n.commands.join(choose::exe_name("node")))
+        .or_else(|| others.first().map(|o| o.program()))
+}
+
 /// Whether MServer decides about any Node, so that its launchers are needed.
 pub fn in_use(paths: &Paths) -> bool {
     !installed(paths).is_empty() || config(paths).is_ok_and(|c| c.chosen_folders().next().is_some())
@@ -363,6 +398,75 @@ mod tests {
         ] {
             assert_eq!(matching(spec, &have).as_deref(), want, "{spec}");
         }
+    }
+
+    #[test]
+    fn a_node_that_is_new_enough() {
+        let root = std::env::temp_dir().join(format!("mserver-at-least-{}", std::process::id()));
+        let paths = Paths::new(root.join("data"));
+        let program = |dir: &Path| dir.join(exe_name("node"));
+        let make = |dir: &Path| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(program(dir), "").unwrap();
+        };
+        let own = |v: &str| command_dir(&home(&paths, v));
+        let conf = |c: &Config| {
+            std::fs::create_dir_all(paths.root()).unwrap();
+            std::fs::write(conf_file(paths.root()), c.text()).unwrap();
+        };
+        let other = |name: &str, version: &str| Other {
+            dir: root.join(name),
+            version: version.into(),
+            stamp: String::new(),
+        };
+        assert_eq!(at_least(&paths, 22), None);
+
+        // Others: only those that are new enough and still there; the newest of them.
+        for name in ["old", "good", "better"] {
+            make(&root.join(name));
+        }
+        let mut c = Config {
+            others: vec![
+                other("old", "20.9.0"),
+                other("good", "22.1.0"),
+                other("better", "24.0.1"),
+                other("gone", "26.0.0"),
+            ],
+            ..Default::default()
+        };
+        conf(&c);
+        assert_eq!(at_least(&paths, 22), Some(program(&root.join("better"))));
+
+        #[cfg(unix)]
+        {
+            let manager = root.join("manager");
+            std::fs::create_dir_all(&manager).unwrap();
+            std::fs::write(manager.join("vp"), "").unwrap();
+            std::os::unix::fs::symlink("vp", manager.join("node")).unwrap();
+            c.others.push(other("manager", "26.0.0"));
+            conf(&c);
+            assert_eq!(at_least(&paths, 22), Some(program(&root.join("better"))));
+            assert_eq!(at_least(&paths, 25), Some(program(&manager)), "better than none");
+        }
+
+        // MServer's own come before those.
+        make(&own("18.20.8"));
+        assert_eq!(at_least(&paths, 22), Some(program(&root.join("better"))));
+        make(&own("22.3.1"));
+        make(&own("23.0.0"));
+        assert_eq!(at_least(&paths, 22), Some(program(&own("23.0.0"))));
+
+        // The global one before all, unless it is too old.
+        c.global = "22.3.1".into();
+        conf(&c);
+        assert_eq!(at_least(&paths, 22), Some(program(&own("22.3.1"))));
+        c.global = root.join("good").display().to_string();
+        conf(&c);
+        assert_eq!(at_least(&paths, 22), Some(program(&root.join("good"))));
+        c.global = "18.20.8".into();
+        conf(&c);
+        assert_eq!(at_least(&paths, 22), Some(program(&own("23.0.0"))));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// An absolute path on either system.

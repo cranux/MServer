@@ -1,4 +1,4 @@
-//! Compiles the launcher in `shim`, which becomes part of the program.
+//! Compiles the launcher in `shim`, which becomes part of the program, as does TaskBoard.
 
 use std::env::var;
 use std::process::Command;
@@ -13,6 +13,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
     let out = std::path::Path::new(&var("OUT_DIR").unwrap()).join("shim.bin");
     let target = var("TARGET").unwrap();
+    taskboard(&target);
     let mut c = Command::new(var("RUSTC").unwrap());
     c.args(["shim/main.rs", "--edition=2021", "--crate-name=mserver_shim"])
         .args(["-Copt-level=s", "-Cpanic=abort", "-Cstrip=symbols", "-Clto=fat"])
@@ -38,4 +39,23 @@ fn main() {
         );
         std::fs::write(&out, []).unwrap();
     }
+}
+
+/// Takes along what `pnpm bundle` made in `taskboard`. Without it, the program has no TaskBoard, so
+/// that working on the rest needs neither Node nor pnpm.
+fn taskboard(target: &str) {
+    let folder = "../../taskboard/bundle";
+    println!("cargo:rerun-if-changed={folder}");
+    let system = match target {
+        "aarch64-apple-darwin" => "darwin-arm64",
+        "x86_64-apple-darwin" => "darwin-x64",
+        t if t.starts_with("x86_64-pc-windows") => "win32-x64",
+        _ => "",
+    };
+    let bundle = std::fs::read(format!("{folder}/{system}.zip")).unwrap_or_default();
+    if bundle.is_empty() {
+        println!("cargo:warning=TaskBoard is missing from this build; `pnpm --dir taskboard bundle` makes it");
+    }
+    let out = std::path::Path::new(&var("OUT_DIR").unwrap()).join("taskboard.zip");
+    std::fs::write(out, bundle).unwrap();
 }

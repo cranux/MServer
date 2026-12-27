@@ -2,7 +2,7 @@
 
 use crate::paths::slash;
 use crate::service::Service;
-use crate::{sys, Paths};
+use crate::{sys, taskboard, Paths};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -21,6 +21,8 @@ pub enum Source {
     Files(String, &'static [(&'static str, &'static str)]),
     /// Homebrew formula, for software with no official macOS build.
     Brew(String),
+    /// Part of MServer itself.
+    Included,
 }
 
 #[derive(Clone, Debug)]
@@ -87,11 +89,22 @@ fn urls(list: &[&str]) -> Source {
 }
 
 pub fn all() -> Vec<App> {
-    if cfg!(windows) {
+    let mut v = if cfg!(windows) {
         windows()
     } else {
         macos(cfg!(target_arch = "aarch64"), sys::macos_version())
+    };
+    if taskboard::included() {
+        v.push(app(
+            taskboard::NAME,
+            Kind::Server,
+            "taskboard",
+            "",
+            "",
+            Source::Included,
+        ));
     }
+    v
 }
 
 pub fn find(name: &str) -> Option<App> {
@@ -348,7 +361,7 @@ impl App {
 
     pub fn install_dir(&self, paths: &Paths) -> PathBuf {
         match &self.source {
-            Source::Urls(_) | Source::Files(..) => paths.type_dir(self.kind).join(&self.dir),
+            Source::Urls(_) | Source::Files(..) | Source::Included => paths.type_dir(self.kind).join(&self.dir),
             Source::Brew(formula) => {
                 let short = formula.rsplit('/').next().unwrap_or(formula);
                 sys::brew_prefix().join("opt").join(short)
@@ -399,6 +412,9 @@ impl App {
             return None;
         }
         let dir = self.install_dir(paths);
+        if matches!(self.source, Source::Included) {
+            return Some(taskboard::service(paths, dir));
+        }
         let etc = self.etc_dir(paths);
         let win = cfg!(windows);
         let mut s = Service {

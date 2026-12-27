@@ -3,7 +3,7 @@
 #[cfg(windows)]
 use crate::redis;
 use crate::settings::SITE_PHP;
-use crate::{custom, mongodb, nginx, sys, Kind, Paths, Settings};
+use crate::{custom, mongodb, nginx, sys, taskboard, Kind, Paths, Settings};
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
@@ -29,6 +29,9 @@ pub struct Service {
     pub port: Option<u16>,
     /// Several services share one program (for example `node`), so the port tells them apart.
     pub by_port: bool,
+    /// What the program, an interpreter, runs. This tells the service, whichever copy or version
+    /// of the interpreter it was started with, and also after its port was changed.
+    pub script: Option<PathBuf>,
     /// Config and log files to offer: file name, path.
     pub files: Vec<(String, PathBuf)>,
     /// Someone else's database: better left running than ended by force.
@@ -51,6 +54,7 @@ impl Default for Service {
             env: vec![],
             port: None,
             by_port: false,
+            script: None,
             files: vec![],
             keeps_data: false,
         }
@@ -110,7 +114,7 @@ pub fn find(paths: &Paths, name: &str) -> Option<Service> {
 pub fn pids(services: &[Service]) -> Vec<Option<u32>> {
     let names: Vec<String> = services.iter().filter_map(|s| file_name(&s.exe)).collect();
     let procs = sys::processes(&|n| names.iter().any(|x| x.eq_ignore_ascii_case(n)));
-    let ports = if services.iter().any(|s| s.by_port) {
+    let ports = if services.iter().any(|s| s.by_port || s.script.is_some()) {
         sys::listeners()
     } else {
         vec![]
@@ -118,6 +122,13 @@ pub fn pids(services: &[Service]) -> Vec<Option<u32>> {
     services
         .iter()
         .map(|s| {
+            if let Some(script) = &s.script {
+                // Not by the program's name: a version manager's `node` only starts the real one.
+                let mut pids: Vec<u32> = ports.iter().map(|l| l.pid).collect();
+                pids.sort_unstable();
+                pids.dedup();
+                return pids.into_iter().find(|pid| runs(*pid, script));
+            }
             let exe = real(&s.exe);
             let mine: Vec<_> = procs.iter().filter(|p| sys::same_path(&p.path, &exe)).collect();
             if s.by_port {
@@ -133,6 +144,11 @@ pub fn pids(services: &[Service]) -> Vec<Option<u32>> {
                 .map(|p| p.pid)
         })
         .collect()
+}
+
+/// Whether this process was told to run the script.
+fn runs(pid: u32, script: &Path) -> bool {
+    sys::started_with(pid).is_some_and(|(args, _)| args.iter().any(|a| sys::same_path(Path::new(a), script)))
 }
 
 pub fn pid(s: &Service) -> Option<u32> {
@@ -213,6 +229,13 @@ pub fn start(paths: &Paths, s: &Service) -> Result<()> {
     if pid(s).is_some() {
         return Ok(());
     }
+    let prepared;
+    let s = if taskboard::is(s) {
+        prepared = taskboard::prepare(paths, s)?;
+        &prepared
+    } else {
+        s
+    };
     let program = s.control.as_ref().unwrap_or(&s.exe);
     if !program.exists() {
         bail!(

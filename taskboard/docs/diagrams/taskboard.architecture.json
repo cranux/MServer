@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "TaskBoard 架构",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "viewBox": [1300, 720],
+    "views": [
+      { "id": "ai-path", "label": "AI 这条路", "focus": ["mcpClient", "mcpLayer", "service", "store", "db"], "note": "MCP 客户端只经 MCP 进来：九个工具，看不到任务来源与内部字段。" },
+      { "id": "human-path", "label": "人这条路", "focus": ["browser", "httpLayer", "service", "files"], "note": "网页走 REST 拿数据、传文件，走 SSE 收变更；文件用凭证 URL 直接打开。" },
+      { "id": "files-path", "label": "文件从哪来到哪去", "focus": ["httpLayer", "mcpLayer", "service", "store", "files"], "note": "四个入口都汇到 FileService：归属键、50MB 上限、回收顺序只有这一处。" },
+      { "id": "integration", "label": "云效集成", "focus": ["yunxiao", "yxAdapter", "service", "logic", "files"], "note": "人触发的单向拉取：描述转 Markdown，图片附件落到本地，之后不再依赖云效。" }
+    ]
+  },
+  "components": [
+    { "id": "mcpClient", "type": "external", "label": "MCP 客户端", "sublabel": "MCP 客户端", "tag": "mcpToken", "pos": [50, 120], "size": [175, 72] },
+    { "id": "browser", "type": "frontend", "label": "看板网页", "sublabel": "React 19 + Vite", "tag": "token", "pos": [50, 330], "size": [175, 72] },
+    { "id": "yunxiao", "type": "cloud", "label": "阿里云效 OpenAPI", "sublabel": "工作项 · 附件", "pos": [50, 545], "size": [185, 72] },
+    { "id": "mcpLayer", "type": "backend", "label": "MCP 工具层", "sublabel": "/mcp · 9 个工具", "pos": [295, 120], "size": [185, 72] },
+    { "id": "httpLayer", "type": "backend", "label": "HTTP 层", "sublabel": "REST · SSE · 文件 · 静态", "pos": [295, 330], "size": [185, 72] },
+    { "id": "yxAdapter", "type": "backend", "label": "云效适配器", "sublabel": "只做 HTTP，无业务", "pos": [295, 545], "size": [185, 72] },
+    { "id": "service", "type": "backend", "label": "业务层 Service", "sublabel": "Task · Project · File", "tag": "唯一写库入口", "pos": [555, 315], "size": [195, 92] },
+    { "id": "logic", "type": "backend", "label": "逻辑层 纯函数", "sublabel": "状态推导 · 文件规则 · 富文本", "pos": [555, 545], "size": [195, 72] },
+    { "id": "store", "type": "backend", "label": "Store · Blobs", "sublabel": "原子 CRUD · 文件字节", "pos": [815, 315], "size": [185, 92] },
+    { "id": "db", "type": "database", "label": "SQLite", "sublabel": "data/taskboard.db", "pos": [1065, 235], "size": [180, 72] },
+    { "id": "files", "type": "database", "label": "本地文件", "sublabel": "data/files/<id>.<ext>", "pos": [1065, 425], "size": [180, 72] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "单进程 · Node + Hono · 默认只监听 127.0.0.1:3777", "wraps": ["mcpLayer", "httpLayer", "yxAdapter", "service", "logic", "store"] },
+    { "kind": "security-group", "label": "双 token：token → /api，mcpToken → /mcp", "wraps": ["mcpLayer", "httpLayer"] }
+  ],
+  "connections": [
+    { "id": "mcp-client-mcp", "from": "mcpClient", "to": "mcpLayer", "label": "Streamable HTTP", "variant": "emphasis", "labelDy": 60 },
+    { "id": "browser-rest", "from": "browser", "to": "httpLayer", "label": "REST · 上传" },
+    { "id": "sse-push", "from": "httpLayer", "to": "browser", "label": "SSE 推送 · 文件下载", "variant": "dashed", "labelDy": -38 },
+    { "id": "mcp-service", "from": "mcpLayer", "to": "service", "label": "用户层一行调用业务层" },
+    { "id": "http-service", "from": "httpLayer", "to": "service" },
+    { "id": "service-logic", "from": "service", "to": "logic", "label": "取数后交给纯函数算", "labelDy": 24 },
+    { "id": "service-store", "from": "service", "to": "store", "label": "读写" },
+    { "id": "store-db", "from": "store", "to": "db", "label": "SQL" },
+    { "id": "store-files", "from": "store", "to": "files", "label": "文件字节", "variant": "dashed", "labelDy": 16 },
+    { "id": "service-yx", "from": "service", "to": "yxAdapter", "label": "同步：人触发" },
+    { "id": "yx-cloud", "from": "yxAdapter", "to": "yunxiao", "label": "单向拉取未完成工作项", "variant": "dashed", "labelDy": 60 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "两个入口", "items": [
+      "MCP 客户端只经 MCP：建任务、改状态、读全文、读文件",
+      "网页经 REST + SSE：AI 改动 1 秒内出现在看板",
+      "两把 token 互不通用；服务只监听本机，公网经反代"
+    ] },
+    { "dot": "emerald", "title": "文件只有一套规则", "items": [
+      "网页附件区 / 编辑器粘贴 / REST / MCP 上传都汇到 FileService",
+      "归属键 ownerKey = external_id ?? id，云效数据无需迁移",
+      "删任务、删项目：事务内删行，提交后清磁盘"
+    ] },
+    { "dot": "amber", "title": "AI 怎么看图", "items": [
+      "本机：get_task 给绝对路径，AI 直接读文件，不做 OCR",
+      "远程（publicUrl）：给公网地址，AI 用 read_file 取回 ≤5MB 图片",
+      "upload_file 只在本机模式提供，远程不注册"
+    ] }
+  ]
+}

@@ -11,6 +11,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 - **Node.js**：同时安装多个版本，设一个全局版本，也可以给每个项目指定版本；进入目录后 `node`、`npm`、`npx` 自动切换
 - **Python**：通过 [uv](https://docs.astral.sh/uv/) 安装多个版本，已经用 uv 装好的直接列出来；全局版本和项目版本写在 uv 自己的文件里，和直接用 uv 完全一致；也能新建、选用和删除 conda 环境
 - **Java**：通过 conda 安装多个版本（OpenJDK），电脑上已有的 Java 也能选用；设一个全局版本，也可以给每个项目指定版本，`java`、`javac` 等命令自动切换
+- **TaskBoard**：给编码 AI 用的任务看板，AI 通过 MCP 建任务、改状态，你在浏览器里查看和调整；随 MServer 附带，安装时不用下载
 - **本机软件**：自动找出电脑上已经安装的 Nginx、Apache、MySQL、MariaDB、PostgreSQL、Redis、MongoDB、Memcached，以及 Node、Python、Go、Rust、Java、PHP 等；服务可以直接启动、停止、重启。Mac 上包括 Homebrew 安装的软件，按用途分组（数据库、语言、开发工具、网络、音视频等），每组可以折叠，并通过 Homebrew 升级；随其他软件一起装上的单独放在最后一组
 - **自定义程序**：把已有的服务、PHP、工具加进来，带 PHP / MySQL / PostgreSQL / Node 模板
 - **工具**：编辑 hosts、重设 MySQL 密码、查看并结束占用端口的程序
@@ -39,6 +40,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 | Redis | 6379 |
 | MongoDB | 27017，初始没有密码，只接受本机连接 |
 | Memcached | 11211，没有密码，只接受本机连接，缓存 64 MB |
+| TaskBoard | 3777，只接受本机连接，网页和 MCP 各用一个 token |
 
 端口在各自的配置文件里修改。端口被占用时会显示是哪个程序，由你决定是否结束它。
 
@@ -49,6 +51,18 @@ MongoDB 用官方安装包；Intel 和 AMD 处理器要支持 AVX（2011 年以�
 Memcached 没有官方的 Windows 版本，用的是 [nono303/memcached](https://github.com/nono303/memcached) 的编译版，下载后会核对校验值；macOS 上通过 Homebrew 安装。它本身没有配置文件，启动参数写在 MServer 生成的 `memcached.conf` 里，一行一个，改完重启生效。
 
 Windows 上的 Swoole 扩展支持 PHP 8.2–8.5，更早的 PHP 没有官方的 Windows 版本。Swoole 服务要在终端里用 `php` 命令运行，不经过 Nginx 的 PHP。
+
+### TaskBoard
+
+在「软件」页安装，在「服务」页启动，然后点「打开」，会用浏览器打开看板并自动登录。它需要 Node.js 22 或更高版本：优先用全局版本，其次是 MServer 安装的最新版本，最后是电脑上原有的；都没有时，先到「Node.js」页安装一个。
+
+让编码 AI 接入时，在支持 MCP 的客户端里填 `http://127.0.0.1:3777/mcp`，请求头填 `Authorization: Bearer <mcpToken>`。`mcpToken` 在 `config.json` 里，点服务卡片上的文件夹图标就能打开它。
+
+- 任务、附件和配置都在数据目录的 `taskboard` 里，卸载时保留。备份或换电脑时复制这个目录即可。
+- 以前单独运行过 TaskBoard 的，先停掉它，把它的 `data` 目录里的内容复制到数据目录的 `taskboard`，再从 MServer 启动；token 和端口不变，浏览器和 AI 的设置都不用改。
+- 更新 MServer 后，重启 TaskBoard 就会用上新版本。
+
+看板的用法、MCP 工具、云盘备份和云效同步见 [taskboard/README.md](taskboard/README.md)。
 
 ### Node 版本
 
@@ -134,13 +148,16 @@ Windows 的路径不能超过 260 个字符，而 Java 的软件包里有很长�
 需要 [Rust](https://rustup.rs)。Windows 上还需要 Visual Studio 的 C++ 生成工具；或者用 MinGW，把 [w64devkit](https://github.com/skeeto/w64devkit) 解压到 `.toolchain/`，然后先执行 `. scripts/env.sh`。
 
 ```sh
+sh scripts/bundle-taskboard.sh   # 可选：打包 TaskBoard，需要 Node 22.12 以上
 cargo build --release            # target/release/mserver
 pwsh scripts/package-windows.ps1 # Windows：dist 里的安装程序，需要 Inno Setup
 sh scripts/bundle-macos.sh       # macOS：dist 里的 dmg
 cargo test --workspace
 ```
 
-`crates/core/examples/e2e.rs` 用真实安装包测试 Nginx、PHP、MySQL 和 Redis，`mongodb.rs` 测试 MongoDB 和 Swoole，`memcached.rs` 测试 Memcached 和它的 PHP 扩展，`python.rs` 测试 uv 和 Python 版本切换，`conda.rs` 测试 conda 环境和 Java 版本切换，`local.rs` 测试 Node 版本切换和本机软件的启停，用法见文件开头。
+没有先打包 TaskBoard 时照样能编译，只是编译出来的 MServer 里没有它。两个打包脚本会自动先打包它。
+
+`crates/core/examples/e2e.rs` 用真实安装包测试 Nginx、PHP、MySQL 和 Redis，`mongodb.rs` 测试 MongoDB 和 Swoole，`memcached.rs` 测试 Memcached 和它的 PHP 扩展，`python.rs` 测试 uv 和 Python 版本切换，`conda.rs` 测试 conda 环境和 Java 版本切换，`taskboard.rs` 测试 TaskBoard 的安装、启动、接口和更新，`local.rs` 测试 Node 版本切换和本机软件的启停，用法见文件开头。
 
 ## 发布
 
@@ -161,6 +178,7 @@ git push origin v0.3.0
 |---|---|
 | `crates/core` | 全部逻辑，不含界面：软件目录、下载安装、配置生成、进程管理 |
 | `crates/core/shim` | `node`、`npm`、`python`、`pip`、`java` 等命令的启动器，按当前目录选择版本；编译时嵌入主程序 |
+| `taskboard` | TaskBoard 的源码（TypeScript、React），打包后在编译时嵌入主程序 |
 | `src` | 界面与逻辑之间的连接，每个页面一个文件 |
 | `src/agent` | AI 助手的接口：MCP（本机 HTTP 和标准输入输出）、`mserver call`、技能说明 |
 | `ui` | Slint 界面 |

@@ -3,7 +3,7 @@
 use crate::app::{self, fail, lock, on_ui, work, Ctx};
 use crate::{winservice, Api, MainWindow, ServicePair, ServiceRow};
 use anyhow::{Context, Result};
-use mserver_core::{local, msg, nginx, service, sys, Service};
+use mserver_core::{local, msg, nginx, service, sys, taskboard, Service};
 use slint::{ComponentHandle, Model};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
@@ -18,6 +18,7 @@ struct Row {
     port: String,
     running: bool,
     busy: bool,
+    has_page: bool,
     files: Vec<String>,
 }
 
@@ -37,6 +38,8 @@ pub fn brand_of(name: &str) -> &'static str {
         "memcached"
     } else if low.starts_with("postgres") {
         "postgres"
+    } else if low == "taskboard" {
+        "taskboard"
     } else {
         "other"
     }
@@ -62,6 +65,11 @@ fn subtitle_of(s: &Service) -> String {
         "mysql" => msg!("关系型数据库 · InnoDB", "Database · InnoDB", "Base de données · InnoDB"),
         "redis" | "memcached" => msg!("内存缓存", "In-memory cache", "Cache en mémoire"),
         "mongodb" => msg!("文档数据库", "Document database", "Base de données de documents"),
+        "taskboard" => msg!(
+            "AI 任务看板 · 浏览器打开",
+            "Tasks for AI · in the browser",
+            "Tâches pour l'IA · navigateur"
+        ),
         _ => String::new(),
     }
 }
@@ -100,6 +108,9 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
             port => sys::open(format!("http://localhost:{port}/")),
         })
     });
+    let c = ctx.clone();
+    // TaskBoard is the only one with a page of its own.
+    api.on_service_page(move |_| work(&c, |ctx| sys::open(taskboard::page(&ctx.paths)?)));
     let c = ctx.clone();
     api.on_winservice_stop(move || {
         work(&c, |ctx| {
@@ -241,6 +252,7 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
                 port: s.port.map(|p| p.to_string()).unwrap_or_default(),
                 running: *on,
                 busy: busy.contains(&s.name),
+                has_page: taskboard::is(s),
                 files: std::iter::once(msg!("打开目录", "Open folder", "Ouvrir le dossier"))
                     .chain(s.files.iter().map(|f| f.0.clone()))
                     .collect(),
@@ -292,6 +304,7 @@ fn show(api: &Api, rows: Vec<Row>) {
             running: r.running,
             busy: r.busy,
             can_start: true,
+            has_page: r.has_page,
             files: app::keep_strings(old.row_data(i).map(|o| o.files), r.files),
         })
         .collect();

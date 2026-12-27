@@ -27,6 +27,7 @@ pub mod removal;
 pub mod service;
 pub mod settings;
 pub mod sys;
+pub mod taskboard;
 pub mod textfile;
 pub mod update;
 

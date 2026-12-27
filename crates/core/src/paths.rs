@@ -94,6 +94,10 @@ impl Paths {
     pub fn database(&self) -> PathBuf {
         self.root.join("database")
     }
+    /// TaskBoard's tasks, files and settings.
+    pub fn taskboard(&self) -> PathBuf {
+        self.root.join("taskboard")
+    }
     pub fn www(&self) -> PathBuf {
         self.root.join("www")
     }

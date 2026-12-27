@@ -32,6 +32,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
       - run: sh scripts/ci-version.sh
       - run: cargo test --release -p mserver-core
       - run: pwsh scripts/package-windows.ps1

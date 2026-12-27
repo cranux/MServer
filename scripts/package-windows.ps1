@@ -5,6 +5,12 @@ $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 if (-not (Test-Path $Compiler)) { throw "Inno Setup is missing: https://jrsoftware.org/isdl.php" }
 $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "(.+?)"').Groups[1].Value
+# Packs TaskBoard for the build to take along. Needs Node 22.12 or newer; pnpm comes by itself.
+$pnpm = (Get-Content taskboard/package.json -Raw | ConvertFrom-Json).packageManager
+npx --yes $pnpm --dir taskboard install --frozen-lockfile
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+npx --yes $pnpm --dir taskboard run bundle
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 cargo build --release
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & $Compiler /Qp "/DVersion=$version" "/DNumericVersion=$($version -replace '-.*')" assets/installer/windows.iss

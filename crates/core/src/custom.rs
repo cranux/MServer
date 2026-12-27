@@ -83,6 +83,7 @@ impl Custom {
             env: vec![],
             port: (self.port != 0).then_some(self.port),
             by_port: self.port != 0,
+            script: None,
             files,
             keeps_data: false,
         })

@@ -446,6 +446,7 @@ pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
                 running: r.state.running,
                 busy: r.busy,
                 can_start: r.found.can_start(),
+                has_page: false,
                 files: files(old.row_data(i).map(|o| o.files), r),
             }
         })

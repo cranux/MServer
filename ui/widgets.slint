@@ -33,6 +33,7 @@ export component BrandBadge inherits Rectangle {
         : root.brand == "mongodb" ? Theme.brand-mongodb
         : root.brand == "memcached" ? Theme.brand-memcached
         : root.brand == "postgres" ? Theme.brand-pg
+        : root.brand == "taskboard" ? Theme.brand-taskboard
         : Theme.brand-other;
 
     property <color> bg: root.dimmed ? Theme.subtle
@@ -43,6 +44,7 @@ export component BrandBadge inherits Rectangle {
         : root.brand == "mongodb" ? Theme.brand-mongodb-bg
         : root.brand == "memcached" ? Theme.brand-memcached-bg
         : root.brand == "postgres" ? Theme.brand-pg-bg
+        : root.brand == "taskboard" ? Theme.brand-taskboard-bg
         : Theme.brand-other-bg;
 
     width: root.size;
@@ -64,6 +66,7 @@ export component BrandBadge inherits Rectangle {
             : root.brand == "mongodb" ? @image-url("../assets/icons/svc-mongodb.svg")
             : root.brand == "memcached" ? @image-url("../assets/icons/svc-memcached.svg")
             : root.brand == "postgres" ? @image-url("../assets/icons/svc-postgres.svg")
+            : root.brand == "taskboard" ? @image-url("../assets/icons/svc-taskboard.svg")
             : @image-url("../assets/icons/services.svg");
     }
 }

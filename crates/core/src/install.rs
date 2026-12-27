@@ -3,7 +3,7 @@
 use crate::catalog::{App, Source};
 use crate::net::{self, Transfer};
 use crate::settings::write_atomic;
-use crate::{catalog, memcached, mongodb, mysql, nginx, php, redis, service, sys, Paths};
+use crate::{catalog, memcached, mongodb, mysql, nginx, php, redis, service, sys, taskboard, Paths};
 use anyhow::{bail, Context, Result};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
@@ -132,6 +132,10 @@ pub fn install(paths: &Paths, app: &App, cancel: &AtomicBool, on: &dyn Fn(Step))
             })();
             let _ = std::fs::remove_dir_all(&dir);
             r?;
+        }
+        Source::Included => {
+            on(Step::Extracting);
+            taskboard::unpack(paths, &app.install_dir(paths))?;
         }
         // Here already: it only needs a configuration.
         Source::Brew(_) if app.install_dir(paths).is_dir() => {}
@@ -407,7 +411,7 @@ pub fn uninstall(paths: &Paths, app: &App, log: &dyn Fn(&str)) -> Result<()> {
             brew(&["uninstall", f], &never, &|_| ())?;
             let _ = std::fs::remove_file(app.brewed_mark(paths));
         }
-        Source::Urls(_) | Source::Files(..) => {
+        Source::Urls(_) | Source::Files(..) | Source::Included => {
             let dir = app.install_dir(paths);
             if dir.is_dir() {
                 std::fs::remove_dir_all(&dir).with_context(|| {

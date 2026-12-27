@@ -150,6 +150,14 @@ component ServiceCard inherits Rectangle {
                 alignment: center;
                 HorizontalLayout {
                     spacing: 4px;
+                    if root.data.has-page && root.data.running: Button {
+                        text: @tr("Open");
+                        icon: @image-url("../assets/icons/external.svg");
+                        primary: true;
+                        enabled: !root.data.busy;
+                        height: 30px;
+                        clicked => { Api.service-page(root.data.name); }
+                    }
                     Button {
                         text: root.data.running ? @tr("Stop") : @tr("Start");
                         icon: root.data.running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");

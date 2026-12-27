@@ -480,6 +480,9 @@ msgstr "Arrêté"
 msgid "System"
 msgstr "Système"
 
+msgid "Task board for coding assistants, over MCP; needs Node.js"
+msgstr "Tableau de tâches pour assistants de code, via MCP ; nécessite Node.js"
+
 msgid "Terminals do not use these versions yet. MServer's bin folder has to be on your PATH."
 msgstr "Les terminaux n'utilisent pas encore ces versions. Le dossier bin de MServer doit être dans votre PATH."
 

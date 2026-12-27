@@ -9,6 +9,8 @@ export struct ServiceRow {
     running: bool,
     busy: bool,
     can-start: bool,
+    // Whether it is used in the browser.
+    has-page: bool,
     // "Open folder", then its config and log files.
     files: [string],
 }
@@ -253,6 +255,7 @@ export global Api {
     callback service-file(name: string, index: int);
     callback open-data-dir();
     callback open-localhost();
+    callback service-page(name: string);
 
     // Servers that were on this computer before.
     in property <[ServiceRow]> local-services;

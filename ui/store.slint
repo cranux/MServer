@@ -15,6 +15,7 @@ global Blurb {
             : name.starts-with("Redis") ? @tr("In-memory cache")
             : name.starts-with("MongoDB") ? @tr("Document database; no password at first")
             : name == "Memcached" ? @tr("In-memory cache; needs no password")
+            : name == "TaskBoard" ? @tr("Task board for coding assistants, over MCP; needs Node.js")
             : name == "Composer" ? @tr("Package manager for PHP")
             : name == "uv" ? @tr("Installs Python versions; see the Python page")
             : name == "micromamba" ? @tr("A small conda, for Java versions and environments; see the Java and Python pages")
@@ -28,6 +29,7 @@ global Blurb {
             : name.starts-with("Redis") ? "redis"
             : name.starts-with("MongoDB") ? "mongodb"
             : name == "Memcached" ? "memcached"
+            : name == "TaskBoard" ? "taskboard"
             : "other"
     }
 }

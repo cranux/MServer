@@ -29,6 +29,18 @@ jobs:
       - uses: actions/checkout@v6
       - run: cargo test -p mserver-core
 
+  taskboard:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: sh scripts/bundle-taskboard.sh
+      - run: npx --yes pnpm@10.33.2 --dir taskboard test
+      - run: npx --yes pnpm@10.33.2 --dir taskboard typecheck
+      - run: cargo run -p mserver-core --example taskboard -- "$RUNNER_TEMP/taskboard-test"
+
   package:
     if: github.event_name == 'push'
     name: package (${{ matrix.chip }})
@@ -43,6 +55,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
       - run: sh scripts/ci-version.sh
       - run: cargo test --release -p mserver-core
       - run: sh scripts/bundle-macos.sh ${{ matrix.target }}
