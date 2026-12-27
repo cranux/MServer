@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use mserver_core::category::Category;
 use mserver_core::local::{self, Action, Found, Origin, State};
 use mserver_core::removal::{self, Plan};
-use mserver_core::{msg, node, sys};
+use mserver_core::{msg, node, python, sys};
 use slint::{ComponentHandle, Model, ModelRc};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
@@ -92,11 +92,17 @@ pub fn scan(ctx: &Ctx) {
                 fail(&ctx, &e);
             }
         }
+        if let Err(e) = crate::java::refresh(&ctx) {
+            fail(&ctx, &e);
+        }
         ctx.wake();
         on_ui(&ctx, |ctx, _, api| {
             api.set_scanning(false);
             crate::store::reload(ctx);
             crate::node::show(ctx);
+            // One may have been uninstalled on this page.
+            crate::python::show(ctx);
+            crate::java::show(ctx);
         });
     });
 }
@@ -306,6 +312,7 @@ pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
                     Origin::Brew { .. } => "Homebrew".into(),
                     Origin::WinService(_) => msg!("Windows 服务", "Windows service", "Service Windows").into(),
                     Origin::Plain if local::of_nvm(r.found.real_exe()) => "nvm".into(),
+                    Origin::Plain if python::of_uv(r.found.real_exe()).is_some() => "uv".into(),
                     Origin::Plain => "".into(),
                 },
                 server: r.found.server,
@@ -335,13 +342,14 @@ pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
     }
     app::sync(groups, new_groups, |m| api.set_local_groups(m));
 
-    // Some are on the Node page too.
-    let nodes = api.get_other_nodes();
-    for (i, mut n) in nodes.iter().enumerate() {
-        let busy = rows.iter().any(|r| r.busy && r.found.id == n.id.as_str());
-        if n.busy != busy {
-            n.busy = busy;
-            nodes.set_row_data(i, n);
+    // Some are on the pages for Node and Java too.
+    for list in [api.get_other_nodes(), api.get_other_javas()] {
+        for (i, mut n) in list.iter().enumerate() {
+            let busy = rows.iter().any(|r| r.busy && r.found.id == n.id.as_str());
+            if n.busy != busy {
+                n.busy = busy;
+                list.set_row_data(i, n);
+            }
         }
     }
 

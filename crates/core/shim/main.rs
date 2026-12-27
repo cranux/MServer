@@ -1,11 +1,36 @@
-//! The launcher behind `node`, `npm` and the like in MServer's `bin` folder: finds the version the
-//! current folder uses, and becomes that program. Compiled by `build.rs`, standard library only.
+//! The launcher behind `node`, `npm`, `python`, `java` and the like in MServer's `bin` folder: finds
+//! the version the current folder uses, and becomes that program. Compiled by `build.rs`, standard
+//! library only.
 
 #[path = "../src/node/choose.rs"]
 #[allow(dead_code)]
-mod choose;
+mod node_choose;
+#[path = "../src/python/choose.rs"]
+#[allow(dead_code)]
+mod python_choose;
+#[path = "../src/conda/choose.rs"]
+#[allow(dead_code)]
+mod conda_choose;
+#[path = "../src/java/choose.rs"]
+#[allow(dead_code)]
+mod java_choose;
 
-use choose::*;
+// Where they find each other in MServer.
+mod node {
+    pub(crate) use crate::node_choose as choose;
+}
+mod python {
+    pub(crate) use crate::python_choose as choose;
+}
+mod conda {
+    pub(crate) use crate::conda_choose as choose;
+}
+mod java {
+    pub(crate) use crate::java_choose as choose;
+}
+
+use node::choose::*;
+use python::choose::Wanted;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -34,26 +59,35 @@ fn run(args: &[OsString]) -> Result<i32, String> {
     let name = called.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let name = name.strip_suffix(std::env::consts::EXE_SUFFIX).unwrap_or(&name);
     let rest = args.get(1..).unwrap_or_default();
+    if python::choose::commands(root).contains(&name) {
+        return if python::choose::UV.contains(&name) {
+            run_uv(root, &exe, name, rest)
+        } else {
+            run_python(root, bin, name, rest)
+        };
+    }
+    if java::choose::commands(root).contains(&name) {
+        return run_java(root, bin, name, rest);
+    }
+    if name == conda::choose::MICROMAMBA {
+        let mut c = Command::new(conda::choose::own_program(root).ok_or("micromamba")?);
+        c.args(rest);
+        if std::env::var_os(conda::choose::ROOT).is_none() {
+            c.env(conda::choose::ROOT, conda::choose::own_root(root));
+        }
+        return start(c, false);
+    }
 
     let config = Config::parse(&std::fs::read_to_string(conf_file(root)).unwrap_or_default());
-    let say = |zh: String, en: String, fr: String| match config.lang.as_str() {
-        "zh" => zh,
-        "fr" => fr,
-        _ => en,
-    };
+    let say = |zh, en, fr| say(&config.lang, zh, en, fr);
     let here = std::env::current_dir().unwrap_or_default();
     let Some((spec, from)) = wanted(&config, &here) else {
-        // No version chosen: stay out of the way of another Node on this computer.
-        let program = next_on_path(name, bin).ok_or_else(|| {
-            say(
-                "还没有选择 Node 版本，请在 MServer 的 Node 页面设置全局版本。".into(),
-                "No Node version is chosen; set a global one on MServer's Node page.".into(),
-                "Aucune version de Node choisie ; définissez-en une sur la page Node de MServer.".into(),
-            )
-        })?;
-        let mut c = Command::new(program);
-        c.args(rest);
-        return start(c, false);
+        let missing = say(
+            "还没有选择 Node 版本，请在 MServer 的 Node 页面设置全局版本。".into(),
+            "No Node version is chosen; set a global one on MServer's Node page.".into(),
+            "Aucune version de Node choisie ; définissez-en une sur la page Node de MServer.".into(),
+        );
+        return pass_on(bin, name, rest, missing);
     };
     let Some(node) = find(root, &config, &spec) else {
         let from = if from.as_os_str().is_empty() {
@@ -86,12 +120,7 @@ fn run(args: &[OsString]) -> Result<i32, String> {
     };
     let mut c = Command::new(program);
     c.args(lead).args(rest);
-    // Whatever it starts gets the same version.
-    let old = std::env::var_os("PATH").unwrap_or_default();
-    let dirs = std::iter::once(node.commands.clone()).chain(std::env::split_paths(&old));
-    if let Ok(path) = std::env::join_paths(dirs) {
-        c.env("PATH", path);
-    }
+    put_first(&mut c, &[node.commands]);
     let global = rest
         .iter()
         .any(|a| a == "-g" || a == "--global" || a == "--location=global");
@@ -99,6 +128,171 @@ fn run(args: &[OsString]) -> Result<i32, String> {
     let code = start(c, relink)?;
     if relink {
         let _ = link_commands(root, &exe);
+    }
+    Ok(code)
+}
+
+fn say(lang: &str, zh: String, en: String, fr: String) -> String {
+    match lang {
+        "zh" => zh,
+        "fr" => fr,
+        _ => en,
+    }
+}
+
+/// No version is chosen: stays out of the way of another one on this computer.
+fn pass_on(bin: &Path, name: &str, rest: &[OsString], missing: String) -> Result<i32, String> {
+    let mut c = Command::new(next_on_path(name, bin).ok_or(missing)?);
+    c.args(rest);
+    start(c, false)
+}
+
+/// Whatever a program starts gets the same version.
+fn put_first(c: &mut Command, dirs: &[PathBuf]) {
+    let old = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = dirs.iter().cloned().chain(std::env::split_paths(&old));
+    if let Ok(path) = std::env::join_paths(dirs) {
+        c.env("PATH", path);
+    }
+}
+
+/// `python` and `pip`, the latter as the module that belongs to that Python.
+fn run_python(root: &Path, bin: &Path, name: &str, rest: &[OsString]) -> Result<i32, String> {
+    use python::choose::*;
+    let config = Config::parse(&std::fs::read_to_string(conf_file(root)).unwrap_or_default());
+    let say = |zh, en, fr| say(&config.lang, zh, en, fr);
+    let here = std::env::current_dir().unwrap_or_default();
+    let mut c = match wanted(&config, &here) {
+        None => {
+            let missing = say(
+                "还没有选择 Python 版本，请在 MServer 的 Python 页面设置全局版本。".into(),
+                "No Python version is chosen; set a global one on MServer's Python page.".into(),
+                "Aucune version de Python choisie ; définissez-en une sur la page Python de MServer.".into(),
+            );
+            return pass_on(bin, name, rest, missing);
+        }
+        Some(Wanted::Folder(env)) => {
+            let python = program(&env).ok_or_else(|| {
+                let env = env.display();
+                say(
+                    format!("conda 环境 {env} 里没有 Python。请在 MServer 的 Python 页面另选一个。"),
+                    format!("The conda environment {env} has no Python; choose another one on MServer's Python page."),
+                    format!("L'environnement conda {env} n'a pas de Python ; choisissez-en un autre sur la page Python de MServer."),
+                )
+            })?;
+            let mut c = Command::new(python);
+            put_first(&mut c, &conda::choose::path_dirs(&env));
+            c.env("CONDA_PREFIX", &env);
+            c
+        }
+        Some(Wanted::Version(spec, from)) => {
+            let list = installed(&config.dir);
+            let known = matching(&spec, &list).and_then(|p| program(&config.dir.join(&p.key)));
+            let found = known.or_else(|| ask_uv(&config, root, bin, &spec));
+            let python = found.ok_or_else(|| {
+                let from = from.display();
+                say(
+                    format!("需要 Python {spec}（{from}），但没有安装。请在 MServer 的 Python 页面安装。"),
+                    format!("Python {spec} is needed ({from}) but not installed; install it on MServer's Python page."),
+                    format!("Python {spec} est requis ({from}) mais absent ; installez-le depuis la page Python de MServer."),
+                )
+            })?;
+            let mut c = Command::new(&python);
+            // Others may lie in a folder that is on PATH already, in the place it should have.
+            if let Some(dir) = python.parent().filter(|d| d.starts_with(&config.dir)) {
+                put_first(&mut c, &[dir.into()]);
+            }
+            c
+        }
+    };
+    if name.starts_with("pip") {
+        c.args(["-m", "pip"]);
+    }
+    c.args(rest);
+    start(c, false)
+}
+
+fn run_java(root: &Path, bin: &Path, name: &str, rest: &[OsString]) -> Result<i32, String> {
+    use java::choose::*;
+    let config = Config::parse(&std::fs::read_to_string(conf_file(root)).unwrap_or_default());
+    let say = |zh, en, fr| say(&config.lang, zh, en, fr);
+    let here = std::env::current_dir().unwrap_or_default();
+    let home = match wanted(&config, &here) {
+        None => {
+            let missing = say(
+                "还没有选择 Java 版本，请在 MServer 的 Java 页面设置全局版本。".into(),
+                "No Java version is chosen; set a global one on MServer's Java page.".into(),
+                "Aucune version de Java choisie ; définissez-en une sur la page Java de MServer.".into(),
+            );
+            return pass_on(bin, name, rest, missing);
+        }
+        Some(Wanted::Folder(home)) if is_home(&home) => home,
+        Some(Wanted::Folder(home)) => {
+            let home = home.display();
+            return Err(say(
+                format!("{home} 里没有 Java。请在 MServer 的 Java 页面另选一个。"),
+                format!("There is no Java in {home}; choose another one on MServer's Java page."),
+                format!("Aucun Java dans {home} ; choisissez-en un autre sur la page Java de MServer."),
+            ));
+        }
+        Some(Wanted::Version(spec, from)) => matching(&spec, &config.homes).ok_or_else(|| {
+            let from = from.display();
+            say(
+                format!("需要 Java {spec}（{from}），但没有安装。请在 MServer 的 Java 页面安装。"),
+                format!("Java {spec} is needed ({from}) but not installed; install it on MServer's Java page."),
+                format!("Java {spec} est requis ({from}) mais absent ; installez-le depuis la page Java de MServer."),
+            )
+        })?,
+    };
+    let program = command(&home, name);
+    if !program.is_file() {
+        let home = home.display();
+        return Err(say(
+            format!("这个 Java 没有 {name}：{home}"),
+            format!("This Java has no {name}: {home}"),
+            format!("Ce Java n'a pas de {name} : {home}"),
+        ));
+    }
+    let mut c = Command::new(program);
+    c.args(rest);
+    put_first(&mut c, &[home.join("bin")]);
+    // Maven, Gradle and others go by this one.
+    c.env("JAVA_HOME", &home);
+    start(c, false)
+}
+
+/// uv understands more ways to write a version, and also knows Pythons that it did not install.
+fn ask_uv(config: &python::choose::Config, root: &Path, bin: &Path, spec: &str) -> Option<PathBuf> {
+    if !python::choose::is_version(spec) {
+        return None;
+    }
+    // It must not ask this launcher.
+    let path = std::env::var_os("PATH")?;
+    let others = std::env::join_paths(std::env::split_paths(&path).filter(|d| !same_dir(d, bin))).ok()?;
+    let out = Command::new(&config.uv)
+        .args(["python", "find", "--system", "--no-project", "--no-python-downloads", "--", spec])
+        .env("PATH", others)
+        .env("UV_PYTHON_INSTALL_DIR", &config.dir)
+        .current_dir(root)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let found = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    (out.status.success() && found.is_file()).then_some(found)
+}
+
+/// The uv MServer installed.
+fn run_uv(root: &Path, launcher: &Path, name: &str, rest: &[OsString]) -> Result<i32, String> {
+    use python::choose::*;
+    let config = Config::parse(&std::fs::read_to_string(conf_file(root)).unwrap_or_default());
+    let uv = own_uv(root, &config).ok_or("uv")?;
+    let mut c = Command::new(beside(&uv, name));
+    c.args(rest);
+    // The first Python brings its commands along, and the last one takes them away.
+    let relink = name == "uv" && rest.first().is_some_and(|a| a == "python");
+    let code = start(c, relink)?;
+    if relink {
+        let _ = link_commands(root, launcher);
     }
     Ok(code)
 }

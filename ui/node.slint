@@ -1,179 +1,7 @@
 import { Theme } from "theme.slint";
-import { Api, NodeRow, OtherNodeRow, ReleaseRow, ProjectRow, Dialog } from "api.slint";
-import {
-    Label, Button, TagPill, Panel, Line, Bar, Header, Empty,
-    Input, Modal, Actions, Select, ScrollView
-} from "widgets.slint";
-import { ListView } from "std-widgets.slint";
-
-component Title inherits HorizontalLayout {
-    in property <string> text;
-    height: 28px;
-    Label { text: root.text; muted: true; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
-    @children
-}
-
-component Notice inherits Rectangle {
-    in property <string> text;
-    in property <string> action;
-    callback clicked;
-    vertical-stretch: 0;
-    border-radius: Theme.card-radius;
-    background: Theme.warn-bg;
-    border-width: 1px;
-    border-color: Theme.warn.with-alpha(0.32);
-    HorizontalLayout {
-        padding: 12px;
-        padding-left: 16px;
-        spacing: Theme.s3;
-        Label { text: root.text; horizontal-stretch: 1; wrap: word-wrap; }
-        VerticalLayout {
-            alignment: center;
-            Button { primary: true; height: 30px; text: root.action; enabled: !Api.working; clicked => { root.clicked(); } }
-        }
-    }
-}
-
-component VersionRow inherits Rectangle {
-    in property <NodeRow> data;
-    height: 58px;
-    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
-    animate background { duration: 110ms; }
-    row-touch := TouchArea { }
-
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s4;
-        spacing: Theme.s3;
-        Label { text: root.data.version; mono: true; font-weight: 700; width: 94px; }
-        VerticalLayout {
-            width: 116px;
-            alignment: center;
-            HorizontalLayout {
-                alignment: start;
-                if root.data.lts != "": TagPill {
-                    text: "LTS " + root.data.lts;
-                    fg: Theme.brand-nginx;
-                    bg: Theme.brand-nginx-bg;
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: 4px;
-            if root.data.busy: Label { text: root.data.status; muted: true; font-size: 13px; }
-            if root.data.busy: Bar { value: root.data.progress; }
-            if !root.data.busy && root.data.global: HorizontalLayout {
-                alignment: start;
-                TagPill { text: @tr("Global version"); fg: Theme.good; bg: Theme.good-bg; }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            HorizontalLayout {
-                spacing: 6px;
-                if root.data.busy && root.data.can-cancel: Button { soft: true; height: 30px; text: @tr("Cancel"); clicked => { Api.node-cancel(root.data.version); } }
-                if !root.data.busy && !root.data.global: Button { soft: true; height: 30px; text: @tr("Make global"); clicked => { Api.node-global(root.data.version); } }
-                if !root.data.busy: Button { ghost: true; height: 30px; text: @tr("Folder"); clicked => { Api.node-folder(root.data.version); } }
-                if !root.data.busy: Button { ghost: true; danger: true; height: 30px; text: @tr("Uninstall"); clicked => { Api.node-uninstall(root.data.version); } }
-            }
-        }
-    }
-}
-
-component OtherRow inherits Rectangle {
-    in property <OtherNodeRow> data;
-    height: 58px;
-    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
-    animate background { duration: 110ms; }
-    row-touch := TouchArea { }
-
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s4;
-        spacing: Theme.s3;
-        Label { text: root.data.version; mono: true; font-weight: 700; width: 94px; }
-        VerticalLayout {
-            width: 116px;
-            alignment: center;
-            HorizontalLayout {
-                alignment: start;
-                if root.data.lts != "": TagPill {
-                    text: "LTS " + root.data.lts;
-                    fg: Theme.brand-nginx;
-                    bg: Theme.brand-nginx-bg;
-                }
-            }
-        }
-        Label {
-            text: root.data.dir;
-            muted: true;
-            font-size: 13px;
-            horizontal-stretch: 1;
-            min-width: 0px;
-            preferred-width: 0px;
-        }
-        if root.data.origin != "": VerticalLayout {
-            alignment: center;
-            TagPill { text: root.data.origin; fg: Theme.muted; bg: Theme.subtle; }
-        }
-        if root.data.global: VerticalLayout {
-            alignment: center;
-            TagPill { text: @tr("Global version"); fg: Theme.good; bg: Theme.good-bg; }
-        }
-        VerticalLayout {
-            alignment: center;
-            HorizontalLayout {
-                spacing: 6px;
-                if !root.data.global: Button { soft: true; height: 30px; text: @tr("Make global"); enabled: !root.data.busy; clicked => { Api.node-global(root.data.dir); } }
-                Button { ghost: true; height: 30px; text: @tr("Folder"); clicked => { Api.service-file(root.data.id, 0); } }
-                Button { ghost: true; danger: true; height: 30px; text: @tr("Uninstall"); enabled: !root.data.busy; clicked => { Api.local-uninstall(root.data.id); } }
-            }
-        }
-    }
-}
-
-component Project inherits Rectangle {
-    in property <ProjectRow> data;
-    height: 62px;
-    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
-    animate background { duration: 110ms; }
-    row-touch := TouchArea { }
-
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s4;
-        spacing: Theme.s3;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            min-width: 0px;
-            preferred-width: 0px;
-            spacing: 2px;
-            Label { text: root.data.name; font-weight: 600; }
-            Label { text: root.data.dir; muted: true; font-size: 12.5px; }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            HorizontalLayout {
-                horizontal-stretch: 0;
-                spacing: 6px;
-                Select {
-                    label: @tr("Node version for {}", root.data.name);
-                    width: 170px;
-                    items: root.data.choices;
-                    controlled: true;
-                    index: root.data.index;
-                    picked(i) => { Api.project-version(root.data.dir, root.data.values[i]); }
-                }
-                Button { ghost: true; height: 30px; text: @tr("Folder"); clicked => { Api.project-folder(root.data.dir); } }
-                Button { ghost: true; danger: true; height: 30px; text: @tr("Remove"); clicked => { Api.project-remove(root.data.dir); } }
-            }
-        }
-    }
-}
+import { Api } from "api.slint";
+import { Button, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
+import { Title, Notice, Version, Other, Project, Releases } from "versions.slint";
 
 export component NodePage inherits VerticalLayout {
     padding: Theme.s5;
@@ -219,7 +47,13 @@ export component NodePage inherits VerticalLayout {
                         }
                         for row[i] in Api.nodes: VerticalLayout {
                             if i > 0: Line { }
-                            VersionRow { data: row; }
+                            Version {
+                                data: row;
+                                cancel => { Api.node-cancel(row.id); }
+                                make-global => { Api.node-global(row.id); }
+                                folder => { Api.node-folder(row.id); }
+                                uninstall => { Api.node-uninstall(row.id); }
+                            }
                         }
                     }
                 }
@@ -233,7 +67,12 @@ export component NodePage inherits VerticalLayout {
                     VerticalLayout {
                         for row[i] in Api.other-nodes: VerticalLayout {
                             if i > 0: Line { }
-                            OtherRow { data: row; }
+                            Other {
+                                data: row;
+                                make-global => { Api.node-global(row.dir); }
+                                folder => { Api.service-file(row.id, 0); }
+                                uninstall => { Api.local-uninstall(row.id); }
+                            }
                         }
                     }
                 }
@@ -256,7 +95,13 @@ export component NodePage inherits VerticalLayout {
                         }
                         for row[i] in Api.projects: VerticalLayout {
                             if i > 0: Line { }
-                            Project { data: row; }
+                            Project {
+                                data: row;
+                                label: @tr("Node version for {}", row.name);
+                                picked(v) => { Api.project-version(row.dir, v); }
+                                folder => { Api.project-folder(row.dir); }
+                                remove => { Api.project-remove(row.dir); }
+                            }
                         }
                     }
                 }
@@ -265,55 +110,11 @@ export component NodePage inherits VerticalLayout {
     }
 }
 
-export component ReleasesDialog inherits Modal {
+export component NodeReleases inherits Releases {
     title: @tr("Install Node.js");
-    panel-width: 560px;
-    panel-height: 540px;
-    closed => { Api.dialog = Dialog.none; }
-    Input {
-        icon: @image-url("../assets/icons/search.svg");
-        label: @tr("Search");
-        placeholder: @tr("Any version, such as 18 or 20.11.1");
-        text <=> Api.release-search;
-        edited => { Api.releases-filter(); }
-    }
-    Panel {
-        vertical-stretch: 1;
-        clip: true;
-        if Api.releases.length == 0: Empty {
-            text: Api.working ? @tr("Loading…") : @tr("Nothing found.");
-        }
-        if Api.releases.length > 0: ListView {
-            for r in Api.releases: Rectangle {
-                height: 50px;
-                HorizontalLayout {
-                    padding-left: Theme.s4;
-                    padding-right: Theme.s4;
-                    spacing: Theme.s3;
-                    Label { text: r.version; mono: true; font-weight: 600; width: 92px; }
-                    VerticalLayout {
-                        width: 116px;
-                        alignment: center;
-                        HorizontalLayout {
-                            alignment: start;
-                            if r.lts != "": TagPill { text: "LTS " + r.lts; fg: Theme.brand-nginx; bg: Theme.brand-nginx-bg; }
-                        }
-                    }
-                    Label { text: r.date; mono: true; muted: true; font-size: 13px; horizontal-stretch: 1; }
-                    VerticalLayout {
-                        alignment: center;
-                        if r.state == 2: TagPill { text: @tr("Installed"); fg: Theme.good; bg: Theme.good-bg; }
-                        if r.state == 1: TagPill { text: @tr("Installing…"); fg: Theme.warn; bg: Theme.warn-bg; }
-                        if r.state == 0: Button {
-                            primary: true;
-                            height: 30px;
-                            text: @tr("Install");
-                            clicked => { Api.node-install(r.version); }
-                        }
-                    }
-                }
-                Line { y: parent.height - 1px; }
-            }
-        }
-    }
+    placeholder: @tr("Any version, such as 18 or 20.11.1");
+    rows: Api.releases;
+    search <=> Api.release-search;
+    edited => { Api.releases-filter(); }
+    install(version) => { Api.node-install(version); }
 }

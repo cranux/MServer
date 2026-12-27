@@ -177,8 +177,8 @@ msgstr "内存缓存"
 msgid "Install"
 msgstr "安装"
 
-msgid "Install a Node version"
-msgstr "安装 Node 版本"
+msgid "Install Node.js"
+msgstr "安装 Node.js"
 
 msgid "Install a version"
 msgstr "安装版本"
@@ -525,8 +525,8 @@ msgstr "升级到 {}"
 msgid "Use in terminals"
 msgstr "在终端中使用"
 
-msgid "Use php, composer and node in any terminal"
-msgstr "在任意终端中使用 php、composer 和 node"
+msgid "Use php, composer, node, python and java in any terminal"
+msgstr "在任意终端中使用 php、composer、node、python 和 java"
 
 msgid "Version"
 msgstr "版本"
@@ -596,3 +596,102 @@ msgstr "打开网址"
 
 msgid "Wrap lines"
 msgstr "自动换行"
+
+msgid "Python versions are installed and managed by uv, which is not on this computer yet, or older than 0.8."
+msgstr "Python 版本由 uv 安装和管理，这台电脑上还没有 uv，或者版本低于 0.8。"
+
+msgid "Install uv"
+msgstr "安装 uv"
+
+msgid "Update uv"
+msgstr "更新 uv"
+
+msgid "The commands python and pip do not follow the choices made here yet."
+msgstr "终端里的 python 和 pip 命令还没有使用这里选择的版本。"
+
+msgid "Terminals still find another Python first: {}"
+msgstr "终端会先找到另一个 Python：{}"
+
+msgid "Python version for {}"
+msgstr "{} 的 Python 版本"
+
+msgid "Install Python"
+msgstr "安装 Python"
+
+msgid "Any version, such as 3.12 or 3.11.9, or pypy"
+msgstr "任意版本，例如 3.12、3.11.9 或 pypy"
+
+msgid "In-memory cache; needs no password"
+msgstr "内存缓存；不需要密码"
+
+msgid "Installs Python versions; see the Python page"
+msgstr "安装 Python 版本，在「Python」页面使用"
+
+msgid "Conda environments"
+msgstr "conda 环境"
+
+msgid "New environment"
+msgstr "新建环境"
+
+msgid "Install conda"
+msgstr "安装 conda"
+
+msgid "Update conda"
+msgstr "更新 conda"
+
+msgid "An environment has a Python and packages of its own. There is no conda on this computer yet; MServer can install a small one, micromamba."
+msgstr "每个环境有自己的 Python 和软件包，互不影响。这台电脑上还没有 conda，MServer 可以装一个小巧的 micromamba。"
+
+msgid "An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above."
+msgstr "每个环境有自己的 Python 和软件包，互不影响。和上面的版本一样，可以设为全局，也可以只给某个项目用。"
+
+msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here."
+msgstr "添加项目目录，为它选择 Python 版本或 conda 环境，版本会写入目录里的 .python-version 文件。已有这个文件的目录会自动识别，不用添加。"
+
+msgid "New conda environment"
+msgstr "新建 conda 环境"
+
+msgid "Letters, digits and - _ ."
+msgstr "字母、数字和 - _ ."
+
+msgid "Python version"
+msgstr "Python 版本"
+
+msgid "Packages come from conda-forge. pip is installed as well."
+msgstr "软件包来自 conda-forge，会一起装上 pip。"
+
+msgid "Create"
+msgstr "新建"
+
+msgid "Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba."
+msgstr "Java 版本由 conda 安装，这台电脑上还没有 conda。MServer 可以装一个小巧的 micromamba。"
+
+msgid "The commands java and javac do not follow the choices made here yet."
+msgstr "终端里的 java 和 javac 命令还没有使用这里选择的版本。"
+
+msgid "Terminals still find another Java first: {}"
+msgstr "终端会先找到另一个 Java：{}"
+
+msgid "Java already on this computer"
+msgstr "这台电脑上已有的 Java"
+
+msgid "Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here."
+msgstr "添加项目目录，给它单独指定 Java 版本。有 .java-version 或 .sdkmanrc 文件的目录会自动识别，不用添加。"
+
+msgid "Java version for {}"
+msgstr "{} 的 Java 版本"
+
+msgid "JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version."
+msgstr "环境变量 JAVA_HOME 是 {}，Maven、Gradle 等会用那个 Java，而不是这里的全局版本。"
+
+msgid "Install Java"
+msgstr "安装 Java"
+
+msgid "Any version, such as 17 or 21.0.2"
+msgstr "任意版本，例如 17 或 21.0.2"
+
+msgid "A small conda, for Java versions and environments; see the Java and Python pages"
+msgstr "小巧的 conda，用来安装 Java 和 conda 环境，在「Java」和「Python」页面使用"
+
+msgid "Delete"
+msgstr "删除"

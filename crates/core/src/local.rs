@@ -12,7 +12,7 @@ use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
@@ -187,13 +187,20 @@ const PLACES: &[&str] = &[
     r"%APPDATA%\fnm\node-versions\*\installation",
     r"%LOCALAPPDATA%\Volta\tools\image\node\*",
     r"%LOCALAPPDATA%\Programs\Python\Python*",
+    r"%APPDATA%\uv\python\*",
     r"%ProgramFiles%\Python*",
     r"?:\Python*",
     r"~\.pyenv\pyenv-win\versions\*",
     r"~\miniconda3",
     r"~\anaconda3",
+    r"~\miniforge3",
+    r"~\mambaforge",
+    r"%LOCALAPPDATA%\miniconda3",
+    r"%LOCALAPPDATA%\anaconda3",
+    r"%LOCALAPPDATA%\miniforge3",
     r"%ProgramData%\miniconda3",
     r"%ProgramData%\anaconda3",
+    r"%ProgramData%\miniforge3",
     r"%ProgramFiles%\Go\bin",
     r"?:\Go\bin",
     r"~\sdk\go*\bin",
@@ -205,6 +212,7 @@ const PLACES: &[&str] = &[
     r"%ProgramFiles%\Java\*\bin",
     r"%ProgramFiles(x86)%\Java\*\bin",
     r"%ProgramFiles%\Eclipse Adoptium\*\bin",
+    r"%LOCALAPPDATA%\Programs\Eclipse Adoptium\*\bin",
     r"%ProgramFiles%\Microsoft\jdk*\bin",
     r"%ProgramFiles%\Zulu\*\bin",
     r"%ProgramFiles%\Amazon Corretto\*\bin",
@@ -250,8 +258,10 @@ const PLACES: &[&str] = &[
     "~/.local/share/uv/python/*/bin",
     "~/miniconda3/bin",
     "~/anaconda3/bin",
+    "~/miniforge3/bin",
     "/opt/miniconda3/bin",
     "/opt/anaconda3/bin",
+    "/opt/miniforge3/bin",
     "~/sdk/go*/bin",
     "~/.cargo/bin",
     "~/.deno/bin",
@@ -387,7 +397,7 @@ fn plausible(spec: &Spec, exe: &Path) -> bool {
 
 /// What a program prints, or nothing if it fails to answer in time. Whatever it may have started
 /// is ended with it.
-fn output_of(exe: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn output_of(exe: &Path, args: &[&str]) -> Option<String> {
     let mut command = sys::command(exe);
     command
         .args(args)
@@ -397,7 +407,12 @@ fn output_of(exe: &Path, args: &[&str]) -> Option<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut group = sys::spawn_group(&mut command).ok()?;
+    answer(&mut command, Duration::from_secs(10))
+}
+
+/// The same for any command whose output is piped.
+pub(crate) fn answer(command: &mut Command, patience: Duration) -> Option<String> {
+    let mut group = sys::spawn_group(command).ok()?;
     let streams: [Box<dyn Read + Send>; 2] = [Box::new(group.1.stdout.take()?), Box::new(group.1.stderr.take()?)];
     std::thread::scope(|s| {
         let readers = streams.map(|mut r| {
@@ -411,7 +426,7 @@ fn output_of(exe: &Path, args: &[&str]) -> Option<String> {
         let ended = loop {
             match group.1.try_wait() {
                 Ok(Some(_)) => break true,
-                Ok(None) if begun.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(20)),
+                Ok(None) if begun.elapsed() < patience => std::thread::sleep(Duration::from_millis(20)),
                 _ => break false,
             }
         };
@@ -906,7 +921,7 @@ fn short_name(formula: &str) -> &str {
     formula.rsplit('/').next().unwrap_or(formula)
 }
 
-fn opt_dir(formula: &str) -> PathBuf {
+pub(crate) fn opt_dir(formula: &str) -> PathBuf {
     sys::brew_prefix().join("opt").join(short_name(formula))
 }
 

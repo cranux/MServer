@@ -17,6 +17,8 @@ pub enum Kind {
 pub enum Source {
     /// Archives, or a single file; tried in order.
     Urls(Vec<String>),
+    /// Files that nobody packs: the address of their folder, and each name with its SHA-256.
+    Files(String, &'static [(&'static str, &'static str)]),
     /// Homebrew formula, for software with no official macOS build.
     Brew(String),
 }
@@ -155,7 +157,20 @@ pub(crate) fn windows() -> Vec<App> {
             format!("windows/mongodb-windows-x86_64-{version}.zip"),
         ));
     }
-    v.extend(tools());
+    v.push(app(
+        "Memcached",
+        Kind::Server,
+        "memcached",
+        "",
+        "1.6.47",
+        Source::Files(MEMCACHED.0.into(), MEMCACHED.1),
+    ));
+    let (uv, conda) = if cfg!(target_arch = "aarch64") {
+        ("aarch64-pc-windows-msvc.zip", "win-arm64.exe")
+    } else {
+        ("x86_64-pc-windows-msvc.zip", "win-64.exe")
+    };
+    v.extend(tools(uv, conda));
     v.push(app(
         "Notepad3",
         Kind::Tool,
@@ -166,6 +181,26 @@ pub(crate) fn windows() -> Vec<App> {
     ));
     v
 }
+
+/// There is no official one for Windows. These are the most used, always of the newest version; the
+/// address names one state of them, which cannot change.
+const MEMCACHED: (&str, &[(&str, &str)]) = (
+    "https://raw.githubusercontent.com/nono303/memcached/1b995f3021b1c345c26221fb62b026bfe6635310/libevent-2.1/x64",
+    &[
+        (
+            "memcached.exe",
+            "c889458ccdd54b04838fd8118ecfe93388a9deb7d3b85c14b23031dcbe722325",
+        ),
+        (
+            "cygwin1.dll",
+            "7a7b0e88109ad8e48fffd1f6d2649f98635c50c3305acd5e456e3ccd7e912078",
+        ),
+        (
+            "cygevent-2-1-7.dll",
+            "318e82a16dc4cc04611d468335905fe577ab50d5fc3afbc040d65e5c564b7c4e",
+        ),
+    ],
+);
 
 /// series, exact version, system in the official file name. That is the system it was built on;
 /// each also runs on the one before. Nothing newer than these exists for the older systems.
@@ -230,20 +265,59 @@ pub(crate) fn macos(arm: bool, system: u32) -> Vec<App> {
             ));
         }
     }
-    v.extend(tools());
+    v.push(app(
+        "Memcached",
+        Kind::Server,
+        "memcached",
+        "",
+        "",
+        brew("memcached".into()),
+    ));
+    let (uv, conda) = if arm {
+        ("aarch64-apple-darwin.tar.gz", "osx-arm64")
+    } else {
+        ("x86_64-apple-darwin.tar.gz", "osx-64")
+    };
+    v.extend(tools(uv, conda));
     v
 }
 
-fn tools() -> Vec<App> {
-    vec![app(
-        "Composer",
-        Kind::Tool,
-        "Composer",
-        "",
-        "",
-        urls(&["https://getcomposer.org/download/latest-stable/composer.phar"]),
-    )]
+/// `uv` and `conda` are the ends of their file names for this system. uv only knows the Python
+/// versions there were when it was made, so it is always the newest one; so is the other.
+fn tools(uv: &str, conda: &str) -> Vec<App> {
+    let newest = "releases/latest/download";
+    vec![
+        app(
+            "Composer",
+            Kind::Tool,
+            "Composer",
+            "",
+            "",
+            urls(&["https://getcomposer.org/download/latest-stable/composer.phar"]),
+        ),
+        app(
+            UV,
+            Kind::Tool,
+            "uv",
+            "",
+            "",
+            urls(&[&format!("https://github.com/astral-sh/uv/{newest}/uv-{uv}")]),
+        ),
+        app(
+            MICROMAMBA,
+            Kind::Tool,
+            MICROMAMBA,
+            "",
+            "",
+            urls(&[&format!(
+                "https://github.com/mamba-org/micromamba-releases/{newest}/micromamba-{conda}"
+            )]),
+        ),
+    ]
 }
+
+pub const UV: &str = "uv";
+pub use crate::conda::choose::MICROMAMBA;
 
 impl App {
     pub fn is_php(&self) -> bool {
@@ -258,6 +332,9 @@ impl App {
     pub fn is_mongodb(&self) -> bool {
         self.dir.starts_with("mongodb-")
     }
+    pub fn is_memcached(&self) -> bool {
+        self.dir == "memcached"
+    }
     pub fn is_nginx(&self) -> bool {
         self.dir == "nginx"
     }
@@ -271,7 +348,7 @@ impl App {
 
     pub fn install_dir(&self, paths: &Paths) -> PathBuf {
         match &self.source {
-            Source::Urls(_) => paths.type_dir(self.kind).join(&self.dir),
+            Source::Urls(_) | Source::Files(..) => paths.type_dir(self.kind).join(&self.dir),
             Source::Brew(formula) => {
                 let short = formula.rsplit('/').next().unwrap_or(formula);
                 sys::brew_prefix().join("opt").join(short)
@@ -285,7 +362,7 @@ impl App {
 
     /// Homebrew's software may have been here before MServer, so it also has to be set up.
     pub fn installed(&self, paths: &Paths) -> bool {
-        self.install_dir(paths).is_dir() && (matches!(self.source, Source::Urls(_)) || self.set_up(paths))
+        self.install_dir(paths).is_dir() && (!matches!(self.source, Source::Brew(_)) || self.set_up(paths))
     }
 
     /// Whether MServer has a configuration for this Homebrew software and still uses it.
@@ -294,6 +371,8 @@ impl App {
             paths.nginx_conf().join("nginx.conf")
         } else if self.is_php() {
             self.etc_dir(paths).join("php.ini")
+        } else if self.is_memcached() {
+            crate::memcached::conf_path(paths, self)
         } else {
             self.etc_dir(paths).join("redis.conf")
         };
@@ -389,6 +468,13 @@ impl App {
             s.start_args = vec!["--config".into(), slash(&cfg)];
             s.port = Some(crate::mongodb::port(&cfg));
             s.files = vec![conf(cfg), conf(crate::service::output_log(paths, &s.name))];
+        } else if self.is_memcached() {
+            let cfg = crate::memcached::conf_path(paths, self);
+            s.exe = dir.join(if win { "memcached.exe" } else { "bin/memcached" });
+            s.start_args = crate::memcached::args(&cfg);
+            s.port = Some(crate::memcached::port(&s.start_args));
+            // Empty, unless the options have a `-v`.
+            s.files = vec![conf(cfg), conf(crate::service::output_log(paths, &s.name))];
         }
         // `join` leaves mixed separators behind; the OS reports only native ones.
         s.exe = s.exe.components().collect();
@@ -416,6 +502,10 @@ mod tests {
                         a.name
                     );
                 }
+                if let Source::Files(folder, files) = &a.source {
+                    assert!(folder.starts_with("https://") && !folder.ends_with('/'));
+                    assert!(files.iter().all(|f| f.1.len() == 64), "{}", a.name);
+                }
             }
         }
     }
@@ -428,7 +518,7 @@ mod tests {
                 .find(|a| a.is_mysql() && a.series == series)?;
             match app.source {
                 Source::Urls(u) => Some(u[0].rsplit('/').next()?.to_string()),
-                Source::Brew(_) => None,
+                _ => None,
             }
         };
         for new in [0, 14, 15, 26] {

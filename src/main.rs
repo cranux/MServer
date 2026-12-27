@@ -3,13 +3,16 @@
 mod app;
 #[cfg(target_os = "macos")]
 mod bundle;
+mod conda;
 mod customs;
 #[cfg(target_os = "macos")]
 mod dock;
 mod editor;
+mod java;
 mod local;
 mod node;
 mod prefs;
+mod python;
 mod services;
 mod single;
 mod sites;
@@ -207,6 +210,9 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
         cancel: Default::default(),
         alerts: Default::default(),
         releases: Default::default(),
+        python: Default::default(),
+        conda: Default::default(),
+        java: Default::default(),
         local: Default::default(),
         scanned: Default::default(),
         scanning: Default::default(),
@@ -240,6 +246,9 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
     tools::connect(&ctx, &ui);
     prefs::connect(&ctx, &ui);
     node::connect(&ctx, &ui);
+    python::connect(&ctx, &ui);
+    conda::connect(&ctx, &ui);
+    java::connect(&ctx, &ui);
     local::connect(&ctx, &ui);
     update::connect(&ctx, &ui);
 
@@ -255,6 +264,19 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
             node::PAGE => {
                 prefs::show(&c);
                 node::show(&c);
+                local::opened(&c);
+            }
+            python::PAGE => {
+                prefs::show(&c);
+                python::show(&c);
+                python::look(&c);
+                conda::look(&c);
+                local::opened(&c);
+            }
+            java::PAGE => {
+                prefs::show(&c);
+                java::show(&c);
+                conda::look(&c);
                 local::opened(&c);
             }
             local::PAGE => local::opened(&c),
@@ -316,6 +338,7 @@ fn window(paths: Paths, restarted: bool) -> Result<()> {
 
     local::start(&ctx);
     node::start(&ctx);
+    python::start(&ctx);
     #[cfg(target_os = "macos")]
     bundle::tidy(&ctx);
     let c = ctx.clone();

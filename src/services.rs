@@ -33,6 +33,8 @@ pub fn brand_of(name: &str) -> &'static str {
         "redis"
     } else if low.starts_with("mongodb") {
         "mongodb"
+    } else if low.starts_with("memcached") {
+        "memcached"
     } else if low.starts_with("postgres") {
         "postgres"
     } else {
@@ -58,7 +60,7 @@ fn subtitle_of(s: &Service) -> String {
             "FastCGI · Moteur PHP"
         ),
         "mysql" => msg!("关系型数据库 · InnoDB", "Database · InnoDB", "Base de données · InnoDB"),
-        "redis" => msg!("内存缓存", "In-memory cache", "Cache en mémoire"),
+        "redis" | "memcached" => msg!("内存缓存", "In-memory cache", "Cache en mémoire"),
         "mongodb" => msg!("文档数据库", "Document database", "Base de données de documents"),
         _ => String::new(),
     }

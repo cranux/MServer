@@ -221,6 +221,8 @@ fn changed(ctx: &Ctx) {
         crate::translate_tray();
         if now.language != before.language {
             crate::node::language_changed(ctx);
+            crate::python::language_changed(ctx);
+            crate::java::language_changed(ctx);
             show(ctx);
             ctx.wake();
         }
@@ -266,6 +268,8 @@ pub fn set_env(ctx: &Ctx, new: Settings) {
         on_ui(ctx, |ctx, _, _| {
             show(ctx);
             crate::node::show(ctx);
+            crate::python::show(ctx);
+            crate::java::show(ctx);
         });
         r
     });

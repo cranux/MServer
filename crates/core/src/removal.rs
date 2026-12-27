@@ -6,7 +6,8 @@
 
 use crate::local::{self, glob, inside, Action, Found, Origin};
 use crate::node::{self, choose};
-use crate::{install, service, sys, Paths, Service};
+use crate::python::{self, Uv};
+use crate::{conda, install, java, service, sys, Paths, Service};
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -29,6 +30,11 @@ pub enum Way {
         app: String,
     },
     Rustup(PathBuf),
+    /// A Python, by uv's name for it.
+    Uv {
+        uv: Uv,
+        key: String,
+    },
     /// One version of nvm's, which removes them like this too.
     Nvm(PathBuf),
     Folder(PathBuf),
@@ -60,7 +66,16 @@ pub fn plan(paths: &Paths, f: &Found, list: &[Found]) -> Result<Plan> {
             formula: formula.clone(),
             cask: *cask,
         },
-        _ => outside_homebrew(f, exe, &mut folder)?,
+        _ => match python::of_uv(exe).and_then(|(dir, key)| Some((python::find_uv(paths)?, dir, key))) {
+            Some((uv, dir, key)) => {
+                folder = Some(dir.join(&key));
+                Way::Uv {
+                    uv: Uv { dir, ..uv },
+                    key,
+                }
+            }
+            None => outside_homebrew(f, exe, &mut folder)?,
+        },
     };
     if let Way::Folder(d) | Way::Nvm(d) = &way {
         folder = Some(d.clone());
@@ -351,6 +366,7 @@ impl Plan {
                 "Uninstall Rust? rustup, all toolchains and the programs installed with cargo go too.",
                 "Désinstaller Rust ? rustup, toutes les chaînes d'outils et les programmes installés avec cargo disparaissent aussi."
             ),
+            Way::Uv { uv, key } => python::removal_text(paths, uv, key),
             Way::Nvm(dir) => msg!(
                 "卸载 nvm 安装的 Node {}？用它全局安装的 npm 包也在里面，整个目录会移到{}：\n{}",
                 "Uninstall Node {}, installed by nvm? Its folder goes to the {}, with the npm packages installed globally:\n{}",
@@ -432,6 +448,26 @@ impl Plan {
                 used,
             );
         }
+        if let Some(home) = java::home_of(f) {
+            add(
+                msg!(
+                    "在 MServer 里，它用于：",
+                    "MServer uses it for:",
+                    "MServer l'utilise pour :"
+                ),
+                java::used_for(paths, &home),
+            );
+        }
+        if let Some(root) = home_of(f.real_exe()).filter(|d| conda::choose::is_env(d)) {
+            add(
+                msg!(
+                    "它属于 conda，这些 conda 环境会一起删除：",
+                    "It belongs to conda. These environments of conda's go with it:",
+                    "Il appartient à conda. Ces environnements conda disparaissent avec lui :"
+                ),
+                conda::envs_below(root),
+            );
+        }
         // Found through the link nvm makes on Windows for the version in use.
         if matches!(self.way, Way::Nvm(_)) && !local::of_nvm(&f.exe) {
             text += "\n\n";
@@ -460,6 +496,8 @@ impl Plan {
             }
             _ => None,
         };
+        // It cannot be told any more once it is gone.
+        let java = java::home_of(f);
         log(&msg!("正在停止…", "Stopping…", "Arrêt…"));
         let mut running: Vec<&Found> = self.running();
         if f.started && !running.iter().any(|r| r.id == f.id) {
@@ -473,7 +511,7 @@ impl Plan {
             service::stop(s)?;
         }
         log(&msg!("正在卸载…", "Uninstalling…", "Désinstallation…"));
-        let r = self.remove();
+        let r = self.remove(paths);
         if !matches!(r, Ok(true)) {
             // As it was before. The reason it is still here says more than a failure to start.
             for r in &running {
@@ -487,10 +525,13 @@ impl Plan {
         if f.kind == "node" {
             node::forget(paths, &f.node_folder())?;
         }
+        if let Some(home) = java {
+            java::forget(paths, &home)?;
+        }
         Ok(true)
     }
 
-    fn remove(&self) -> Result<bool> {
+    fn remove(&self, paths: &Paths) -> Result<bool> {
         let exe = self.found.real_exe();
         match &self.way {
             Way::Brew { formula, cask } => {
@@ -526,6 +567,7 @@ impl Plan {
             Way::Registered { name, .. } => bail!("{name}"),
             Way::Scoop { program, app } => run_quietly(program, &["uninstall", app], exe)?,
             Way::Rustup(program) => run_quietly(program, &["self", "uninstall", "-y"], exe)?,
+            Way::Uv { uv, key } => python::uninstall(paths, uv, key)?,
             Way::Nvm(dir) => {
                 move_away(dir)?;
                 forget_aliases(dir);

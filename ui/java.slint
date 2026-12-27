@@ -1,0 +1,141 @@
+import { Theme } from "theme.slint";
+import { Api } from "api.slint";
+import { Label, Button, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
+import { Title, Notice, Version, Other, Project, Releases } from "versions.slint";
+import { CondaTool } from "conda.slint";
+
+export component JavaPage inherits VerticalLayout {
+    padding: Theme.s5;
+    padding-right: 0px;
+    spacing: Theme.s4;
+    Header {
+        text: "Java";
+        padding-right: Theme.s5;
+        Button {
+            primary: true;
+            text: @tr("Install a version");
+            icon: @image-url("../assets/icons/plus.svg");
+            enabled: Api.conda-path != "";
+            clicked => { Api.java-releases-open(); }
+        }
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.s4;
+            padding-right: Theme.s5;
+            padding-bottom: Theme.s3;
+
+            if Api.conda-missing: Notice {
+                text: @tr("Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba.");
+                action: @tr("Install conda");
+                busy: Api.conda-busy;
+                status: Api.conda-status;
+                progress: Api.conda-progress;
+                clicked => { Api.app-install("micromamba"); }
+            }
+            if (Api.javas.length > 0 || Api.java-used) && !(Api.java-used && Api.prefs.env): Notice {
+                text: @tr("The commands java and javac do not follow the choices made here yet.");
+                action: @tr("Use in terminals");
+                clicked => { Api.java-terminal(); }
+            }
+            if Api.java-used && Api.prefs.env && Api.java-in-front != "": Notice {
+                text: @tr("Terminals still find another Java first: {}", Api.java-in-front);
+                action: @tr("Put MServer first");
+                clicked => { Api.node-first(); }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Title { text: @tr("Versions"); }
+                Panel {
+                    clip: true;
+                    VerticalLayout {
+                        if Api.javas.length == 0: Empty {
+                            text: @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
+                        }
+                        for row[i] in Api.javas: VerticalLayout {
+                            if i > 0: Line { }
+                            Version {
+                                data: row;
+                                cancel => { Api.java-cancel(row.id); }
+                                make-global => { Api.java-global(row.id); }
+                                folder => { Api.project-folder(row.id); }
+                                uninstall => { Api.java-uninstall(row.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Api.other-javas.length > 0: VerticalLayout {
+                spacing: 6px;
+                Title { text: @tr("Java already on this computer"); }
+                Panel {
+                    clip: true;
+                    VerticalLayout {
+                        for row[i] in Api.other-javas: VerticalLayout {
+                            if i > 0: Line { }
+                            Other {
+                                data: row;
+                                make-global => { Api.java-global(row.dir); }
+                                folder => { Api.project-folder(row.dir); }
+                                uninstall => { Api.local-uninstall(row.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Api.javas.length > 0 || Api.other-javas.length > 0 || Api.java-projects.length > 0: VerticalLayout {
+                spacing: 6px;
+                Title {
+                    text: @tr("Projects");
+                    VerticalLayout {
+                        alignment: center;
+                        Button { soft: true; text: @tr("Add project"); height: 28px; clicked => { Api.java-project-add(); } }
+                    }
+                }
+                Panel {
+                    clip: true;
+                    VerticalLayout {
+                        if Api.java-projects.length == 0: Empty {
+                            text: @tr("Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here.");
+                        }
+                        for row[i] in Api.java-projects: VerticalLayout {
+                            if i > 0: Line { }
+                            Project {
+                                data: row;
+                                label: @tr("Java version for {}", row.name);
+                                picked(v) => { Api.java-project-version(row.dir, v); }
+                                folder => { Api.project-folder(row.dir); }
+                                remove => { Api.java-project-remove(row.dir); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                if Api.java-home != "": Label {
+                    text: @tr("JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version.", Api.java-home);
+                    muted: true;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if Api.conda-path != "": CondaTool { }
+            }
+        }
+    }
+}
+
+export component JavaReleases inherits Releases {
+    title: @tr("Install Java");
+    placeholder: @tr("Any version, such as 17 or 21.0.2");
+    rows: Api.java-releases;
+    search <=> Api.release-search;
+    edited => { Api.java-releases-filter(); }
+    install(version) => { Api.java-install(version); }
+}

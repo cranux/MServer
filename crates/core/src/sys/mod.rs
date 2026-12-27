@@ -35,6 +35,24 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     a == b || a.as_os_str().eq_ignore_ascii_case(b.as_os_str())
 }
 
+/// Whether a program or library in one of these folders is in use, and so cannot be deleted.
+#[cfg(windows)]
+pub fn in_use(dirs: &[PathBuf]) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    dirs.iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "exe" || x == "dll"))
+        .filter_map(|p| std::fs::OpenOptions::new().write(true).open(p).err())
+        .any(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
+}
+
+/// Deleting programs that run is fine.
+#[cfg(unix)]
+pub fn in_use(_: &[PathBuf]) -> bool {
+    false
+}
+
 /// Whether two paths lead to the same place. The file system knows about links, and whether it
 /// tells capital letters apart.
 #[cfg(unix)]

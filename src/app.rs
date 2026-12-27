@@ -43,6 +43,9 @@ pub struct App {
     pub alerts: Mutex<VecDeque<Alert>>,
     /// Every Node version there is, once it was asked for.
     pub releases: Mutex<Vec<mserver_core::node::Release>>,
+    pub python: Mutex<crate::python::State>,
+    pub conda: Mutex<crate::conda::State>,
+    pub java: Mutex<crate::java::State>,
     /// What the last scan of this computer found, and when it was.
     pub local: Mutex<Vec<mserver_core::local::Found>>,
     pub scanned: Mutex<Option<std::time::Instant>>,

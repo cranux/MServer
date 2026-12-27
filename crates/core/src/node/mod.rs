@@ -97,12 +97,7 @@ fn change(paths: &Paths, f: impl FnOnce(&mut Config)) -> Result<()> {
     let mut new = old.clone();
     f(&mut new);
     // The launcher speaks the language MServer does.
-    new.lang = match i18n::lang() {
-        i18n::Lang::Zh => "zh",
-        i18n::Lang::En => "en",
-        i18n::Lang::Fr => "fr",
-    }
-    .into();
+    new.lang = i18n::code().into();
     if new == old {
         return Ok(());
     }
@@ -291,35 +286,38 @@ pub fn in_use(paths: &Paths) -> bool {
     !installed(paths).is_empty() || config(paths).is_ok_and(|c| c.chosen_folders().next().is_some())
 }
 
-/// Puts launchers for node, npm and global packages into `bin`, or takes them away once there is
-/// nothing left to choose from.
+/// Puts launchers for node, npm and global packages, and for Python, uv, Java and micromamba, into
+/// `bin`, or takes them away once there is nothing left to choose from.
 pub fn refresh_commands(paths: &Paths) -> Result<()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _guard = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let bin = paths.bin();
-    let name = |n: &str| bin.join(format!("{n}{}", std::env::consts::EXE_SUFFIX));
-    let node = name("node");
-    let current = std::fs::read(&node).unwrap_or_default();
-    if !in_use(paths) {
-        if !current.is_empty() {
-            clear(&bin, current.len() as u64);
+    // One of these is there whenever any launcher is.
+    let first = ["node", "python", "uv", "java", "micromamba"].map(|n| (n, bin.join(choose::exe_name(n))));
+    let old = first.iter().find_map(|f| std::fs::read(&f.1).ok()).unwrap_or_default();
+    let want = choose::all_commands(paths.root());
+    let Some((_, launcher)) = first.iter().find(|f| want.contains(f.0)) else {
+        if !old.is_empty() {
+            clear(&bin, old.len() as u64);
         }
         return Ok(());
-    }
+    };
     if LAUNCHER.is_empty() {
-        bail!("this build has no Node launcher");
+        bail!("this build has no launcher");
     }
-    if current != LAUNCHER {
-        std::fs::create_dir_all(&bin)?;
-        if !current.is_empty() {
-            clear(&bin, current.len() as u64);
-        }
-        write_atomic(&node, LAUNCHER)?;
+    std::fs::create_dir_all(&bin)?;
+    if !old.is_empty() && old != LAUNCHER {
+        clear(&bin, old.len() as u64);
+    }
+    if old != LAUNCHER || !launcher.exists() {
+        write_atomic(launcher, LAUNCHER)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755))?;
+            std::fs::set_permissions(launcher, std::fs::Permissions::from_mode(0o755))?;
         }
     }
-    choose::link_commands(paths.root(), &node).with_context(|| bin.display().to_string())
+    choose::link_commands(paths.root(), launcher).with_context(|| bin.display().to_string())
 }
 
 /// Removes every launcher, all of which are copies of one file.

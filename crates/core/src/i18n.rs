@@ -28,6 +28,15 @@ pub fn lang() -> Lang {
     }
 }
 
+/// As [`set`] takes it.
+pub fn code() -> &'static str {
+    match lang() {
+        Lang::Zh => "zh",
+        Lang::En => "en",
+        Lang::Fr => "fr",
+    }
+}
+
 /// `msg!("中文 {}", "English {}", "Français {}", value)`
 #[macro_export]
 macro_rules! msg {

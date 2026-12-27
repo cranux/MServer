@@ -3,7 +3,7 @@
 use crate::catalog::{App, Source};
 use crate::net::{self, Transfer};
 use crate::settings::write_atomic;
-use crate::{catalog, mongodb, mysql, nginx, php, redis, service, sys, Paths};
+use crate::{catalog, memcached, mongodb, mysql, nginx, php, redis, service, sys, Paths};
 use anyhow::{bail, Context, Result};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
@@ -104,10 +104,33 @@ pub fn install(paths: &Paths, app: &App, cancel: &AtomicBool, on: &dyn Fn(Step))
         Source::Urls(urls) => {
             let name = file_of(&urls[0]);
             let file = paths.downloads().join(name);
-            let sha = SHA256.iter().find(|h| h.0 == name).map(|h| h.1);
-            net::download(urls, &file, sha, cancel, &|t| on(Step::Downloading(t)))?;
+            let known = SHA256.iter().find(|h| h.0 == name).map(|h| h.1.to_string());
+            let sha = match known {
+                // What is newest today is not known here, but published beside it.
+                None if [catalog::UV, catalog::MICROMAMBA].contains(&app.name.as_str()) => {
+                    Some(published_checksum(&urls[0])?)
+                }
+                known => known,
+            };
+            net::download(urls, &file, sha.as_deref(), cancel, &|t| on(Step::Downloading(t)))?;
             let r = unpack(paths, app, &file, on);
             let _ = std::fs::remove_file(&file);
+            r?;
+        }
+        Source::Files(folder, files) => {
+            let dir = paths.downloads().join(&app.dir);
+            let _ = std::fs::remove_dir_all(&dir);
+            let r = (|| {
+                std::fs::create_dir_all(&dir)?;
+                for (name, sha) in *files {
+                    let url = format!("{folder}/{name}");
+                    net::download(&[url], &dir.join(name), Some(sha), cancel, &|t| {
+                        on(Step::Downloading(t))
+                    })?;
+                }
+                put_in_place(&dir, &app.install_dir(paths))
+            })();
+            let _ = std::fs::remove_dir_all(&dir);
             r?;
         }
         // Here already: it only needs a configuration.
@@ -131,6 +154,17 @@ pub fn install(paths: &Paths, app: &App, cancel: &AtomicBool, on: &dyn Fn(Step))
     }
     on(Step::Configuring);
     configure(paths, app, false)
+}
+
+/// The checksum in the small file next to a download: `<sum>  <name>`.
+fn published_checksum(url: &str) -> Result<String> {
+    let url = url.trim_end_matches(".exe");
+    let text = net::get_text(&format!("{url}.sha256"))?;
+    let sum = text.split_whitespace().next().unwrap_or_default();
+    if sum.len() != 64 {
+        bail!("{url}.sha256: {text}");
+    }
+    Ok(sum.into())
 }
 
 /// Installs from a file the user downloaded; the app is recognised by the file's name.
@@ -192,7 +226,19 @@ fn recognise_in(list: Vec<App>, file: &str) -> Option<App> {
 
 fn unpack(paths: &Paths, app: &App, file: &Path, on: &dyn Fn(Step)) -> Result<()> {
     on(Step::Extracting);
-    unpack_to(file, &app.install_dir(paths))
+    let dir = app.install_dir(paths);
+    unpack_to(file, &dir)?;
+    if app.name == catalog::MICROMAMBA {
+        // The name it is published under tells the systems apart.
+        let program = dir.join(crate::node::choose::exe_name(catalog::MICROMAMBA));
+        std::fs::rename(dir.join(file.file_name().context("file name")?), &program)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+        }
+    }
+    Ok(())
 }
 
 /// Unpacks an archive, or copies a single file, into a folder it replaces.
@@ -222,13 +268,18 @@ pub(crate) fn unpack_to(file: &Path, dest: &Path) -> Result<()> {
             std::fs::copy(file, tmp.join(file.file_name().context("file name")?))?;
         }
         let from = single_folder(&tmp)?.unwrap_or_else(|| tmp.clone());
-        if dest.exists() {
-            std::fs::remove_dir_all(dest).with_context(|| dest.display().to_string())?;
-        }
-        move_dir(&from, dest)
+        put_in_place(&from, dest)
     })();
     let _ = std::fs::remove_dir_all(&tmp);
     r.with_context(|| msg!("解压失败", "Unpacking failed", "Échec de l'extraction"))
+}
+
+/// Moves a complete folder to where another version of it may be.
+fn put_in_place(from: &Path, dest: &Path) -> Result<()> {
+    if dest.exists() {
+        std::fs::remove_dir_all(dest).with_context(|| dest.display().to_string())?;
+    }
+    move_dir(from, dest)
 }
 
 /// Virus scanners briefly hold on to files that were just written.
@@ -302,6 +353,8 @@ pub fn configure(paths: &Paths, app: &App, force: bool) -> Result<()> {
         redis::configure(paths, app, force)
     } else if app.is_mongodb() {
         mongodb::configure(paths, app, force)
+    } else if app.is_memcached() {
+        memcached::configure(paths, app, force)
     } else {
         Ok(())
     };
@@ -354,7 +407,7 @@ pub fn uninstall(paths: &Paths, app: &App, log: &dyn Fn(&str)) -> Result<()> {
             brew(&["uninstall", f], &never, &|_| ())?;
             let _ = std::fs::remove_file(app.brewed_mark(paths));
         }
-        Source::Urls(_) => {
+        Source::Urls(_) | Source::Files(..) => {
             let dir = app.install_dir(paths);
             if dir.is_dir() {
                 std::fs::remove_dir_all(&dir).with_context(|| {
@@ -541,6 +594,7 @@ mod tests {
         assert_eq!(name("mysql-8.4.8-macos15-x86_64.tar.gz").as_deref(), Some("MySQL-8.4"));
         assert_eq!(name("mongodb-macos-arm64-8.0.41.tgz").as_deref(), Some("MongoDB-8.0"));
         assert_eq!(name("composer.phar").as_deref(), Some("Composer"));
+        assert_eq!(name("uv-aarch64-apple-darwin.tar.gz").as_deref(), Some("uv"));
         assert_eq!(name("nginx-1.31.0.tar.gz"), None, "comes from Homebrew");
 
         for list in [catalog::windows(), catalog::macos(true, 15), catalog::macos(false, 13)] {
@@ -640,6 +694,7 @@ mod tests {
         assert!(!keeps_program(&p, redis), "MServer had it installed");
 
         for (name, conf) in [
+            ("Memcached", p.etc().join("memcached/memcached.conf")),
             ("Nginx", p.nginx_conf().join("nginx.conf")),
             ("PHP-8.4", p.etc().join("php-8.4/php.ini")),
         ] {

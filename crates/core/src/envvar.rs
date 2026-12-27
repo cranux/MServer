@@ -115,32 +115,54 @@ pub fn search_path() -> Vec<std::path::PathBuf> {
         .collect()
 }
 
-/// Another Node that new terminals find before MServer's.
+/// The folder with another program of this name that new terminals find before MServer's.
 #[cfg(windows)]
-pub fn node_in_front(paths: &Paths) -> Option<PathBuf> {
-    find_node_in_front(&search_path(), &paths.bin())
+pub fn in_front(paths: &Paths, names: &[&str]) -> Vec<Option<PathBuf>> {
+    let (dirs, bin) = (search_path(), paths.bin());
+    names.iter().map(|n| find_in_front(&dirs, &bin, n)).collect()
 }
 
-/// Another Node that new terminals find before MServer's. Asks a shell, which can take a moment.
+/// For each name, the folder with another program of that name that new terminals find before
+/// MServer's. Asks a shell, which can take a moment.
 #[cfg(not(windows))]
-pub fn node_in_front(paths: &Paths) -> Option<PathBuf> {
+pub fn in_front(paths: &Paths, names: &[&str]) -> Vec<Option<PathBuf>> {
     let bin = paths.bin();
-    if let Some(path) = ask_shell(&login_shell(), "-ilc", "$PATH") {
-        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
-        return find_node_in_front(&dirs, &bin);
+    let answer = ask_shell(&login_shell(), "-ilc", "$PATH");
+    let asked = answer.is_some();
+    // The best there is without an answer, if it comes from a terminal that has MServer's folder.
+    let path = answer.map(Into::into).or_else(|| std::env::var_os("PATH"));
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path.unwrap_or_default()).collect();
+    if !asked && !dirs.iter().any(|d| crate::sys::same_path(d, &bin)) {
+        return vec![None; names.len()];
     }
-    // The best there is, if it comes from a terminal that has MServer's folder.
-    let dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH")?).collect();
-    let known = dirs.iter().any(|d| crate::sys::same_path(d, &bin));
-    known.then(|| find_node_in_front(&dirs, &bin)).flatten()
+    names.iter().map(|n| find_in_front(&dirs, &bin, n)).collect()
 }
 
-fn find_node_in_front(dirs: &[PathBuf], bin: &Path) -> Option<PathBuf> {
-    let node = format!("node{}", std::env::consts::EXE_SUFFIX);
+fn find_in_front(dirs: &[PathBuf], bin: &Path, name: &str) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     dirs.iter()
         .take_while(|d| !crate::sys::same_path(d, bin))
-        .find(|d| d.join(&node).is_file())
+        .find(|d| d.join(&file).is_file())
         .cloned()
+}
+
+/// What a variable is in a new terminal.
+#[cfg(windows)]
+pub fn in_new_shell(variable: &str) -> Option<String> {
+    use winreg::enums::*;
+    let places = [(HKEY_CURRENT_USER, "Environment"), (HKEY_LOCAL_MACHINE, SYSTEM_ENV)];
+    let mut values = places.into_iter().filter_map(|(root, key)| {
+        let key = winreg::RegKey::predef(root).open_subkey(key).ok()?;
+        key.get_value::<String, _>(variable).ok()
+    });
+    let value = values.find(|v| !v.is_empty())?;
+    Some(crate::sys::expand(&value).to_string_lossy().into_owned())
+}
+
+/// What a variable is in a new terminal. Asks a shell, which can take a moment.
+#[cfg(not(windows))]
+pub fn in_new_shell(variable: &str) -> Option<String> {
+    ask_shell(&login_shell(), "-ilc", &format!("${variable}")).filter(|v| !v.is_empty())
 }
 
 #[cfg(not(windows))]
@@ -498,7 +520,7 @@ mod tests {
         }
         let find = |dirs: &[&PathBuf]| {
             let dirs: Vec<PathBuf> = dirs.iter().map(|d| d.to_path_buf()).collect();
-            find_node_in_front(&dirs, &bin)
+            find_in_front(&dirs, &bin, "node")
         };
         assert_eq!(find(&[&bin, &later]), None);
         assert_eq!(find(&[&h, &bin, &later]), None, "no Node in the first one");

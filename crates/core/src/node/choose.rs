@@ -3,6 +3,7 @@
 //! MServer and the small launcher it puts on PATH share this file, so it only uses the standard
 //! library.
 
+use crate::conda::choose as conda;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -143,7 +144,7 @@ pub fn command_dir(home: &Path) -> PathBuf {
     }
 }
 
-fn exe_name(name: &str) -> String {
+pub fn exe_name(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
@@ -325,10 +326,9 @@ fn commands(dir: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-/// Makes the launchers in `bin` match the commands of all versions; `launcher` is copied to new
-/// ones. Files that are not launchers are left alone.
-pub fn link_commands(root: &Path, launcher: &Path) -> io::Result<()> {
-    let bin = root.join("bin");
+/// All commands that need a launcher: those of every Node version, of Python, uv and conda, and of
+/// Java.
+pub fn all_commands(root: &Path) -> BTreeSet<String> {
     let mut want = BTreeSet::new();
     for v in installed(root) {
         want.extend(commands(&command_dir(&versions_dir(root).join(v))));
@@ -338,7 +338,21 @@ pub fn link_commands(root: &Path, launcher: &Path) -> io::Result<()> {
     for dir in config.chosen_folders() {
         let theirs = commands(dir).into_iter();
         want.extend(theirs.filter(|n| ["node", "npm", "npx", "corepack"].contains(&n.as_str())));
+        // Even if that folder is gone: the launcher says so.
+        want.insert("node".into());
     }
+    let python = crate::python::choose::commands(root).into_iter();
+    let java = crate::java::choose::commands(root).into_iter();
+    let conda = conda::own_program(root).map(|_| conda::MICROMAMBA);
+    want.extend(python.chain(java).chain(conda).map(String::from));
+    want
+}
+
+/// Makes the launchers in `bin` match the commands there are; `launcher` is copied to new ones.
+/// Files that are not launchers are left alone.
+pub fn link_commands(root: &Path, launcher: &Path) -> io::Result<()> {
+    let bin = root.join("bin");
+    let want = all_commands(root);
     for name in &want {
         let file = bin.join(exe_name(name));
         if !file.exists() && std::fs::hard_link(launcher, &file).is_err() {

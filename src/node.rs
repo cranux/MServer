@@ -2,7 +2,7 @@
 
 use crate::app::{self, fail, lock, on_ui, toast, work, Ctx};
 use crate::store::{describe, Job};
-use crate::{Api, Dialog, MainWindow, NodeRow, OtherNodeRow, ProjectRow, ReleaseRow};
+use crate::{Api, Dialog, MainWindow, OtherRow, ProjectRow, ReleaseRow, VersionRow};
 use mserver_core::local::{self, Found, Origin};
 use mserver_core::node::{self, choose};
 use mserver_core::{envvar, msg, sys};
@@ -60,7 +60,11 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
                 // Writes MServer's line again, after what others have added since.
                 envvar::apply(&ctx.paths, &ctx.settings())
             };
-            on_ui(ctx, |ctx, _, _| show(ctx));
+            on_ui(ctx, |ctx, _, _| {
+                show(ctx);
+                crate::python::show(ctx);
+                crate::java::show(ctx);
+            });
             r
         })
     });
@@ -97,12 +101,13 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     });
 }
 
-/// "Jod" for 22.x, or nothing for a version without long-term support.
-fn name_of_line(version: &str) -> String {
+/// "LTS Jod" for 22.x, or nothing for a version without long-term support.
+fn tag_of(version: &str) -> String {
     let name = choose::code_name(version).unwrap_or_default();
     let mut rest = name.chars();
-    rest.next()
-        .map_or(String::new(), |c| c.to_uppercase().chain(rest).collect())
+    rest.next().map_or(String::new(), |c| {
+        "LTS ".chars().chain(c.to_uppercase()).chain(rest).collect()
+    })
 }
 
 /// A Node found earlier may not be written down yet, if this is the first time one is chosen.
@@ -157,9 +162,10 @@ pub fn show(ctx: &Ctx) {
         .iter()
         .map(|v| {
             let job = jobs.get(&job_name(v));
-            NodeRow {
+            VersionRow {
+                id: v.into(),
                 version: v.into(),
-                lts: name_of_line(v).into(),
+                tag: tag_of(v).into(),
                 global: *v == config.global,
                 busy: job.is_some(),
                 can_cancel: job.is_some_and(|j| j.can_cancel),
@@ -177,10 +183,10 @@ pub fn show(ctx: &Ctx) {
         .iter()
         .map(|f| {
             let dir = f.node_folder();
-            OtherNodeRow {
+            OtherRow {
                 id: f.id.as_str().into(),
                 version: f.version.as_str().into(),
-                lts: name_of_line(node::plain_version(&f.version)).into(),
+                tag: tag_of(node::plain_version(&f.version)).into(),
                 origin: if matches!(f.origin, Origin::Brew { .. }) {
                     "Homebrew".into()
                 } else {
@@ -188,6 +194,7 @@ pub fn show(ctx: &Ctx) {
                 },
                 global: is(&config.global, &dir),
                 busy: lock(&ctx.busy).contains(&f.id),
+                can_remove: true,
                 dir: dir.display().to_string().into(),
             }
         })
@@ -228,36 +235,48 @@ pub fn show(ctx: &Ctx) {
     api.set_node_used(used);
     // Finding the only one there is to use is as good as finding MServer's launcher.
     let only = (installed.is_empty() && config.projects.is_empty()).then_some(config.global);
-    look_in_front(ctx, &api, used, installing, only);
+    let fine = move |d: &Path| only.as_ref().is_some_and(|o| choose::same_dir(Path::new(o), d));
+    static LATEST: AtomicUsize = AtomicUsize::new(0);
+    look_in_front(ctx, &api, &["node"], &LATEST, (used, installing), fine, |api, dir| {
+        api.set_node_in_front(dir)
+    });
 }
 
-/// Shows whether terminals find another Node first.
-fn look_in_front(ctx: &Ctx, api: &Api, used: bool, installing: bool, only: Option<String>) {
+/// Shows whether terminals find another program with one of these names before MServer's launcher.
+/// `fine` are folders where that does not matter, and `latest` counts the times this was asked.
+pub fn look_in_front(
+    ctx: &Ctx,
+    api: &Api,
+    names: &'static [&'static str],
+    latest: &'static AtomicUsize,
+    (used, installing): (bool, bool),
+    fine: impl Fn(&Path) -> bool + Send + 'static,
+    set: fn(&Api, slint::SharedString),
+) {
     let look = move |ctx: &Ctx| {
-        let fine = |d: &PathBuf| only.as_ref().is_some_and(|o| choose::same_dir(Path::new(o), d));
-        let front = envvar::node_in_front(&ctx.paths).filter(|d| !fine(d));
+        let mut front = envvar::in_front(&ctx.paths, names).into_iter().flatten();
+        let front = front.find(|d| !fine(d));
         front.map(|d| d.display().to_string()).unwrap_or_default()
     };
     if cfg!(windows) {
         let front = if used { look(ctx) } else { String::new() };
-        return api.set_node_in_front(front.into());
+        return set(api, front.into());
     }
-    static LATEST: AtomicUsize = AtomicUsize::new(0);
     if !used || !ctx.settings().enable_env {
         // Also for a shell that is still being asked.
-        LATEST.fetch_add(1, Ordering::Relaxed);
-        return api.set_node_in_front("".into());
+        latest.fetch_add(1, Ordering::Relaxed);
+        return set(api, "".into());
     }
     // This starts a shell, so not on this thread, and not for every step of a download.
     if installing {
         return;
     }
-    let mine = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
+    let mine = latest.fetch_add(1, Ordering::Relaxed) + 1;
     work(ctx, move |ctx| {
         let front = look(ctx);
         on_ui(ctx, move |_, _, api| {
-            if LATEST.load(Ordering::Relaxed) == mine {
-                api.set_node_in_front(front.into());
+            if latest.load(Ordering::Relaxed) == mine {
+                set(&api, front.into());
             }
         });
         Ok(())
@@ -312,8 +331,14 @@ fn filter(ctx: &Ctx) {
             std::mem::replace(&mut last, major) != major
         })
         .map(|r| ReleaseRow {
+            id: r.version.as_str().into(),
             version: r.version.as_str().into(),
-            lts: r.lts.as_str().into(),
+            // Its first releases are not for the long term yet.
+            tag: if r.lts.is_empty() {
+                "".into()
+            } else {
+                format!("LTS {}", r.lts).into()
+            },
             date: r.date.as_str().into(),
             state: if installed.contains(&r.version) {
                 2

@@ -177,8 +177,8 @@ msgstr "Cache en mémoire"
 msgid "Install"
 msgstr "Installer"
 
-msgid "Install a Node version"
-msgstr "Installer une version de Node"
+msgid "Install Node.js"
+msgstr "Installer Node.js"
 
 msgid "Install a version"
 msgstr "Installer une version"
@@ -525,8 +525,8 @@ msgstr "Passer à {}"
 msgid "Use in terminals"
 msgstr "Utiliser dans les terminaux"
 
-msgid "Use php, composer and node in any terminal"
-msgstr "Utiliser php, composer et node dans tous les terminaux"
+msgid "Use php, composer, node, python and java in any terminal"
+msgstr "Utiliser php, composer, node, python et java dans tous les terminaux"
 
 msgid "Version"
 msgstr "Version"
@@ -596,3 +596,102 @@ msgstr "Ouvrir dans le navigateur"
 
 msgid "Wrap lines"
 msgstr "Retour à la ligne"
+
+msgid "Python versions are installed and managed by uv, which is not on this computer yet, or older than 0.8."
+msgstr "Les versions de Python sont installées et gérées par uv, qui est absent de cet ordinateur ou antérieur à 0.8."
+
+msgid "Install uv"
+msgstr "Installer uv"
+
+msgid "Update uv"
+msgstr "Mettre uv à jour"
+
+msgid "The commands python and pip do not follow the choices made here yet."
+msgstr "Les commandes python et pip ne suivent pas encore les choix faits ici."
+
+msgid "Terminals still find another Python first: {}"
+msgstr "Les terminaux trouvent d'abord un autre Python : {}"
+
+msgid "Python version for {}"
+msgstr "Version de Python pour {}"
+
+msgid "Install Python"
+msgstr "Installer Python"
+
+msgid "Any version, such as 3.12 or 3.11.9, or pypy"
+msgstr "N'importe quelle version, par exemple 3.12, 3.11.9 ou pypy"
+
+msgid "In-memory cache; needs no password"
+msgstr "Cache en mémoire ; sans mot de passe"
+
+msgid "Installs Python versions; see the Python page"
+msgstr "Installe les versions de Python ; voir la page Python"
+
+msgid "Conda environments"
+msgstr "Environnements conda"
+
+msgid "New environment"
+msgstr "Nouvel environnement"
+
+msgid "Install conda"
+msgstr "Installer conda"
+
+msgid "Update conda"
+msgstr "Mettre conda à jour"
+
+msgid "An environment has a Python and packages of its own. There is no conda on this computer yet; MServer can install a small one, micromamba."
+msgstr "Un environnement a son propre Python et ses propres paquets. Il n'y a pas encore de conda sur cet ordinateur ; MServer peut en installer un petit, micromamba."
+
+msgid "An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above."
+msgstr "Un environnement a son propre Python et ses propres paquets. Comme les versions ci-dessus, il peut servir partout ou pour un seul projet."
+
+msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here."
+msgstr "Ajoutez un dossier de projet pour choisir sa version de Python, notée dans son fichier .python-version, ou un environnement. Les dossiers qui ont déjà ce fichier sont reconnus d'eux-mêmes."
+
+msgid "New conda environment"
+msgstr "Nouvel environnement conda"
+
+msgid "Letters, digits and - _ ."
+msgstr "Lettres, chiffres et - _ ."
+
+msgid "Python version"
+msgstr "Version de Python"
+
+msgid "Packages come from conda-forge. pip is installed as well."
+msgstr "Les paquets viennent de conda-forge. pip est aussi installé."
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba."
+msgstr "Les versions de Java sont installées par conda, absent de cet ordinateur. MServer peut en installer un petit, micromamba."
+
+msgid "The commands java and javac do not follow the choices made here yet."
+msgstr "Les commandes java et javac ne suivent pas encore les choix faits ici."
+
+msgid "Terminals still find another Java first: {}"
+msgstr "Les terminaux trouvent d'abord un autre Java : {}"
+
+msgid "Java already on this computer"
+msgstr "Java déjà présents sur cet ordinateur"
+
+msgid "Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here."
+msgstr "Ajoutez un dossier de projet pour lui donner sa propre version de Java. Les dossiers avec un fichier .java-version ou .sdkmanrc sont reconnus d'eux-mêmes."
+
+msgid "Java version for {}"
+msgstr "Version de Java pour {}"
+
+msgid "JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version."
+msgstr "JAVA_HOME vaut {}. Maven, Gradle et d'autres utilisent ce Java, et non la version globale."
+
+msgid "Install Java"
+msgstr "Installer Java"
+
+msgid "Any version, such as 17 or 21.0.2"
+msgstr "N'importe quelle version, par exemple 17 ou 21.0.2"
+
+msgid "A small conda, for Java versions and environments; see the Java and Python pages"
+msgstr "Un petit conda, pour les versions de Java et les environnements ; voir les pages Java et Python"
+
+msgid "Delete"
+msgstr "Supprimer"

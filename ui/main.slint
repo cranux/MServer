@@ -8,7 +8,10 @@ import { CustomPage, CustomEdit } from "custom.slint";
 import { ToolsPage, HostsDialog, MysqlDialog, PortsDialog } from "tools.slint";
 import { SettingsPage } from "settings.slint";
 import { AboutPage } from "about.slint";
-import { NodePage, ReleasesDialog } from "node.slint";
+import { NodePage, NodeReleases } from "node.slint";
+import { PythonPage, PythonReleases } from "python.slint";
+import { JavaPage, JavaReleases } from "java.slint";
+import { NewEnvironment } from "conda.slint";
 import { LocalPage } from "local.slint";
 import { EditorWindow } from "editor.slint";
 import { Palette } from "std-widgets.slint";
@@ -118,9 +121,9 @@ export component MainWindow inherits Window {
     default-font-size: Theme.body;
     background: Theme.side;
     min-width: 860px;
-    min-height: 540px;
+    min-height: 650px;
     preferred-width: 1040px;
-    preferred-height: 670px;
+    preferred-height: 690px;
 
     // Lets Rust follow or override the system's light or dark mode.
     public function set-dark(dark: bool) {
@@ -174,6 +177,8 @@ export component MainWindow inherits Window {
                 NavGroupLabel { text: @tr("Extend"); collapsed: Api.sidebar-collapsed; }
                 NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(2); } }
                 NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(7); } }
+                NavItem { index: 9; text: "Python"; icon: @image-url("../assets/icons/python.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(9); } }
+                NavItem { index: 10; text: "Java"; icon: @image-url("../assets/icons/java.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(10); } }
                 NavItem { index: 8; text: @tr("This computer"); icon: @image-url("../assets/icons/computer.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(8); } }
                 NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(3); } }
 
@@ -275,6 +280,8 @@ export component MainWindow inherits Window {
             if Api.page == 6: AboutPage { width: 100%; height: 100%; }
             if Api.page == 7: NodePage { width: 100%; height: 100%; }
             if Api.page == 8: LocalPage { width: 100%; height: 100%; }
+            if Api.page == 9: PythonPage { width: 100%; height: 100%; }
+            if Api.page == 10: JavaPage { width: 100%; height: 100%; }
         }
     }
 
@@ -292,7 +299,10 @@ export component MainWindow inherits Window {
     if Api.dialog == Dialog.ports: PortsDialog { width: 100%; height: 100%; }
     if Api.dialog == Dialog.custom: CustomEdit { width: 100%; height: 100%; }
     if Api.dialog == Dialog.extensions: Extensions { width: 100%; height: 100%; }
-    if Api.dialog == Dialog.releases: ReleasesDialog { width: 100%; height: 100%; }
+    if Api.dialog == Dialog.releases: NodeReleases { width: 100%; height: 100%; }
+    if Api.dialog == Dialog.python-releases: PythonReleases { width: 100%; height: 100%; }
+    if Api.dialog == Dialog.java-releases: JavaReleases { width: 100%; height: 100%; }
+    if Api.dialog == Dialog.env: NewEnvironment { width: 100%; height: 100%; }
 
     if Api.alert-open: Modal {
         width: 100%;

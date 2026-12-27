@@ -12,6 +12,7 @@ global LocalBrand {
             : name.starts-with("MySQL") || name.starts-with("mysql") || name.starts-with("MariaDB") || name.starts-with("mariadb") ? "mysql"
             : name.starts-with("Redis") || name.starts-with("redis") ? "redis"
             : name.starts-with("MongoDB") || name.starts-with("mongodb") ? "mongodb"
+            : name.starts-with("Memcached") || name.starts-with("memcached") ? "memcached"
             : name.starts-with("PostgreSQL") || name.starts-with("postgres") ? "postgres"
             : "other"
     }

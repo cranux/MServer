@@ -19,9 +19,12 @@ export struct ServicePair {
     right: ServiceRow,
 }
 
-export struct NodeRow {
+// A Node, Python or Java version that is installed, or being installed.
+export struct VersionRow {
+    id: string,
     version: string,
-    lts: string,
+    // What is special about it, such as "LTS Jod".
+    tag: string,
     global: bool,
     busy: bool,
     can-cancel: bool,
@@ -29,22 +32,40 @@ export struct NodeRow {
     progress: float,
 }
 
-// A Node version that MServer did not install.
-export struct OtherNodeRow {
+// A Node or Java that MServer did not install.
+export struct OtherRow {
     // As in LocalRow.
     id: string,
     version: string,
-    lts: string,
+    tag: string,
     origin: string,
     global: bool,
     busy: bool,
+    // It is something of its own, and not a part of something else.
+    can-remove: bool,
     // Also what chooses it, like the version of MServer's own.
     dir: string,
 }
 
-export struct ReleaseRow {
+// One of conda's environments.
+export struct EnvRow {
+    name: string,
+    // Of the Python in it.
     version: string,
-    lts: string,
+    // Also what chooses it; empty while it is being made.
+    dir: string,
+    global: bool,
+    can-remove: bool,
+    busy: bool,
+    can-cancel: bool,
+    status: string,
+    progress: float,
+}
+
+export struct ReleaseRow {
+    id: string,
+    version: string,
+    tag: string,
     date: string,
     // 0: not installed, 1: being installed, 2: installed.
     state: int,
@@ -188,7 +209,7 @@ export struct Prefs {
 // How far an update of MServer itself is.
 export enum UpdateStage { unknown, checking, latest, found, downloading, ready, installing }
 
-export enum Dialog { none, site-add, site-edit, hosts, mysql, ports, custom, extensions, releases }
+export enum Dialog { none, site-add, site-edit, hosts, mysql, ports, custom, extensions, releases, python-releases, java-releases, env }
 
 export global Api {
     in property <bool> windows: true;
@@ -235,11 +256,12 @@ export global Api {
     in property <[ServiceRow]> local-services;
 
     // ---- Node ----
-    in property <[NodeRow]> nodes;
-    in property <[OtherNodeRow]> other-nodes;
+    in property <[VersionRow]> nodes;
+    in property <[OtherRow]> other-nodes;
     // Whether MServer decides about any Node.
     in property <bool> node-used;
     in property <[ReleaseRow]> releases;
+    // For Python and Java too, as only one dialog is open at a time.
     in-out property <string> release-search;
     in property <[ProjectRow]> projects;
     // Another Node that terminals find before MServer's.
@@ -257,6 +279,78 @@ export global Api {
     callback project-version(dir: string, choice: string);
     callback project-folder(dir: string);
     callback project-remove(dir: string);
+
+    // ---- Python ----
+    in property <[VersionRow]> pythons;
+    // Whether `python` in MServer's folder follows the choices made here.
+    in property <bool> python-used;
+    in property <string> python-in-front;
+    in property <[ReleaseRow]> python-releases;
+    in property <[ProjectRow]> python-projects;
+    // It was looked for, in vain.
+    in property <bool> uv-missing;
+    // Empty as long as none is known.
+    in property <string> uv-path;
+    in property <string> uv-version;
+    // MServer installed it.
+    in property <bool> uv-own;
+    in property <bool> uv-busy;
+    in property <string> uv-status;
+    in property <float> uv-progress;
+    callback python-releases-open();
+    callback python-releases-filter();
+    callback python-install(key: string);
+    callback python-cancel(key: string);
+    callback python-uninstall(key: string);
+    callback python-global(key: string);
+    callback python-folder(key: string);
+    callback python-terminal();
+    callback python-project-add();
+    callback python-project-version(dir: string, key: string);
+    callback python-project-remove(dir: string);
+
+    // ---- conda ----
+    in property <[EnvRow]> envs;
+    // It was looked for, in vain.
+    in property <bool> conda-missing;
+    // Empty as long as none is known.
+    in property <string> conda-path;
+    // With its name: "conda 26.11.1".
+    in property <string> conda-version;
+    // MServer installed it.
+    in property <bool> conda-own;
+    in property <bool> conda-busy;
+    in property <string> conda-status;
+    in property <float> conda-progress;
+    in-out property <string> env-name;
+    in property <[string]> env-versions;
+    in-out property <int> env-version;
+    callback env-new();
+    callback env-create();
+    callback env-cancel(name: string);
+    callback env-global(dir: string);
+    callback env-remove(dir: string);
+
+    // ---- Java ----
+    in property <[VersionRow]> javas;
+    in property <[OtherRow]> other-javas;
+    // Whether `java` in MServer's folder follows the choices made here.
+    in property <bool> java-used;
+    in property <string> java-in-front;
+    // Where JAVA_HOME points to, if not to the global version.
+    in property <string> java-home;
+    in property <[ReleaseRow]> java-releases;
+    in property <[ProjectRow]> java-projects;
+    callback java-releases-open();
+    callback java-releases-filter();
+    callback java-install(version: string);
+    callback java-cancel(version: string);
+    callback java-uninstall(home: string);
+    callback java-global(home: string);
+    callback java-terminal();
+    callback java-project-add();
+    callback java-project-version(dir: string, home: string);
+    callback java-project-remove(dir: string);
 
     // ---- on this computer ----
     in property <bool> homebrew;

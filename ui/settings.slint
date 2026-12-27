@@ -164,9 +164,9 @@ export component SettingsPage inherits VerticalLayout {
             Section {
                 title: @tr("Command line");
                 Item {
-                    label: @tr("Use php, composer and node in any terminal");
+                    label: @tr("Use php, composer, node, python and java in any terminal");
                     hint: @tr("Adds MServer's bin folder to your PATH");
-                    Switch { label: @tr("Use php, composer and node in any terminal"); checked <=> Api.prefs.env; toggled => { Api.env-changed(); } }
+                    Switch { label: @tr("Use php, composer, node, python and java in any terminal"); checked <=> Api.prefs.env; toggled => { Api.env-changed(); } }
                 }
                 Line { }
                 Item {

@@ -1,18 +1,20 @@
 # MServer
 
-Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Redis、MongoDB、Node.js，一个窗口管理。
+Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Redis、MongoDB、Memcached、Node.js、Python、Java，一个窗口管理。
 用 Rust + [Slint](https://slint.dev) 编写，原生绘制界面，不带浏览器内核，空闲时几乎不占 CPU。
 
 ## 功能
 
 - **服务**：启动、停止、重启，一键启停，直接打开目录、配置文件和日志
 - **网站**：多域名、端口、PHP 版本、备注、URL 重写模板、HTTPS、强制 HTTPS、自动写 hosts
-- **软件**：安装和卸载 Nginx、PHP 5.6–8.5、MySQL、Redis、MongoDB、Composer；下载进度、取消、离线安装；PHP 扩展（redis、mongodb、swoole、xdebug 等）
+- **软件**：安装和卸载 Nginx、PHP 5.6–8.5、MySQL、Redis、MongoDB、Memcached、Composer、uv、micromamba；下载进度、取消、离线安装；PHP 扩展（redis、mongodb、memcached、swoole、xdebug 等）
 - **Node.js**：同时安装多个版本，设一个全局版本，也可以给每个项目指定版本；进入目录后 `node`、`npm`、`npx` 自动切换
+- **Python**：通过 [uv](https://docs.astral.sh/uv/) 安装多个版本，已经用 uv 装好的直接列出来；全局版本和项目版本写在 uv 自己的文件里，和直接用 uv 完全一致；也能新建、选用和删除 conda 环境
+- **Java**：通过 conda 安装多个版本（OpenJDK），电脑上已有的 Java 也能选用；设一个全局版本，也可以给每个项目指定版本，`java`、`javac` 等命令自动切换
 - **本机软件**：自动找出电脑上已经安装的 Nginx、Apache、MySQL、MariaDB、PostgreSQL、Redis、MongoDB、Memcached，以及 Node、Python、Go、Rust、Java、PHP 等；服务可以直接启动、停止、重启。Mac 上包括 Homebrew 安装的软件，按用途分组（数据库、语言、开发工具、网络、音视频等），每组可以折叠，并通过 Homebrew 升级；随其他软件一起装上的单独放在最后一组
 - **自定义程序**：把已有的服务、PHP、工具加进来，带 PHP / MySQL / PostgreSQL / Node 模板
 - **工具**：编辑 hosts、重设 MySQL 密码、查看并结束占用端口的程序
-- **设置**：中文 / English / Français，浅色 / 深色，六种主题色，定时重启，命令行 PHP、Composer 和 Node，Windows 服务
+- **设置**：中文 / English / Français，浅色 / 深色，六种主题色，定时重启，命令行 PHP、Composer、Node、Python 和 Java，Windows 服务
 - **版本更新**：在「关于」页检查 GitHub 上的新版本，下载、安装并重新打开
 - 关闭窗口后留在托盘；命令行 `mserver --service=start` / `--service=stop`
 
@@ -35,12 +37,15 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 | MySQL | 3306，用户 `root`，密码 `root` |
 | Redis | 6379 |
 | MongoDB | 27017，初始没有密码，只接受本机连接 |
+| Memcached | 11211，没有密码，只接受本机连接，缓存 64 MB |
 
 端口在各自的配置文件里修改。端口被占用时会显示是哪个程序，由你决定是否结束它。
 
 PHP 5.6 需要 [Visual C++ 2012 运行库](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)，MySQL 5.7 需要 2013，其余需要 2015–2022。
 
 MongoDB 用官方安装包；Intel 和 AMD 处理器要支持 AVX（2011 年以后的大多支持）。macOS 14 及更早的系统只能用 7.0，8.0 和 9.0 需要 macOS 15。安装包里没有命令行工具 `mongosh`，需要时到 [MongoDB 官网](https://www.mongodb.com/try/download/shell) 下载。
+
+Memcached 没有官方的 Windows 版本，用的是 [nono303/memcached](https://github.com/nono303/memcached) 的编译版，下载后会核对校验值；macOS 上通过 Homebrew 安装。它本身没有配置文件，启动参数写在 MServer 生成的 `memcached.conf` 里，一行一个，改完重启生效。
 
 Windows 上的 Swoole 扩展支持 PHP 8.2–8.5，更早的 PHP 没有官方的 Windows 版本。Swoole 服务要在终端里用 `php` 命令运行，不经过 Nginx 的 PHP。
 
@@ -58,6 +63,45 @@ Windows 上的 Swoole 扩展支持 PHP 8.2–8.5，更早的 PHP 没有官方的
 
 每个版本的全局 npm 包互相独立（自己改过 npm 的 `prefix` 时，仍然用你设置的位置）。
 
+### Python 版本
+
+Python 都由 uv 安装、卸载和选择，MServer 不另存一份：
+
+- 电脑上已有 uv（0.8 及以上）就直接用它，它装过的版本会全部列出；没有的话，在「Python」页点「安装 uv」，MServer 会装一个自己用的。
+- 「设为全局」相当于 `uv python pin --global`；给项目选版本，会写入项目目录的 `.python-version`，uv 和 pyenv 也认这个文件。项目的 `pyproject.toml` 不允许的版本，uv 会拒绝。
+- 在终端里用 uv 安装或选择的版本，回到「Python」页就能看到。
+
+点「在终端中使用」后，新开的终端里 `python`、`python3`、`pip`、`pip3` 会按当前目录选择版本，先找到的优先：给目录（或它的上级目录）选的 conda 环境或 `.python-version`，然后是全局版本；都没有时，使用电脑上原来的 Python。激活了虚拟环境或 conda 环境时，用的是激活的那个。
+
+uv 安装的 Python 不允许用 `pip install` 直接装包，这是 uv 的规定：先建虚拟环境（`uv venv` 或 `python -m venv .venv`），再在里面安装。
+
+卸载一个版本前，会列出正在使用它的项目和 `uv tool` 安装的工具。
+
+### conda 环境
+
+「Python」页会列出电脑上 conda 的全部环境，和 uv 的版本一样可以设为全局，也可以只给某个项目用。
+
+- Miniconda、Anaconda、Miniforge、mamba、micromamba 都能识别。都没有时，点「安装 conda」，MServer 会装一个自己用的 [micromamba](https://mamba.readthedocs.io)，环境放在数据目录的 `conda` 里。
+- 「新建环境」可以选 Python 版本，会一起装上 pip；软件包来自 conda-forge，不使用 Anaconda 的 defaults 频道。
+- 选用环境只记在 MServer 里，不修改 conda 的设置，也不影响 `conda activate`。
+- 删除环境会连同里面装过的包一起删除，动手前会列出正在使用它的项目。conda 的 base 环境不能在这里删除。
+
+### Java 版本
+
+「Java」页的版本由 conda 安装，每个版本是一个单独的环境（如 `java-21.0.2`）；没有 conda 时同样会先装 micromamba。电脑上原有的 Java 也会列出来，可以设为全局版本或指定给项目。
+
+点「在终端中使用」后，新开的终端里 `java`、`javac`、`jar` 等命令会按当前目录选择版本，先找到的优先：
+
+1. 在 MServer 里给这个目录（或它的上级目录）指定的版本
+2. 目录或上级目录里的 `.java-version`、`.sdkmanrc`
+3. 全局版本
+
+都没有时，使用电脑上原来的 Java。`.java-version` 里写的版本没有安装时，会用同一个大版本的 Java。
+
+MServer 不修改系统的 `JAVA_HOME`。Maven、Gradle 会优先用它，如果它和全局版本不同，「Java」页会提示；没有设置时，它们用的就是上面选择的版本。
+
+Windows 的路径不能超过 260 个字符，而 Java 的软件包里有很长的文件名，所以 conda 的目录不能太深；放不下时会直接提示，不会装到一半。
+
 ### 本机软件
 
 - 扫描只读取信息，不移动、不修改已有的软件。结果会保存，点「重新扫描」更新。
@@ -65,7 +109,7 @@ Windows 上的 Swoole 扩展支持 PHP 8.2–8.5，更早的 PHP 没有官方的
 - Windows 系统服务由系统启停，需要管理员权限时会弹出确认。
 - Homebrew 安装的服务用 `brew services` 启停，用 `brew upgrade` 升级。其他方式安装的软件，MServer 不负责升级。
 - 每个软件都可以卸载，动手前会先说明会发生什么：
-  - 有卸载程序的交给它：Homebrew、Windows 登记的卸载程序、Scoop、rustup。
+  - 有卸载程序的交给它：Homebrew、Windows 登记的卸载程序、Scoop、rustup；uv 安装的 Python 交给 uv。
   - nvm 安装的 Node 和免安装的软件（解压即用的 Nginx、Redis 等），整个目录移到回收站或废纸篓，可以找回。
   - 正在运行的服务会先停止；数据库停不下来时，不会强行结束。
   - 分不清哪些文件属于它时，MServer 不会动手，只说明原因。
@@ -81,7 +125,7 @@ sh scripts/bundle-macos.sh       # macOS：dist 里的 dmg
 cargo test --workspace
 ```
 
-`crates/core/examples/e2e.rs` 用真实安装包测试 Nginx、PHP、MySQL 和 Redis，`mongodb.rs` 测试 MongoDB 和 Swoole，`local.rs` 测试 Node 版本切换和本机软件的启停，用法见文件开头。
+`crates/core/examples/e2e.rs` 用真实安装包测试 Nginx、PHP、MySQL 和 Redis，`mongodb.rs` 测试 MongoDB 和 Swoole，`memcached.rs` 测试 Memcached 和它的 PHP 扩展，`python.rs` 测试 uv 和 Python 版本切换，`conda.rs` 测试 conda 环境和 Java 版本切换，`local.rs` 测试 Node 版本切换和本机软件的启停，用法见文件开头。
 
 ## 发布
 
@@ -101,7 +145,7 @@ git push origin v0.3.0
 | 位置 | 内容 |
 |---|---|
 | `crates/core` | 全部逻辑，不含界面：软件目录、下载安装、配置生成、进程管理 |
-| `crates/core/shim` | `node`、`npm` 等命令的启动器，按当前目录选择版本；编译时嵌入主程序 |
+| `crates/core/shim` | `node`、`npm`、`python`、`pip`、`java` 等命令的启动器，按当前目录选择版本；编译时嵌入主程序 |
 | `src` | 界面与逻辑之间的连接，每个页面一个文件 |
 | `ui` | Slint 界面 |
 | `lang` | 界面翻译；逻辑里的提示用 `msg!("中文", "English", "Français")` |

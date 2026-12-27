@@ -438,7 +438,7 @@ fn path(paths: &Paths) -> Result<()> {
         envvar::apply(paths, &s)
     };
     set(true)?;
-    let front = envvar::node_in_front(paths);
+    let front = envvar::in_front(paths, &["node"]).remove(0);
     println!(
         "terminals had {other:?}, now {:?}, in front {front:?}",
         new_terminal(paths.root())?
@@ -446,7 +446,10 @@ fn path(paths: &Paths) -> Result<()> {
     #[cfg(windows)]
     if front.is_some() {
         envvar::system_path(&paths.bin().display().to_string(), true)?;
-        ensure!(envvar::node_in_front(paths).is_none(), "still not first");
+        ensure!(
+            envvar::in_front(paths, &["node"]).remove(0).is_none(),
+            "still not first"
+        );
     }
     let now = new_terminal(paths.root())?;
     ensure!(now == "v18.20.8", "a new terminal uses {now:?}");
