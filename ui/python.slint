@@ -110,7 +110,7 @@ export component PythonPage inherits VerticalLayout {
                     clip: true;
                     VerticalLayout {
                         if Api.python-projects.length == 0: Empty {
-                            text: @tr("Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here.");
+                            text: @tr("Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already, or a pyproject.toml with requires-python, need no entry here.");
                         }
                         for row[i] in Api.python-projects: VerticalLayout {
                             if i > 0: Line { }

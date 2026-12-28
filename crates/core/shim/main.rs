@@ -188,7 +188,8 @@ fn run_python(root: &Path, bin: &Path, name: &str, rest: &[OsString]) -> Result<
         Some(Wanted::Version(spec, from)) => {
             let list = installed(&config.dir);
             let known = matching(&spec, &list).and_then(|p| program(&config.dir.join(&p.key)));
-            let found = known.or_else(|| ask_uv(&config, root, bin, &spec));
+            let ask = || ask(Command::new(&config.uv), &config, root, bin, &spec, &from);
+            let found = known.or_else(ask);
             let python = found.ok_or_else(|| {
                 let from = from.display();
                 say(
@@ -259,26 +260,6 @@ fn run_java(root: &Path, bin: &Path, name: &str, rest: &[OsString]) -> Result<i3
     // Maven, Gradle and others go by this one.
     c.env("JAVA_HOME", &home);
     start(c, false)
-}
-
-/// uv understands more ways to write a version, and also knows Pythons that it did not install.
-fn ask_uv(config: &python::choose::Config, root: &Path, bin: &Path, spec: &str) -> Option<PathBuf> {
-    if !python::choose::is_version(spec) {
-        return None;
-    }
-    // It must not ask this launcher.
-    let path = std::env::var_os("PATH")?;
-    let others = std::env::join_paths(std::env::split_paths(&path).filter(|d| !same_dir(d, bin))).ok()?;
-    let out = Command::new(&config.uv)
-        .args(["python", "find", "--system", "--no-project", "--no-python-downloads", "--", spec])
-        .env("PATH", others)
-        .env("UV_PYTHON_INSTALL_DIR", &config.dir)
-        .current_dir(root)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    let found = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-    (out.status.success() && found.is_file()).then_some(found)
 }
 
 /// The uv MServer installed.

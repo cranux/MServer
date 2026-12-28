@@ -648,8 +648,8 @@ msgstr "Un environnement a son propre Python et ses propres paquets. Il n'y a pa
 msgid "An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above."
 msgstr "Un environnement a son propre Python et ses propres paquets. Comme les versions ci-dessus, il peut servir partout ou pour un seul projet."
 
-msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here."
-msgstr "Ajoutez un dossier de projet pour choisir sa version de Python, notée dans son fichier .python-version, ou un environnement. Les dossiers qui ont déjà ce fichier sont reconnus d'eux-mêmes."
+msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already, or a pyproject.toml with requires-python, need no entry here."
+msgstr "Ajoutez un dossier de projet pour choisir sa version de Python, notée dans son fichier .python-version, ou un environnement. Les dossiers qui ont déjà ce fichier, ou un pyproject.toml avec requires-python, sont reconnus d'eux-mêmes."
 
 msgid "New conda environment"
 msgstr "Nouvel environnement conda"

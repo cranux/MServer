@@ -186,11 +186,22 @@ fn run(root: &Path, step: &dyn Fn(&str)) -> Result<()> {
     let out = call(&deep, "python", &["--version"])?;
     ensure!(!out.status.success() && text(&out).starts_with("MServer: "), "{out:?}");
 
-    std::fs::write(
-        project.join("pyproject.toml"),
-        "[project]\nname = \"x\"\nversion = \"1\"\nrequires-python = \">=3.13\"\n",
-    )?;
+    // Without that file, the project's own decides, and not the global version.
     std::fs::remove_file(&file)?;
+    let require = |versions: &str| {
+        let text = format!("[project]\nname = \"x\"\nversion = \"1\"\nrequires-python = \"{versions}\"\n");
+        std::fs::write(project.join(choose::PROJECT), text)
+    };
+    require(">=3.12,<3.13")?;
+    let said = version(&deep, "python")?;
+    ensure!(said == format!("Python {}", older.version), "{said}");
+    let picks = python::picks(&paths, &found);
+    ensure!(
+        picks.len() == 1 && picks[0].key.as_ref() == Some(&older.key),
+        "{picks:?}"
+    );
+    step("pyproject.toml decides");
+    require(">=3.13")?;
     let e = python::set_project(&paths, &found, &project, &older.key).expect_err("too old");
     ensure!(!file.exists());
     step(&format!("refused: {e:#}"));

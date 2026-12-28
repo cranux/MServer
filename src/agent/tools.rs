@@ -647,7 +647,7 @@ pub static LIST: &[Tool] = &[
     Tool {
         name: "runtime_use",
         title: "Choose a Node, Python or Java version",
-        description: "Chooses the version used everywhere, or for one project folder and the folders in it. For Python, `version` can also name a conda environment. For a project, \"default\" makes it use the global one again. Terminals use these once the setting `terminal` is on.",
+        description: "Chooses the version used everywhere, or for one project folder and the folders in it. For Python, `version` can also name a conda environment. For a project, \"default\" makes it use the global one again, or for Python what `requires-python` in its pyproject.toml allows. Terminals use these once the setting `terminal` is on.",
         schema: || {
             object(
                 json!({
@@ -666,7 +666,7 @@ pub static LIST: &[Tool] = &[
     Tool {
         name: "runtime_project_remove",
         title: "Forget a project folder",
-        description: "Takes a project folder off the Node, Python or Java page. A .nvmrc, .node-version, .python-version or .java-version file in it still counts.",
+        description: "Takes a project folder off the Node, Python or Java page. A .nvmrc, .node-version, .python-version or .java-version file in it still counts, and so does `requires-python` in a pyproject.toml.",
         schema: || object(json!({ "runtime": one_of(&RUNTIMES, "Which."), "project_dir": text("The folder.") }), &["runtime", "project_dir"]),
         read_only: false,
         destructive: false,
@@ -1865,7 +1865,7 @@ fn runtime_uninstall(ctx: &Ctx, a: &Args) -> Result<Value> {
             let p = python_installed_match(ctx, version)?;
             let note = python::removal_text(&ctx.paths, &uv, &p.key);
             let r = python::uninstall(&ctx.paths, &uv, &p.key);
-            let _ = on_ui(ctx, crate::python::show);
+            crate::python::show_again(ctx);
             crate::local::scan(ctx);
             r?;
             Ok(json!({ "uninstalled": p.key, "note": note }))
@@ -2124,9 +2124,18 @@ fn python_list(ctx: &Ctx) -> Result<Value> {
             })
         })
         .collect();
+    let picks = lock(&ctx.python).picks.clone();
     let projects: Vec<Value> = python::projects(&ctx.paths)?
         .iter()
-        .map(|p| json!({ "dir": slash(&p.dir), "python_version_file": p.spec, "conda_env": p.env.as_ref().map(slash) }))
+        .map(|p| {
+            json!({
+                "dir": slash(&p.dir),
+                "python_version_file": p.spec,
+                "conda_env": p.env.as_ref().map(slash),
+                "requires_python": p.requires,
+                "version_by_requires_python": picks.iter().find(|x| x.dir == p.dir).map(|x| &x.version),
+            })
+        })
         .collect();
     let conda = lock(&ctx.conda).conda.clone();
     Ok(json!({

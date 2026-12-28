@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use mserver_core::conda::Env;
 use mserver_core::node::choose::same_dir;
 use mserver_core::python::choose::{self, Python};
-use mserver_core::python::{self, Uv};
+use mserver_core::python::{self, Pick, Uv};
 use mserver_core::{catalog, msg, sys};
 use slint::{ComponentHandle, Model};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,8 @@ pub struct State {
     pub looked: bool,
     /// Every version there is, once it was asked for.
     pub releases: Vec<Python>,
+    /// What uv takes for the projects without a choice, as of when it was last asked.
+    pub picks: Vec<Pick>,
 }
 
 /// Installations share the job list with the software page.
@@ -82,7 +84,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
         crate::pick_folder(&c, move |_, dir| {
             work(&ctx, move |ctx| {
                 let r = python::add_project(&ctx.paths, uv(ctx).ok().as_ref(), Path::new(&dir));
-                on_ui(ctx, |ctx, _, _| show(ctx));
+                show_again(ctx);
                 r
             })
         })
@@ -96,7 +98,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
                 (Some(key), _) => uv(ctx).and_then(|uv| python::set_project(&ctx.paths, &uv, dir, key)),
                 (_, env) => python::set_project_env(&ctx.paths, dir, env.map(Path::new)),
             };
-            on_ui(ctx, |ctx, _, _| show(ctx));
+            show_again(ctx);
             r
         })
     });
@@ -124,9 +126,17 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
 fn change(ctx: &Ctx, f: impl FnOnce(&Ctx, &Uv) -> Result<()> + Send + 'static) {
     work(ctx, move |ctx| {
         let r = uv(ctx).and_then(|uv| f(ctx, &uv));
-        on_ui(ctx, |ctx, _, _| show(ctx));
+        show_again(ctx);
         r
     });
+}
+
+/// [`show`] after something changed that uv goes by. Takes a moment, so not for the interface's
+/// own thread.
+pub fn show_again(ctx: &Ctx) {
+    let picks = uv(ctx).map(|uv| python::picks(&ctx.paths, &uv)).unwrap_or_default();
+    lock(&ctx.python).picks = picks;
+    on_ui(ctx, |ctx, _, _| show(ctx));
 }
 
 /// Where the versions are. They work without uv too.
@@ -212,12 +222,15 @@ pub fn show(ctx: &Ctx) {
         vec![]
     });
     let envs = crate::conda::with_python(ctx);
+    let picks = lock(&ctx.python).picks.clone();
     let old = api.get_python_projects();
     let rows = projects
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let (index, choices, values) = choices(p.spec.as_deref(), p.env.as_deref(), &installed, &envs);
+            let pick = picks.iter().find(|x| x.dir == p.dir).map(|x| x.version.as_str());
+            let by_itself = p.requires.as_deref().map(|r| pick.unwrap_or(r));
+            let (index, choices, values) = choices(by_itself, p.spec.as_deref(), p.env.as_deref(), &installed, &envs);
             ProjectRow {
                 name: p
                     .dir
@@ -260,14 +273,18 @@ pub fn show(ctx: &Ctx) {
 
 /// The menu of a project: what is chosen, the texts, and what each stands for: `=` and uv's name
 /// for a version, `@` and the folder of an environment, only `=` for none of its own, or nothing for
-/// what the file says now.
+/// what the file says now. `by_itself` is what a `pyproject.toml` leads to without a choice.
 fn choices(
+    by_itself: Option<&str>,
     spec: Option<&str>,
     env: Option<&Path>,
     installed: &[Python],
     envs: &[Env],
 ) -> (usize, Vec<String>, Vec<String>) {
-    let mut texts = vec![msg!("跟随全局版本", "Same as everywhere", "Comme partout ailleurs")];
+    let mut texts = vec![match by_itself {
+        Some(version) => format!("{version} ({})", choose::PROJECT),
+        None => msg!("跟随全局版本", "Same as everywhere", "Comme partout ailleurs"),
+    }];
     let mut values = vec!["=".to_string()];
     texts.extend(installed.iter().map(name_of));
     values.extend(installed.iter().map(|p| format!("={}", p.key)));
@@ -331,7 +348,7 @@ pub fn look_now(ctx: &Ctx) -> Result<()> {
         state.uv = uv;
         state.looked = true;
     }
-    on_ui(ctx, |ctx, _, _| show(ctx));
+    show_again(ctx);
     r
 }
 
@@ -453,6 +470,7 @@ pub fn install(ctx: &Ctx, key: String) {
             Ok(())
         });
         lock(&ctx.jobs).remove(&name);
+        show_again(&ctx);
         changed(&ctx);
         let label = format!("Python {}", name_of(&what));
         let quiet = crate::agent::done(&name, &r);
@@ -476,7 +494,7 @@ fn ask_uninstall(ctx: &Ctx, key: String) {
         app::confirm(ctx, ok.clone(), text, ok, move |ctx| {
             work(ctx, move |ctx| {
                 let r = python::uninstall(&ctx.paths, &uv, &key);
-                on_ui(ctx, |ctx, _, _| show(ctx));
+                show_again(ctx);
                 crate::local::scan(ctx);
                 r
             });
@@ -539,7 +557,7 @@ mod tests {
         mserver_core::i18n::set("en");
         let have = pythons(&["cpython-3.14.10", "cpython-3.12.1", "cpython-3.12.1+freethreaded"]);
         let chosen = |spec: Option<&str>| {
-            let (i, texts, values) = choices(spec, None, &have, &[]);
+            let (i, texts, values) = choices(None, spec, None, &have, &[]);
             assert_eq!(texts.len(), values.len());
             (texts[i].clone(), values[i].clone())
         };
@@ -559,7 +577,7 @@ mod tests {
             java: None,
         }];
         let chosen = |spec: Option<&str>, env: &str| {
-            let (i, texts, values) = choices(spec, Some(Path::new(env)), &have, &envs);
+            let (i, texts, values) = choices(None, spec, Some(Path::new(env)), &have, &envs);
             assert_eq!(texts.len(), values.len());
             (texts[i].clone(), values[i].clone(), texts.len())
         };
@@ -571,5 +589,18 @@ mod tests {
         );
         assert_eq!(chosen(Some("3.9"), "/envs/data"), (data.0, data.1, 6));
         assert_eq!(chosen(Some("3.9"), "/x/gone").0, "gone (no such environment)");
+
+        // Without a choice, its pyproject.toml counts.
+        let (i, texts, values) = choices(Some("3.12.1"), None, None, &have, &[]);
+        assert_eq!(
+            (texts[i].as_str(), values[i].as_str()),
+            ("3.12.1 (pyproject.toml)", "=")
+        );
+        let (i, texts, values) = choices(Some(">=3.10"), Some("3.14.10"), None, &have, &[]);
+        assert_eq!(
+            (texts[i].as_str(), texts[0].as_str()),
+            ("3.14.10", ">=3.10 (pyproject.toml)")
+        );
+        assert_eq!(values[0], "=");
     }
 }

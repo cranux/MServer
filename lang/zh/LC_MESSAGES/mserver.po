@@ -648,8 +648,8 @@ msgstr "每个环境有自己的 Python 和软件包，互不影响。这台电�
 msgid "An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above."
 msgstr "每个环境有自己的 Python 和软件包，互不影响。和上面的版本一样，可以设为全局，也可以只给某个项目用。"
 
-msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already need no entry here."
-msgstr "添加项目目录，为它选择 Python 版本或 conda 环境，版本会写入目录里的 .python-version 文件。已有这个文件的目录会自动识别，不用添加。"
+msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already, or a pyproject.toml with requires-python, need no entry here."
+msgstr "添加项目目录，为它选择 Python 版本或 conda 环境，版本会写入目录里的 .python-version 文件。已有这个文件，或 pyproject.toml 里写了 requires-python 的目录会自动识别，不用添加。"
 
 msgid "New conda environment"
 msgstr "新建 conda 环境"

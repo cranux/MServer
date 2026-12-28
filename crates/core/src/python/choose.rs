@@ -6,6 +6,7 @@
 use crate::node::choose::{exe_name, same_dir};
 use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Kept in `python.conf`: only where uv has everything. What is installed and what is chosen is
 /// always looked up there, so MServer and uv never disagree. uv's files cannot name environments of
@@ -221,6 +222,70 @@ pub fn from_file(file: &Path) -> Option<String> {
     lines.find(|l| !l.is_empty()).map(String::from)
 }
 
+/// What a project says about itself. uv goes by it where nobody chose a version.
+pub const PROJECT: &str = "pyproject.toml";
+
+/// The versions a project runs with, its `requires-python`. Only as much TOML as that takes: uv
+/// reads the file properly before anything comes of it.
+pub fn requires(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let mut lines = text.lines().map(str::trim);
+    lines.find(|l| l.split('#').next().is_some_and(|l| l.trim_end() == "[project]"))?;
+    let value = lines
+        .take_while(|l| !l.starts_with('['))
+        .find_map(|l| l.strip_prefix("requires-python")?.trim_start().strip_prefix('='))?
+        .trim_start();
+    let quote = value.chars().next().filter(|c| "\"'".contains(*c))?;
+    let value = value[1..].split(quote).next()?.trim();
+    // Poetry's `^3.10`, for one, means nothing to uv.
+    is_version(value).then(|| value.into())
+}
+
+/// Whether [`requires`] found it, so that uv has to say which version it means.
+pub fn is_project(file: &Path) -> bool {
+    file.file_name().is_some_and(|n| n == PROJECT)
+}
+
+/// Whether uv can be shown a project. It also reads these files, there and further up in case of a
+/// workspace, and would run a program that one of them names.
+fn harmless(dir: &Path) -> bool {
+    let mut files = dir
+        .ancestors()
+        .flat_map(|d| [FILE, ".python-versions"].map(|f| d.join(f)));
+    files.all(|f| {
+        let text = std::fs::read_to_string(f).unwrap_or_default();
+        let mut lines = text.lines().map(|l| l.split('#').next().unwrap_or("").trim());
+        lines.all(|l| l.is_empty() || is_version(l))
+    })
+}
+
+/// Has uv find the Python for a version that the file `from` asks for. uv understands more ways to
+/// write one, and also knows Pythons that it did not install. `bin` has the launchers.
+pub fn ask(mut uv: Command, c: &Config, root: &Path, bin: &Path, spec: &str, from: &Path) -> Option<PathBuf> {
+    if !is_version(spec) {
+        return None;
+    }
+    // It must not ask a launcher.
+    let path = std::env::var_os("PATH")?;
+    let others = std::env::join_paths(std::env::split_paths(&path).filter(|d| !same_dir(d, bin))).ok()?;
+    uv.args(["python", "find", "--system", "--no-python-downloads"]);
+    match from.parent().filter(|d| is_project(from) && harmless(d)) {
+        // The global version comes first if it suits, and a workspace may have a say.
+        Some(dir) => uv.arg("--project").arg(dir),
+        None => uv.args(["--no-project", "--", spec]),
+    };
+    let out = uv
+        .env("PATH", others)
+        .env("UV_PYTHON_INSTALL_DIR", &c.dir)
+        // In the current folder, a version could be the name of a file.
+        .current_dir(root)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let found = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    (out.status.success() && found.is_file()).then_some(found)
+}
+
 /// What is said about a folder.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Wanted {
@@ -231,16 +296,29 @@ pub enum Wanted {
     Version(String, PathBuf),
 }
 
-/// The nearest one wins; in the same folder, the choice made in MServer comes first.
+/// The nearest one wins; in the same folder, the choice made in MServer comes first. A project that
+/// only says what it needs comes after what was chosen in MServer for a folder above.
 pub fn wanted(c: &Config, dir: &Path) -> Option<Wanted> {
     let version = |f: PathBuf| Some(Wanted::Version(from_file(&f)?, f));
     let near = |d: &Path| {
         let env = c.env_for(d).cloned().map(Wanted::Folder);
-        env.or_else(|| version(d.join(FILE)))
+        Some((d.to_path_buf(), env.or_else(|| version(d.join(FILE)))?))
+    };
+    let project = |d: &Path| {
+        let file = d.join(PROJECT);
+        Some((d.to_path_buf(), Wanted::Version(requires(&file)?, file)))
+    };
+    let chosen = dir.ancestors().find_map(near);
+    // Without uv, nobody knows which version suits.
+    let project = c.uv.is_file().then(|| dir.ancestors().find_map(project)).flatten();
+    let nearest = match (chosen, project) {
+        // Whether a file above the project counts is up to uv.
+        (Some((above, Wanted::Version(..))), Some((d, project))) if !above.starts_with(&d) => Some(project),
+        (Some((_, chosen)), _) => Some(chosen),
+        (None, project) => project.map(|p| p.1),
     };
     let everywhere = || (!c.env.as_os_str().is_empty()).then(|| Wanted::Folder(c.env.clone()));
-    let nearest = dir.ancestors().find_map(near).or_else(everywhere);
-    nearest.or_else(|| version(c.global.clone()))
+    nearest.or_else(everywhere).or_else(|| version(c.global.clone()))
 }
 
 /// uv, if MServer installed it. Another one is on PATH already.

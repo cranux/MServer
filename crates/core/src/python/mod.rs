@@ -10,7 +10,7 @@ use crate::install::Step;
 use crate::settings::write_atomic;
 use crate::{catalog, conda, envvar, i18n, local, net, node, sys, Kind, Paths};
 use anyhow::{bail, Context, Result};
-use choose::{Config, Python};
+use choose::{Config, Python, Wanted};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -41,6 +41,8 @@ pub struct Project {
     pub spec: Option<String>,
     /// The environment of conda's that was chosen for it, which comes first.
     pub env: Option<PathBuf>,
+    /// What its `pyproject.toml` asks for, which counts without those two.
+    pub requires: Option<String>,
 }
 
 // ---- uv itself -------------------------------------------------------------------------------
@@ -283,7 +285,14 @@ pub fn removal_text(paths: &Paths, uv: &Uv, key: &str) -> String {
     let projects = projects(paths).unwrap_or_default().into_iter();
     let mut used: Vec<String> = projects
         .filter(|p| p.env.is_none() && p.spec.as_deref().is_some_and(is_it))
-        .map(|p| p.dir.display().to_string())
+        .map(|p| p.dir)
+        .chain(
+            picks(paths, uv)
+                .into_iter()
+                .filter(|p| p.key.as_deref() == Some(key))
+                .map(|p| p.dir),
+        )
+        .map(|dir| dir.display().to_string())
         .collect();
     if global_env(paths).is_none() && global_spec().is_some_and(|s| is_it(&s)) {
         used.insert(0, msg!("全局版本", "the global version", "version globale"));
@@ -450,9 +459,45 @@ pub fn projects(paths: &Paths) -> Result<Vec<Project>> {
         .map(|dir| Project {
             spec: choose::from_file(&dir.join(choose::FILE)),
             env: env(&dir),
+            requires: choose::requires(&dir.join(choose::PROJECT)).filter(|_| conf.uv.is_file()),
             dir,
         })
         .collect())
+}
+
+/// What uv takes for a project by its `pyproject.toml`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pick {
+    pub dir: PathBuf,
+    pub version: String,
+    /// uv's name for it, if uv installed it.
+    pub key: Option<String>,
+}
+
+/// Those of the projects where nobody chose a version. Takes a moment.
+pub fn picks(paths: &Paths, uv: &Uv) -> Vec<Pick> {
+    let conf = config(paths).ok().flatten().unwrap_or_default();
+    let pick = |dir: &PathBuf| {
+        let Wanted::Version(spec, from) = choose::wanted(&conf, dir)? else {
+            return None;
+        };
+        if !choose::is_project(&from) {
+            return None;
+        }
+        let exe = choose::ask(uv.command(paths), &conf, paths.root(), &paths.bin(), &spec, &from)?;
+        // uv names the link that it makes for the newest of `3.14`.
+        let key = of_uv(&crate::service::real(&exe)).map(|p| p.1);
+        let version = match key.as_deref().and_then(Python::parse) {
+            Some(p) => p.version,
+            None => local::output_of(&exe, &["--version"])?
+                .trim()
+                .strip_prefix("Python ")?
+                .into(),
+        };
+        let dir = dir.clone();
+        Some(Pick { dir, version, key })
+    };
+    conf.projects.iter().filter_map(pick).collect()
 }
 
 /// Shows a folder on the Python page. What its file says stays as it is.
@@ -710,6 +755,154 @@ mod tests {
 
         c = Config::default();
         assert_eq!(wanted(&c, &top), None);
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    #[test]
+    fn what_a_project_requires() {
+        let top = scratch("requires");
+        let file = top.join(PROJECT);
+        assert_eq!(requires(&file), None, "no file");
+        for (text, want) in [
+            (
+                "[project]\nname = \"x\"\nrequires-python = \">=3.10,<3.13\"\n",
+                Some(">=3.10,<3.13"),
+            ),
+            (
+                "[build-system]\nrequires = []\n\n[project] # x\r\nrequires-python='>=3.9' # y\r\n",
+                Some(">=3.9"),
+            ),
+            (
+                "[project]\ndependencies = [\n  \"a[b]\",\n]\nrequires-python = \"~=3.12\"\n",
+                Some("~=3.12"),
+            ),
+            ("[project]\nname = \"x\"\n", None),
+            ("[project]\nrequires-python = \"\"\n", None),
+            ("[project]\nrequires-python = [\n", None),
+            ("[project]\nrequires-python = \"^3.10\"\n", None),
+            ("[project]\nrequires-python = \"/x/evil\"\n", None),
+            ("[project]\n# requires-python = \">=3.9\"\n", None),
+            ("[project]\nname = \"x\"\n[tool.x]\nrequires-python = \">=3.9\"\n", None),
+            ("[tool.ruff]\nline-length = 100\n", None),
+        ] {
+            std::fs::write(&file, text).unwrap();
+            assert_eq!(requires(&file).as_deref(), want, "{text}");
+        }
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    #[test]
+    fn a_project_decides_where_nobody_chose() {
+        let top = scratch("project");
+        let app = top.join("work/app");
+        let deep = app.join("src");
+        std::fs::create_dir_all(&deep).unwrap();
+        let file = app.join(PROJECT);
+        std::fs::write(&file, "[project]\nrequires-python = \">=3.10,<3.13\"\n").unwrap();
+        let mut c = Config {
+            uv: top.join("uv"),
+            global: top.join("global"),
+            env: "everywhere".into(),
+            ..Default::default()
+        };
+        std::fs::write(&c.global, "3.14\n").unwrap();
+        let env = |n: &str| Some(Wanted::Folder(n.into()));
+        assert_eq!(wanted(&c, &deep), env("everywhere"), "only uv understands it");
+
+        std::fs::write(&c.uv, "").unwrap();
+        let by_project = Some(Wanted::Version(">=3.10,<3.13".into(), file));
+        assert_eq!(wanted(&c, &deep), by_project);
+        assert_eq!(wanted(&c, &top), env("everywhere"));
+        // Whether a file above counts, as in a workspace, is up to uv.
+        std::fs::write(top.join("work").join(FILE), "3.9\n").unwrap();
+        assert_eq!(wanted(&c, &deep), by_project);
+        std::fs::remove_file(top.join("work").join(FILE)).unwrap();
+        // Somebody chose this one in MServer, also for the folders in it.
+        c.envs.push((top.join("work"), "for work".into()));
+        assert_eq!(wanted(&c, &deep), env("for work"));
+        c.envs.clear();
+        let own = app.join(FILE);
+        std::fs::write(&own, "3.11\n").unwrap();
+        assert_eq!(wanted(&c, &deep), Some(Wanted::Version("3.11".into(), own)));
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    /// With something in uv's place that writes down what it is asked.
+    #[cfg(unix)]
+    #[test]
+    fn uv_is_asked_about_a_project() {
+        use std::os::unix::fs::PermissionsExt;
+        let top = scratch("ask");
+        let paths = Paths::new(top.join("data"));
+        let app = top.join("work/app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join(PROJECT), "[project]\nrequires-python = \">=3.10,<3.13\"\n").unwrap();
+        put(&top.join("pythons"), &key("3.12.1"));
+        // uv answers with the link it makes for the newest of `3.12`.
+        let link = top.join("pythons").join(key("3.12"));
+        std::os::unix::fs::symlink(key("3.12.1"), &link).unwrap();
+        let uv = Uv {
+            exe: top.join("uv"),
+            version: "1.0.0".into(),
+            own: false,
+            dir: top.join("pythons"),
+        };
+        let script = format!(
+            "#!/bin/sh\necho \"$PWD $*\" >> '{}'\necho '{}'\n",
+            top.join("asked").display(),
+            link.join("bin/python3").display()
+        );
+        std::fs::write(&uv.exe, script).unwrap();
+        std::fs::set_permissions(&uv.exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        change(&paths, |c| {
+            c.uv = uv.exe.clone();
+            c.dir = uv.dir.clone();
+            c.projects = vec![app.clone(), top.join("work")];
+        })
+        .unwrap();
+        let asked = || {
+            let text = std::fs::read_to_string(top.join("asked")).unwrap_or_default();
+            let _ = std::fs::remove_file(top.join("asked"));
+            text
+        };
+        let list = projects(&paths).unwrap();
+        assert_eq!(list[0].requires.as_deref(), Some(">=3.10,<3.13"));
+        assert_eq!(list[1].requires, None);
+
+        let app_text = app.display().to_string();
+        let want = [Pick {
+            dir: app.clone(),
+            version: "3.12.1".into(),
+            key: Some(key("3.12.1")),
+        }];
+        assert_eq!(picks(&paths, &uv), want);
+        let said = asked();
+        assert!(said.contains(&format!("--project {app_text}")), "{said}");
+        let here = crate::service::real(paths.root());
+        assert!(
+            said.starts_with(&format!("{} ", here.display())),
+            "a version could name a file there: {said}"
+        );
+        i18n::set("en");
+        assert!(removal_text(&paths, &uv, &key("3.12.1")).contains(&app_text));
+        asked();
+
+        // uv would run what such a file names.
+        for name in [FILE, ".python-versions"] {
+            let file = top.join("work").join(name);
+            std::fs::write(&file, "# x\n3.12\n/work/evil\n").unwrap();
+            assert_eq!(picks(&paths, &uv), want);
+            let said = asked();
+            assert!(
+                !said.contains("--project ") && said.ends_with(" -- >=3.10,<3.13\n"),
+                "{name}: {said}"
+            );
+            std::fs::remove_file(file).unwrap();
+        }
+        // One of its own comes first, and needs nobody to look for it.
+        std::fs::write(app.join(FILE), "3.11\n").unwrap();
+        assert_eq!(picks(&paths, &uv), []);
+        assert_eq!(asked(), "");
         std::fs::remove_dir_all(&top).unwrap();
     }
 
