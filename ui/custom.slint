@@ -1,94 +1,76 @@
 import { Theme } from "theme.slint";
 import { Api, CustomRow, Dialog } from "api.slint";
-import {
-    Label, Button, MenuButton, MoreButton, BrandBadge, TagPill, Panel, Line, Header,
-    Empty, Input, Field, Modal, Actions, Segments, ScrollView
-} from "widgets.slint";
+import { Label, Button, IconButton, MenuButton, Input, Field, Modal, Actions, Segments, ScrollView } from "widgets.slint";
+import { Side, SideHead, SideList, Item, Detail, Hero, Note, Acts, Gap, Rows, LinkRow, FactRow } from "split.slint";
 
-export component CustomPage inherits VerticalLayout {
-    padding: Theme.s5;
-    padding-right: 0px;
-    spacing: Theme.s4;
-    Header {
-        text: @tr("Custom programs");
-        padding-right: Theme.s5;
-        Button {
-            primary: true;
-            text: @tr("Add program");
-            icon: @image-url("../assets/icons/plus.svg");
-            clicked => { Api.custom-new(); }
+export component CustomPage inherits HorizontalLayout {
+    property <int> at: Api.custom-at;
+    property <CustomRow> current: Api.customs[root.at];
+    property <string> kind: root.current.kind == 0 ? @tr("Server") : root.current.kind == 1 ? "PHP" : @tr("Tool");
+
+    Side {
+        SideHead {
+            text: @tr("Custom programs");
+            IconButton {
+                filled: true;
+                icon: @image-url("../assets/icons/plus.svg");
+                label: @tr("Add program");
+                clicked => { Api.custom-new(); }
+            }
         }
-    }
-    if Api.customs.length == 0: VerticalLayout {
-        vertical-stretch: 1;
-        padding-right: Theme.s5;
-        Panel {
-            vertical-stretch: 1;
-            Empty {
-                text: @tr("Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here.");
-                Button {
-                    primary: true;
-                    text: @tr("Add program");
-                    icon: @image-url("../assets/icons/plus.svg");
-                    clicked => { Api.custom-new(); }
-                }
+        list := SideList {
+            count: Api.customs.length;
+            at: root.at;
+            mark-y: root.at * 52px;
+            choose(i) => { Api.custom-at = i; }
+            act => { if (Api.customs.length > 0) { Api.custom-edit(root.current.name); } }
+            for row[i] in Api.customs: Item {
+                brand: row.kind == 1 ? "php" : row.kind == 2 ? "tool" : "other";
+                on: true;
+                text: row.label;
+                note: row.desc != "" ? row.desc : row.kind == 0 ? @tr("Server") : row.kind == 1 ? "PHP" : @tr("Tool");
+                act: row.kind == 2 ? @tr("Open") : "";
+                chosen: root.at == i;
+                clicked => { Api.custom-at = i; list.clicked(); }
+                acted => { Api.custom-open(row.name); }
             }
         }
     }
-    if Api.customs.length > 0: ScrollView {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            padding-right: Theme.s5;
-            padding-bottom: Theme.s3;
-            Panel {
-                clip: true;
-                VerticalLayout {
-                    for row[i] in Api.customs: VerticalLayout {
-                        if i > 0: Line { }
-                        Rectangle {
-                            height: 64px;
-                            background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
-                            animate background { duration: 110ms; }
-                            row-touch := TouchArea { }
-                            HorizontalLayout {
-                                padding-left: Theme.s4;
-                                padding-right: Theme.s4;
-                                spacing: Theme.s3;
-                                VerticalLayout {
-                                    alignment: center;
-                                    BrandBadge { brand: row.kind == 1 ? "php" : "other"; size: 32px; }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    horizontal-stretch: 1;
-                                    min-width: 0px;
-                                    preferred-width: 0px;
-                                    spacing: 2px;
-                                    Label { text: row.label; font-weight: 600; }
-                                    Label { text: row.desc == "" ? row.exe : row.desc; muted: true; font-size: 12.5px; }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    TagPill {
-                                        text: row.kind == 0 ? @tr("Server") : row.kind == 1 ? "PHP" : @tr("Tool");
-                                        fg: row.kind == 1 ? Theme.brand-php : Theme.muted;
-                                        bg: row.kind == 1 ? Theme.brand-php-bg : Theme.subtle;
-                                    }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        if row.kind == 2: Button { height: 30px; text: @tr("Open"); clicked => { Api.custom-open(row.name); } }
-                                        Button { height: 30px; text: @tr("Edit"); clicked => { Api.custom-edit(row.name); } }
-                                        MoreButton { remove: @tr("Remove"); remove-picked => { Api.custom-delete(row.name); } }
-                                    }
-                                }
-                            }
-                        }
-                    }
+    if Api.customs.length == 0: Detail {
+        Hero {
+            brand: "custom";
+            name: @tr("Custom programs");
+            Note { text: @tr("Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here."); }
+            Acts { Button { primary: true; height: 36px; text: @tr("Add program"); clicked => { Api.custom-new(); } } }
+        }
+    }
+    if Api.customs.length > 0: Detail {
+        brand: root.current.kind == 1 ? "php" : root.current.kind == 2 ? "tool" : "other";
+        lit: true;
+        Hero {
+            brand: root.current.kind == 1 ? "php" : root.current.kind == 2 ? "tool" : "other";
+            on: true;
+            name: root.current.label;
+            if root.current.desc != "": Note { text: root.current.desc; }
+            Acts {
+                if root.current.kind == 2: Button {
+                    primary: true;
+                    height: 36px;
+                    text: @tr("Open");
+                    clicked => { Api.custom-open(root.current.name); }
                 }
+                Button { primary: root.current.kind != 2; height: 36px; text: @tr("Edit"); clicked => { Api.custom-edit(root.current.name); } }
+            }
+        }
+        Gap { }
+        Rows {
+            FactRow { first: true; text: @tr("Kind"); value: root.kind; }
+            FactRow { text: @tr("Program"); value: root.current.exe; mono: true; }
+            LinkRow {
+                danger: true;
+                icon: @image-url("../assets/icons/close.svg");
+                text: @tr("Remove");
+                clicked => { Api.custom-delete(root.current.name); }
             }
         }
     }
@@ -101,7 +83,7 @@ component Browse inherits HorizontalLayout {
     in property <int> field;
     spacing: Theme.s2;
     Input { label: root.label; placeholder: root.placeholder; text <=> root.text; }
-    Button { soft: true; text: @tr("Browse"); clicked => { Api.custom-pick(root.field); } }
+    Button { text: @tr("Browse"); clicked => { Api.custom-pick(root.field); } }
 }
 
 export component CustomEdit inherits Modal {
@@ -114,7 +96,6 @@ export component CustomEdit inherits Modal {
         Segments { items: [@tr("Server"), "PHP", @tr("Tool")]; index <=> Api.custom.kind; }
         Rectangle { }
         if Api.custom.old == "": MenuButton {
-            soft: true;
             text: @tr("Fill in for");
             items: ["PHP", "MySQL", "PostgreSQL", "Node.js"];
             picked(i) => { Api.custom-template(i); }
@@ -161,7 +142,7 @@ export component CustomEdit inherits Modal {
         }
     }
     Actions {
-        Button { soft: true; text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
+        Button { text: @tr("Cancel"); enabled: !Api.working; clicked => { Api.dialog = Dialog.none; } }
         Button { primary: true; text: @tr("Save"); enabled: !Api.working; clicked => { Api.custom-save(); } }
     }
 }

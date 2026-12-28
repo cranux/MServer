@@ -4,7 +4,7 @@ use crate::{Api, MainWindow};
 use anyhow::Result;
 use mserver_core::service::PortInUse;
 use mserver_core::{msg, service, settings, Paths, Settings};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::Sender;
@@ -191,6 +191,32 @@ pub fn keep_strings(old: Option<ModelRc<slint::SharedString>>, new: Vec<String>)
         .unwrap_or_else(|| strings(new))
 }
 
+/// The rows of a list by name, and whether each is the one that counts most, such as the global
+/// version.
+pub type Listed = Vec<(SharedString, bool)>;
+
+/// Where the chosen row of a list is after the list changed. It stays with what it showed, not
+/// with the number of the row. The row that counts most is chosen at first, and once more when it
+/// is found only later, unless somebody went to another one in the meantime.
+pub fn follow(before: &Listed, at: i32, after: &Listed) -> i32 {
+    let main = after.iter().find(|(_, main)| *main).map(|(name, _)| name.as_str());
+    let shown = usize::try_from(at).ok().and_then(|at| before.get(at));
+    let Some((shown, _)) = shown else {
+        let first = if after.is_empty() { -1 } else { 0 };
+        return main.and_then(|m| place(after, m)).unwrap_or(first);
+    };
+    let found = main.filter(|m| at == 0 && place(before, m).is_none());
+    found
+        .and_then(|m| place(after, m))
+        .or_else(|| place(after, shown))
+        .unwrap_or(at.min(after.len() as i32 - 1))
+}
+
+/// Where a row is, if it is there.
+pub fn place(list: &Listed, name: &str) -> Option<i32> {
+    list.iter().position(|(n, _)| n == name).map(|i| i as i32)
+}
+
 /// Changes the settings and saves them. They stay as they were if that fails.
 pub fn change_settings(ctx: &Ctx, f: impl FnOnce(&mut Settings)) {
     if let Err(e) = try_change_settings(ctx, f) {
@@ -293,3 +319,49 @@ pub fn is_visible(ctx: &Ctx) -> bool {
 }
 
 pub const SITE_PHP: &str = settings::SITE_PHP;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The one that counts most has a star.
+    fn listed(v: &[&str]) -> Listed {
+        v.iter()
+            .map(|s| (s.trim_end_matches('*').into(), s.ends_with('*')))
+            .collect()
+    }
+
+    #[test]
+    fn the_first_choice_is_what_counts_most_or_the_first_row() {
+        assert_eq!(follow(&listed(&[]), -1, &listed(&["a", "b"])), 0);
+        assert_eq!(follow(&listed(&[]), -1, &listed(&["a", "b*"])), 1);
+        assert_eq!(follow(&listed(&[]), -1, &listed(&[])), -1);
+    }
+
+    #[test]
+    fn a_choice_stays_with_its_row() {
+        let before = listed(&["a", "b", "c"]);
+        assert_eq!(follow(&before, 1, &listed(&["x", "a", "b", "c"])), 2);
+        assert_eq!(follow(&before, 2, &listed(&["c"])), 0);
+        assert_eq!(follow(&before, 1, &before), 1);
+        // Another one counts now, which is no reason to leave the one that is shown.
+        assert_eq!(follow(&before, 1, &listed(&["a", "b", "c*"])), 1);
+    }
+
+    #[test]
+    fn a_neighbour_takes_the_place_of_a_row_that_is_gone() {
+        let before = listed(&["a", "b", "c"]);
+        assert_eq!(follow(&before, 1, &listed(&["a", "c"])), 1);
+        assert_eq!(follow(&before, 2, &listed(&["a", "b"])), 1);
+        assert_eq!(follow(&before, 0, &listed(&[])), -1);
+    }
+
+    #[test]
+    fn what_counts_most_is_chosen_when_it_is_found_later() {
+        let before = listed(&["a", "b"]);
+        assert_eq!(follow(&before, 0, &listed(&["a", "b", "base*"])), 2);
+        assert_eq!(follow(&before, 0, &listed(&["a", "b", "new"])), 0);
+        // Not away from what somebody went to in the meantime.
+        assert_eq!(follow(&before, 1, &listed(&["a", "b", "base*"])), 1);
+    }
+}

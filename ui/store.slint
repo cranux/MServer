@@ -1,9 +1,9 @@
 import { Theme } from "theme.slint";
 import { Api, AppRow, ExtRow, Dialog } from "api.slint";
+import { Label, Button, TagPill, Panel, Line, Modal, Actions, Editor, ScrollView } from "widgets.slint";
 import {
-    Label, Button, MoreButton, TagPill, Panel, Line, Bar,
-    Header, Tabs, Title, ListRow, Empty, Modal, Actions, Editor, ScrollView
-} from "widgets.slint";
+    Side, SideHead, SideFoot, SideList, SideTitle, Item, Detail, Hero, Note, Progress, Acts, Gap, Rows, LinkRow
+} from "split.slint";
 
 // What each program is for, by the start of its name.
 global Blurb {
@@ -23,128 +23,141 @@ global Blurb {
     }
 }
 
-component Row inherits ListRow {
+component App inherits Item {
     in property <AppRow> data;
+    brand: root.data.brand;
+    on: root.data.installed;
+    text: root.data.name;
+    note: root.data.busy ? root.data.status
+        : root.data.installed && root.data.latest != "" ? @tr("Upgrade to {}", root.data.latest)
+        : root.data.installed ? @tr("Installed")
+        : @tr("Not installed");
+    good: root.data.installed && !root.data.busy;
+    busy: root.data.busy;
+    progress: root.data.progress;
+    value: root.data.busy ? "" : root.data.version;
+    act: root.data.busy || root.data.installed ? "" : @tr("Install");
+    acted => { Api.app-install(root.data.name); }
+}
 
-    Label { text: root.data.name; font-weight: 600; width: 124px; }
-    Label { text: root.data.version; mono: true; muted: true; font-size: Theme.small; width: 84px; }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-        alignment: center;
-        spacing: 4px;
-        Label {
-            text: root.data.busy ? root.data.status : Blurb.of(root.data.name);
-            muted: true;
-            font-size: Theme.small;
+export component StorePage inherits HorizontalLayout {
+    property <int> servers: Api.apps-servers.length;
+    property <int> php: Api.apps-php.length;
+    property <int> count: root.servers + root.php + Api.apps-tools.length;
+    property <int> at: Api.app-at;
+    property <int> group: root.at < root.servers ? 0 : root.at < root.servers + root.php ? 1 : 2;
+    property <AppRow> current: root.group == 0 ? Api.apps-servers[root.at]
+        : root.group == 1 ? Api.apps-php[root.at - root.servers]
+        : Api.apps-tools[root.at - root.servers - root.php];
+
+    Side {
+        SideHead { text: @tr("Software"); }
+        list := SideList {
+            count: root.count;
+            at: root.at;
+            mark-y: root.at * 52px + (root.group + 1) * 32px;
+            choose(i) => { Api.app-at = i; }
+            SideTitle { text: @tr("Servers"); }
+            for row[i] in Api.apps-servers: App {
+                data: row;
+                chosen: root.at == i;
+                clicked => { Api.app-at = i; list.clicked(); }
+            }
+            SideTitle { text: "PHP"; }
+            for row[i] in Api.apps-php: App {
+                data: row;
+                chosen: root.at == root.servers + i;
+                clicked => { Api.app-at = root.servers + i; list.clicked(); }
+            }
+            SideTitle { text: @tr("Tools"); }
+            for row[i] in Api.apps-tools: App {
+                data: row;
+                chosen: root.at == root.servers + root.php + i;
+                clicked => { Api.app-at = root.servers + root.php + i; list.clicked(); }
+            }
         }
-        if root.data.busy: Bar { value: root.data.progress; }
+        SideFoot {
+            if Api.homebrew: Button {
+                horizontal-stretch: 1;
+                height: 36px;
+                text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
+                enabled: !Api.checking-updates && !Api.scanning;
+                clicked => { Api.local-updates(); }
+            }
+            Button {
+                horizontal-stretch: 1;
+                height: 36px;
+                text: @tr("Install from file");
+                clicked => { Api.install-file(); }
+            }
+        }
     }
-    VerticalLayout {
-        alignment: center;
-        HorizontalLayout {
-            spacing: 6px;
-            if root.data.busy && root.data.can-cancel: Button {
-                height: 30px;
-                text: @tr("Cancel");
-                clicked => { Api.app-cancel(root.data.name); }
+    if root.count == 0: Rectangle { horizontal-stretch: 1; }
+    if root.count > 0: Detail {
+        lower: 40px;
+        brand: root.current.brand;
+        lit: root.current.installed;
+        Hero {
+            brand: root.current.brand;
+            on: root.current.installed;
+            name: root.current.name;
+            Note { text: Blurb.of(root.current.name); }
+            if !root.current.busy: Note {
+                text: (root.current.installed ? @tr("Installed") : @tr("Not installed"))
+                    + (root.current.version == "" ? "" : "  ·  " + root.current.version);
+                font-size: 13px;
             }
-            if !root.data.busy && root.data.installed && root.data.latest != "": Button {
-                height: 30px;
-                text: @tr("Upgrade to {}", root.data.latest);
-                clicked => { Api.app-upgrade(root.data.name); }
+            if root.current.busy: Progress { text: root.current.status; value: root.current.progress; }
+            Acts {
+                if root.current.busy && root.current.can-cancel: Button {
+                    height: 36px;
+                    text: @tr("Cancel");
+                    clicked => { Api.app-cancel(root.current.name); }
+                }
+                if !root.current.busy && !root.current.installed: Button {
+                    primary: true;
+                    height: 36px;
+                    min-width: 96px;
+                    text: @tr("Install");
+                    clicked => { Api.app-install(root.current.name); }
+                }
+                if !root.current.busy && root.current.installed && root.current.latest != "": Button {
+                    primary: true;
+                    height: 36px;
+                    text: @tr("Upgrade to {}", root.current.latest);
+                    clicked => { Api.app-upgrade(root.current.name); }
+                }
+                if !root.current.busy && root.current.installed && root.current.has-program: Button {
+                    height: 36px;
+                    text: @tr("Open");
+                    clicked => { Api.app-run(root.current.name); }
+                }
             }
-            if !root.data.busy && root.data.has-program && root.data.installed: Button {
-                height: 30px;
-                text: @tr("Open");
-                clicked => { Api.app-run(root.data.name); }
-            }
-            if !root.data.busy && root.data.installed && root.data.name.starts-with("PHP-"): Button {
-                height: 30px;
+        }
+        Gap { }
+        if root.current.installed: Rows {
+            if root.group == 1: LinkRow {
+                first: true;
+                icon: @image-url("../assets/icons/plus.svg");
                 text: @tr("Extensions");
-                clicked => { Api.ext-open(root.data.name); }
+                enabled: !root.current.busy;
+                clicked => { Api.ext-open(root.current.name); }
             }
-            if !root.data.busy && root.data.installed: MoreButton {
-                items: [@tr("Folder")];
-                remove: @tr("Uninstall");
-                picked => { Api.app-folder(root.data.name); }
-                remove-picked => { Api.app-uninstall(root.data.name); }
+            LinkRow {
+                first: root.group != 1;
+                icon: @image-url("../assets/icons/folder.svg");
+                text: @tr("Open folder");
+                note: @tr("Program and data");
+                enabled: !root.current.busy;
+                clicked => { Api.app-folder(root.current.name); }
             }
-            if !root.data.busy && !root.data.installed: Button {
-                height: 30px;
-                min-width: 64px;
-                text: @tr("Install");
-                clicked => { Api.app-install(root.data.name); }
+            LinkRow {
+                danger: true;
+                icon: @image-url("../assets/icons/close.svg");
+                text: @tr("Uninstall");
+                enabled: !root.current.busy;
+                clicked => { Api.app-uninstall(root.current.name); }
             }
-        }
-    }
-}
-
-component Group inherits VerticalLayout {
-    in property <string> title;
-    in property <[AppRow]> rows;
-    spacing: Theme.s1;
-    Title { text: root.title + "  " + root.rows.length; }
-    Panel {
-        clip: true;
-        VerticalLayout {
-            for row[i] in root.rows: VerticalLayout {
-                if i > 0: Line { }
-                Row { data: row; }
-            }
-        }
-    }
-}
-
-export component StorePage inherits VerticalLayout {
-    padding: Theme.s5;
-    padding-right: 0px;
-    spacing: Theme.s3;
-    Header {
-        text: @tr("Software");
-        padding-right: Theme.s5;
-        if Api.homebrew: Button {
-            ghost: true;
-            text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
-            enabled: !Api.checking-updates && !Api.scanning;
-            clicked => { Api.local-updates(); }
-        }
-        Button { ghost: true; text: @tr("Install from file"); clicked => { Api.install-file(); } }
-    }
-    VerticalLayout {
-        padding-right: Theme.s5;
-        Tabs {
-            items: [
-                { text: @tr("Installed"), count: 0 },
-                { text: @tr("Servers"), count: 0 },
-                { text: "PHP", count: 0 },
-                { text: @tr("Tools"), count: 0 },
-            ];
-            index: Api.store-filter;
-            picked(i) => {
-                Api.store-filter = i;
-                Api.store-reload();
-            }
-        }
-    }
-    if Api.apps.length + Api.apps-available.length == 0: VerticalLayout {
-        vertical-stretch: 1;
-        padding-right: Theme.s5;
-        Panel {
-            vertical-stretch: 1;
-            Empty { text: @tr("Nothing here yet."); }
-        }
-    }
-    if Api.apps.length + Api.apps-available.length > 0: ScrollView {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            spacing: Theme.s3;
-            padding-right: Theme.s5;
-            padding-bottom: Theme.s3;
-            if Api.apps.length > 0: Group { title: @tr("Installed"); rows: Api.apps; }
-            if Api.apps-available.length > 0: Group { title: @tr("Available"); rows: Api.apps-available; }
         }
     }
 }
@@ -187,7 +200,7 @@ export component Extensions inherits Modal {
     }
     if Api.ext-log != "": Editor { text: Api.ext-log; read-only: true; min-height: 110px; }
     Actions {
-        Button { soft: true; text: @tr("Extension folder"); clicked => { Api.ext-folder(); } }
-        Button { soft: true; text: Api.working ? @tr("Cancel") : @tr("Close"); clicked => { Api.ext-close(); } }
+        Button { text: @tr("Extension folder"); clicked => { Api.ext-folder(); } }
+        Button { text: Api.working ? @tr("Cancel") : @tr("Close"); clicked => { Api.ext-close(); } }
     }
 }

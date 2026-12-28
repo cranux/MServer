@@ -22,6 +22,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [target.'cfg(target_os = "macos")'.dependencies]
 # The version Slint uses.
 objc2 = "0.6.3"
+# For windows without a title bar. Slint may change this part in any version.
+slint = { version = "~1.19", default-features = false, features = ["unstable-winit-030"] }
 
 [build-dependencies]
 slint-build = "1.19"

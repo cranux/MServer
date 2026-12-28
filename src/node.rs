@@ -25,7 +25,14 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     api.on_releases_filter(move || filter(&c));
     let c = ctx.clone();
-    api.on_node_install(move |v| install(&c, v.to_string()));
+    api.on_node_install(move |v| {
+        install(&c, v.to_string());
+        on_ui(&c, move |_, _, api| {
+            if let Some(i) = app::place(&listed(&api), &v) {
+                api.set_node_at(i);
+            }
+        });
+    });
     let c = ctx.clone();
     api.on_node_cancel(move |v| {
         if let Some(j) = lock(&c.jobs).get(&job_name(&v)) {
@@ -145,6 +152,13 @@ fn choices(installed: &[String], others: &[&Found]) -> Vec<(String, String)> {
     own.chain(others).collect()
 }
 
+/// Every version in the list of the page.
+fn listed(api: &Api) -> app::Listed {
+    let (own, others) = (api.get_nodes(), api.get_other_nodes());
+    let own = own.iter().map(|v| (v.id, v.global));
+    own.chain(others.iter().map(|o| (o.dir, o.global))).collect()
+}
+
 pub fn show(ctx: &Ctx) {
     let Some(ui) = ctx.ui.upgrade() else { return };
     let api = ui.global::<Api>();
@@ -174,7 +188,7 @@ pub fn show(ctx: &Ctx) {
             }
         })
         .collect();
-    let mut current = installed.iter().find(|v| **v == config.global).cloned();
+    let before = listed(&api);
     app::sync(api.get_nodes(), rows, |m| api.set_nodes(m));
 
     let found = lock(&ctx.local).clone();
@@ -201,9 +215,7 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(api.get_other_nodes(), rows, |m| api.set_other_nodes(m));
-    let other = || others.iter().find(|f| is(&config.global, &f.node_folder()));
-    current = current.or_else(|| other().map(|f| f.version.clone()));
-    api.set_node_current(current.unwrap_or_default().into());
+    api.set_node_at(app::follow(&before, api.get_node_at(), &listed(&api)));
 
     let old = api.get_projects();
     let all = choices(&installed, &others);

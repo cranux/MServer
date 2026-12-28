@@ -3,8 +3,9 @@
 import { Theme } from "theme.slint";
 import { Api, VersionRow, OtherRow, ReleaseRow, ProjectRow, Dialog } from "api.slint";
 import {
-    Icon, Label, Button, MoreButton, TagPill, Panel, Line, Bar, Empty, Input, Modal, Select, Title, ListRow, Pick
+    Icon, Label, Button, MoreButton, TagPill, Panel, Line, Bar, Empty, Input, Modal, Select
 } from "widgets.slint";
+import { Item, Number, Note, Progress, Acts, Rows, LinkRow, RowLine } from "split.slint";
 import { ListView } from "std-widgets.slint";
 
 /// What stands in the way of these versions, and what to do about it.
@@ -17,200 +18,223 @@ export component Notice inherits Rectangle {
     in property <float> progress;
     callback clicked;
     vertical-stretch: 0;
-    border-radius: Theme.radius;
+    border-radius: Theme.card-radius;
     background: Theme.warn-bg;
     HorizontalLayout {
-        padding: Theme.s2;
-        padding-left: Theme.s4;
+        padding: 10px;
+        padding-left: 14px;
         spacing: Theme.s3;
         VerticalLayout {
             alignment: center;
             Icon { source: @image-url("../assets/icons/about.svg"); tint: Theme.warn; }
         }
-        Label { text: root.text; font-size: Theme.small; horizontal-stretch: 1; wrap: word-wrap; }
+        Label { text: root.text; font-size: 13px; horizontal-stretch: 1; wrap: word-wrap; }
         VerticalLayout {
             alignment: center;
             spacing: 4px;
             if root.busy: Label { text: root.status; muted: true; font-size: Theme.small; }
-            if root.busy: Bar { min-width: 160px; value: root.progress; }
-            if !root.busy: Button { height: 30px; text: root.action; enabled: !Api.working; clicked => { root.clicked(); } }
+            if root.busy: Bar { min-width: 140px; value: root.progress; }
+            if !root.busy: Button { text: root.action; enabled: !Api.working; clicked => { root.clicked(); } }
         }
     }
 }
 
-/// "Global version", on the one that is.
-export component Global inherits Label {
-    text: @tr("Global version");
-    muted: true;
-    font-size: Theme.small;
-}
-
-export component Version inherits ListRow {
+/// A version in the list.
+export component VersionItem inherits Item {
     in property <VersionRow> data;
     // Whether anything can be done with it.
     in property <bool> enabled: true;
+    on: root.data.global;
+    text: root.data.version;
+    note: root.data.busy ? root.data.status
+        : root.data.global ? @tr("Global version")
+        : root.data.tag != "" ? root.data.tag
+        : @tr("Installed");
+    good: root.data.global && !root.data.busy;
+    busy: root.data.busy;
+    progress: root.data.progress;
+    act: root.data.global || root.data.busy || !root.enabled ? "" : @tr("Make global");
+}
+
+/// One that MServer did not install.
+export component OtherItem inherits Item {
+    in property <OtherRow> data;
+    on: root.data.global;
+    text: root.data.version;
+    note: root.data.global ? @tr("Global version") : root.data.tag != "" ? root.data.tag : root.data.origin;
+    good: root.data.global;
+    act: root.data.global || root.data.busy ? "" : @tr("Make global");
+}
+
+/// A version, and what can be done with it.
+export component Version inherits Number {
+    in property <VersionRow> data;
+    in property <bool> enabled: true;
+    // Said of the global one where terminals follow it.
+    in property <string> reached;
     callback cancel;
     callback make-global;
     callback folder;
     callback uninstall;
+    number: root.data.version;
 
-    Pick {
-        text: root.data.version;
-        width: 130px;
-        checked: root.data.global;
-        enabled: root.enabled && !root.data.busy;
-        picked => { root.make-global(); }
+    if root.data.busy: Progress { text: root.data.status; value: root.data.progress; }
+    if !root.data.busy: Note {
+        text: root.data.global ? (root.reached == "" ? @tr("Global version") : root.reached)
+            : root.data.tag != "" ? root.data.tag
+            : @tr("Installed");
     }
-    Label { text: root.data.tag; muted: true; font-size: Theme.small; width: 110px; }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        spacing: 4px;
-        if root.data.busy: Label { text: root.data.status; muted: true; font-size: Theme.small; }
-        if root.data.busy: Bar { value: root.data.progress; }
-    }
-    if root.data.global: Global { }
-    VerticalLayout {
-        alignment: center;
-        if root.data.busy && root.data.can-cancel: Button { height: 30px; text: @tr("Cancel"); clicked => { root.cancel(); } }
-        if !root.data.busy: MoreButton {
-            items: [@tr("Folder")];
-            remove: root.enabled ? @tr("Uninstall") : "";
-            picked => { root.folder(); }
-            remove-picked => { root.uninstall(); }
+    Acts {
+        if root.data.busy && root.data.can-cancel: Button { height: 36px; text: @tr("Cancel"); clicked => { root.cancel(); } }
+        if !root.data.busy && !root.data.global: Button {
+            primary: true;
+            height: 36px;
+            text: @tr("Make global");
+            enabled: root.enabled;
+            clicked => { root.make-global(); }
         }
+        if !root.data.busy: Button { height: 36px; text: @tr("Open folder"); clicked => { root.folder(); } }
+        if !root.data.busy && root.enabled: Button { danger: true; height: 36px; text: @tr("Uninstall"); clicked => { root.uninstall(); } }
     }
 }
 
-// One that MServer did not install.
-export component Other inherits ListRow {
+/// The same for one that MServer did not install.
+export component Other inherits Number {
     in property <OtherRow> data;
+    in property <string> reached;
     callback make-global;
     callback folder;
     callback uninstall;
+    number: root.data.version;
 
-    Pick {
-        text: root.data.version;
-        width: 130px;
-        checked: root.data.global;
-        enabled: !root.data.busy;
-        picked => { root.make-global(); }
+    Note {
+        text: root.data.global ? (root.reached == "" ? @tr("Global version") : root.reached)
+            : root.data.tag == "" || root.data.origin == "" || root.data.tag == root.data.origin ? root.data.tag + root.data.origin
+            : root.data.tag + " · " + root.data.origin;
+        visible: self.text != "";
     }
-    Label { text: root.data.tag; muted: true; font-size: Theme.small; width: 110px; }
-    Label {
-        text: root.data.dir;
-        muted: true;
-        font-size: Theme.small;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-    }
-    if root.data.global: Global { }
-    if !root.data.global && root.data.origin != "" && root.data.origin != root.data.tag: Label { text: root.data.origin; muted: true; font-size: Theme.small; }
-    VerticalLayout {
-        alignment: center;
-        MoreButton {
-            items: [@tr("Folder")];
-            remove: root.data.can-remove && !root.data.busy ? @tr("Uninstall") : "";
-            picked => { root.folder(); }
-            remove-picked => { root.uninstall(); }
+    Note { text: root.data.dir; font-size: 13px; wrap: no-wrap; }
+    Acts {
+        if !root.data.global: Button {
+            primary: true;
+            height: 36px;
+            text: @tr("Make global");
+            enabled: !root.data.busy;
+            clicked => { root.make-global(); }
+        }
+        Button { height: 36px; text: @tr("Open folder"); clicked => { root.folder(); } }
+        if root.data.can-remove: Button {
+            danger: true;
+            height: 36px;
+            text: @tr("Uninstall");
+            enabled: !root.data.busy;
+            clicked => { root.uninstall(); }
         }
     }
 }
 
-// The program behind a page, at its end.
-export component Tool inherits HorizontalLayout {
+/// The program behind a page, as the last row of all.
+export component Tool inherits RowLine {
     in property <string> text;
+    in property <string> note;
     in property <string> update;
     // Another one is updated the way it was installed.
     in property <bool> own;
     in property <bool> busy;
     callback clicked;
-    min-height: 28px;
-    spacing: Theme.s3;
-    Label {
-        text: root.text;
-        muted: true;
-        font-size: 13px;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-    }
-    if root.own: Button {
-        ghost: true;
-        height: 28px;
-        text: root.update;
-        enabled: !root.busy;
-        clicked => { root.clicked(); }
+    height: 44px;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 7px;
+        spacing: Theme.s3;
+        VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/tools.svg"); tint: Theme.muted; } }
+        Label { text: root.text; horizontal-stretch: 0; }
+        Label { text: root.note; muted: true; font-size: 13px; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; }
+        if root.own: VerticalLayout {
+            alignment: center;
+            Button {
+                ghost: true;
+                height: 30px;
+                text: root.update;
+                enabled: !root.busy;
+                clicked => { root.clicked(); }
+            }
+        }
     }
 }
 
-export component Project inherits ListRow {
+component Project inherits RowLine {
     in property <ProjectRow> data;
-    // Says what is chosen here.
-    in property <string> label;
     callback picked(value: string);
     callback folder;
     callback remove;
-    height: 58px;
+    height: 56px;
 
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-        spacing: 2px;
-        Label { text: root.data.name; font-weight: 600; }
-        Label { text: root.data.dir; muted: true; font-size: 12.5px; }
-    }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 0;
-        Select {
-            label: root.label;
-            width: 190px;
-            items: root.data.choices;
-            controlled: true;
-            index: root.data.index;
-            picked(i) => { root.picked(root.data.values[i]); }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: Theme.s3;
+        VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/folder.svg"); tint: Theme.muted; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            spacing: 1px;
+            Label { text: root.data.name; font-weight: 600; }
+            Label { text: root.data.dir; muted: true; font-size: 12px; }
         }
-    }
-    VerticalLayout {
-        alignment: center;
-        MoreButton {
-            items: [@tr("Folder")];
-            remove: @tr("Remove");
-            picked => { root.folder(); }
-            remove-picked => { root.remove(); }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Select {
+                label: @tr("Version for {}", root.data.name);
+                width: 172px;
+                items: root.data.choices;
+                controlled: true;
+                index: root.data.index;
+                picked(i) => { root.picked(root.data.values[i]); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            MoreButton {
+                items: [@tr("Open folder")];
+                remove: @tr("Remove");
+                picked => { root.folder(); }
+                remove-picked => { root.remove(); }
+            }
         }
     }
 }
 
-/// The projects of a page, or how to begin with them.
-export component Projects inherits VerticalLayout {
+/// Folders with a version of their own.
+export component Projects inherits Rows {
     in property <[ProjectRow]> rows;
-    // Shown while there are none.
+    // Says how it works while there are none.
     in property <string> empty;
     // Whether there is any version to choose.
     in property <bool> enabled;
     callback add;
-    spacing: Theme.s1;
-    if root.rows.length > 0: Title {
-        text: @tr("Each project can have a version of its own.");
-        VerticalLayout {
-            alignment: center;
-            Button { text: @tr("Add project"); height: 28px; clicked => { root.add(); } }
-        }
+    callback choose(dir: string, value: string);
+    callback remove(dir: string);
+    title: @tr("Projects with a version of their own");
+    for row[i] in root.rows: Project {
+        first: i == 0;
+        data: row;
+        picked(v) => { root.choose(row.dir, v); }
+        folder => { Api.project-folder(row.dir); }
+        remove => { root.remove(row.dir); }
     }
-    Panel {
-        clip: true;
-        VerticalLayout {
-            if root.rows.length == 0: Empty {
-                text: root.empty;
-                Button { text: @tr("Add project"); enabled: root.enabled; clicked => { root.add(); } }
-            }
-            @children
-        }
+    if root.rows.length == 0: VerticalLayout {
+        padding: 14px;
+        Label { text: root.empty; muted: true; font-size: 13px; wrap: word-wrap; }
+    }
+    LinkRow {
+        icon: @image-url("../assets/icons/plus.svg");
+        text: @tr("Add project");
+        enabled: root.enabled || root.rows.length > 0;
+        clicked => { root.add(); }
     }
 }
 
@@ -245,7 +269,7 @@ export component Releases inherits Modal {
                     padding-right: Theme.s4;
                     spacing: Theme.s3;
                     Label { text: r.version; mono: true; font-weight: 600; width: 92px; }
-                    Label { text: r.tag; muted: true; font-size: Theme.small; width: 116px; }
+                    Label { text: r.tag; muted: true; font-size: 13px; width: 116px; }
                     Label { text: r.date; mono: true; muted: true; font-size: 13px; horizontal-stretch: 1; }
                     VerticalLayout {
                         alignment: center;

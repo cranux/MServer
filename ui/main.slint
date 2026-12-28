@@ -1,6 +1,6 @@
-import { Theme } from "theme.slint";
+import { Theme, Tones, Brand } from "theme.slint";
 import { Api, Dialog } from "api.slint";
-import { Icon, IconButton, Label, Button, Modal, Actions, Dot } from "widgets.slint";
+import { Icon, IconButton, Label, Button, Modal, Actions, Dot, DragStrip } from "widgets.slint";
 import { ServicesPage } from "services.slint";
 import { SitesPage, SiteAdd, SiteEdit } from "sites.slint";
 import { StorePage, Extensions } from "store.slint";
@@ -19,27 +19,12 @@ import { Palette } from "std-widgets.slint";
 component NavGroupLabel inherits Rectangle {
     in property <string> text;
     in property <bool> collapsed;
-    height: root.collapsed ? 8px : 26px;
-    animate height { duration: 150ms; easing: ease-out; }
-    clip: true;
+    height: root.collapsed ? 14px : 30px;
 
     if !root.collapsed: HorizontalLayout {
         padding-left: 10px;
-        padding-top: 6px;
-        Text {
-            text: root.text;
-            color: Theme.muted.with-alpha(0.8);
-            font-size: 12px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-    if root.collapsed: Rectangle {
-        x: 10px;
-        y: 3px;
-        width: parent.width - 20px;
-        height: 1px;
-        background: Theme.line.with-alpha(0.7);
+        padding-top: 10px;
+        Label { text: root.text; muted: true; font-size: 12px; font-weight: 600; }
     }
 }
 
@@ -51,12 +36,10 @@ component NavItem inherits Rectangle {
     property <bool> current: Api.page == root.index;
     callback open;
 
-    height: 34px;
+    height: 32px;
     border-radius: Theme.radius;
-    background: root.current
-        ? Theme.accent.with-alpha(Theme.dark ? 0.17 : 0.085)
-        : touch.has-hover ? Theme.subtle : transparent;
-    border-width: keys.has-focus ? 1.5px : 0px;
+    background: root.current ? Theme.picked : touch.has-hover ? Theme.faint : transparent;
+    border-width: keys.has-focus ? 2px : 0px;
     border-color: Theme.accent;
     animate background { duration: 130ms; }
     accessible-role: tab;
@@ -64,36 +47,20 @@ component NavItem inherits Rectangle {
     accessible-item-selected: root.current;
     accessible-action-default => { root.open(); }
 
-    // Crisp left accent indicator bar on the active item (A3 signature detail).
-    if root.current: Rectangle {
-        x: 0px;
-        y: 8px;
-        width: 3px;
-        height: parent.height - 16px;
-        border-radius: 2px;
-        background: Theme.accent;
-    }
-
     HorizontalLayout {
-        padding-left: root.collapsed ? 0px : 11px;
-        padding-right: root.collapsed ? 0px : 10px;
+        padding-left: root.collapsed ? 0px : 10px;
+        padding-right: root.collapsed ? 0px : 8px;
         spacing: root.collapsed ? 0px : 10px;
         alignment: root.collapsed ? center : start;
         VerticalLayout {
             alignment: center;
-            Icon {
-                source: root.icon;
-                width: 16px;
-                height: 16px;
-                tint: root.current ? (Theme.dark ? Theme.accent.brighter(55%) : Theme.accent) : Theme.muted;
-            }
+            Icon { source: root.icon; tint: root.current ? Theme.accent : Theme.muted; }
         }
         if !root.collapsed: Label {
             text: root.text;
+            font-size: 13.5px;
             font-weight: root.current ? 600 : 500;
-            color: root.current
-                ? (Theme.dark ? Theme.text : Theme.accent.darker(15%))
-                : (Theme.dark ? Theme.muted.brighter(18%) : Theme.muted.darker(20%));
+            color: root.current ? Theme.text : Theme.muted;
             horizontal-stretch: 1;
         }
     }
@@ -119,7 +86,7 @@ export component MainWindow inherits Window {
     icon: @image-url("../assets/icon.png");
     default-font-family: root.ui-font;
     default-font-size: Theme.body;
-    background: Theme.side;
+    background: Theme.page;
     min-width: 860px;
     min-height: 650px;
     preferred-width: 1040px;
@@ -130,108 +97,76 @@ export component MainWindow inherits Window {
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
     }
 
+    // Nothing divides the columns: all of them lie on the window's one background.
     HorizontalLayout {
-        // Collapsible grouped left sidebar seamlessly unified with the pure-white canvas.
-        side := Rectangle {
-            width: Api.sidebar-collapsed ? 62px : 196px;
+        VerticalLayout {
+            width: Api.sidebar-collapsed ? 62px : 172px;
             animate width { duration: 180ms; easing: ease-out; }
-            background: Theme.side;
+            padding: 10px;
+            padding-top: Theme.top;
+            padding-bottom: Theme.s3;
+            spacing: 2px;
 
-            VerticalLayout {
-                padding: 10px;
-                spacing: 3px;
+            NavItem { index: 0; text: @tr("Services"); icon: @image-url("../assets/icons/services.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(0); } }
+            NavItem { index: 1; text: @tr("Websites"); icon: @image-url("../assets/icons/sites.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(1); } }
 
-                // Brand lockup + collapse toggle.
+            NavGroupLabel { text: @tr("Languages"); collapsed: Api.sidebar-collapsed; }
+            NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(7); } }
+            NavItem { index: 9; text: "Python"; icon: @image-url("../assets/icons/python.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(9); } }
+            NavItem { index: 10; text: "Java"; icon: @image-url("../assets/icons/java.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(10); } }
+
+            NavGroupLabel { text: @tr("Programs"); collapsed: Api.sidebar-collapsed; }
+            NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(2); } }
+            NavItem { index: 8; text: @tr("This computer"); icon: @image-url("../assets/icons/computer.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(8); } }
+            NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(3); } }
+
+            NavGroupLabel { text: @tr("System"); collapsed: Api.sidebar-collapsed; }
+            NavItem { index: 4; text: @tr("Tools"); icon: @image-url("../assets/icons/tools.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(4); } }
+            NavItem { index: 5; text: @tr("Settings"); icon: @image-url("../assets/icons/settings.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(5); } }
+            NavItem { index: 6; text: @tr("About"); icon: @image-url("../assets/icons/about.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(6); } }
+
+            Rectangle { vertical-stretch: 1; }
+
+            // How many servers run, on every page.
+            if Api.sidebar-collapsed && Api.total-count > 0: Rectangle {
+                height: 30px;
+                accessible-role: button;
+                accessible-label: @tr("{} running", Api.running-count);
+                accessible-action-default => { root.show-page(0); }
                 HorizontalLayout {
-                    height: 44px;
-                    padding-left: Api.sidebar-collapsed ? 0px : 6px;
-                    padding-right: 2px;
-                    spacing: 8px;
-                    alignment: Api.sidebar-collapsed ? center : start;
-
-                    if !Api.sidebar-collapsed: VerticalLayout {
-                        alignment: center;
-                        Image { source: @image-url("../assets/icon.svg"); width: 24px; height: 24px; }
-                    }
-                    if !Api.sidebar-collapsed: Label {
-                        text: "MServer";
-                        font-size: 16px;
-                        font-weight: 700;
-                        horizontal-stretch: 1;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            size: 28px;
-                            icon: @image-url("../assets/icons/sidebar.svg");
-                            label: Api.sidebar-collapsed ? @tr("Expand sidebar") : @tr("Collapse sidebar");
-                            clicked => { Api.sidebar-collapsed = !Api.sidebar-collapsed; }
-                        }
-                    }
+                    alignment: center;
+                    spacing: 6px;
+                    Dot { running: Api.running-count > 0; }
+                    Label { text: Api.running-count; muted: true; font-size: 13px; }
                 }
-
-                NavGroupLabel { text: @tr("Run"); collapsed: Api.sidebar-collapsed; }
-                NavItem { index: 0; text: @tr("Services"); icon: @image-url("../assets/icons/services.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(0); } }
-                NavItem { index: 1; text: @tr("Websites"); icon: @image-url("../assets/icons/sites.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(1); } }
-
-                NavGroupLabel { text: @tr("Languages"); collapsed: Api.sidebar-collapsed; }
-                NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(7); } }
-                NavItem { index: 9; text: "Python"; icon: @image-url("../assets/icons/python.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(9); } }
-                NavItem { index: 10; text: "Java"; icon: @image-url("../assets/icons/java.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(10); } }
-
-                NavGroupLabel { text: @tr("Software"); collapsed: Api.sidebar-collapsed; }
-                NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(2); } }
-                NavItem { index: 8; text: @tr("This computer"); icon: @image-url("../assets/icons/computer.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(8); } }
-                NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(3); } }
-
-                NavGroupLabel { text: @tr("System"); collapsed: Api.sidebar-collapsed; }
-                NavItem { index: 4; text: @tr("Tools"); icon: @image-url("../assets/icons/tools.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(4); } }
-                NavItem { index: 5; text: @tr("Settings"); icon: @image-url("../assets/icons/settings.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(5); } }
-                NavItem { index: 6; text: @tr("About"); icon: @image-url("../assets/icons/about.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(6); } }
-
-                Rectangle { vertical-stretch: 1; }
-
-                // How many servers run, on every page.
-                health := Rectangle {
-                    height: 34px;
-                    border-radius: Theme.radius;
-                    background: health-touch.has-hover ? Theme.subtle : transparent;
-                    animate background { duration: 120ms; }
+                TouchArea { mouse-cursor: pointer; clicked => { root.show-page(0); } }
+            }
+            HorizontalLayout {
+                height: 30px;
+                alignment: Api.sidebar-collapsed ? center : Api.total-count > 0 ? space-between : end;
+                if !Api.sidebar-collapsed && Api.total-count > 0: Rectangle {
+                    width: count.preferred-width;
                     accessible-role: button;
-                    accessible-label: @tr("Services");
-
-                    HorizontalLayout {
-                        padding-left: Api.sidebar-collapsed ? 0px : 15px;
-                        padding-right: Api.sidebar-collapsed ? 0px : 10px;
-                        spacing: Api.sidebar-collapsed ? 6px : 14px;
-                        alignment: Api.sidebar-collapsed ? center : start;
+                    accessible-label: running.text;
+                    accessible-action-default => { root.show-page(0); }
+                    count := HorizontalLayout {
+                        padding-left: 14px;
+                        spacing: 12px;
                         Dot { running: Api.running-count > 0; }
-                        Label {
-                            text: Api.sidebar-collapsed ? Api.running-count
-                                : Api.total-count == 0 ? @tr("No services")
-                                : Api.running-count + "/" + Api.total-count + " " + @tr("Running");
-                            muted: true;
-                            font-size: Theme.small;
-                        }
+                        running := Label { text: @tr("{} running", Api.running-count); muted: true; font-size: 13px; }
                     }
-                    health-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.show-page(0); }
-                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.show-page(0); } }
+                }
+                IconButton {
+                    icon: @image-url("../assets/icons/sidebar.svg");
+                    label: Api.sidebar-collapsed ? @tr("Expand sidebar") : @tr("Collapse sidebar");
+                    clicked => { Api.sidebar-collapsed = !Api.sidebar-collapsed; }
                 }
             }
         }
 
-        // Whisper-thin divider keeping the unified pure-white canvas crisp without color split.
         Rectangle {
-            width: 1px;
-            background: Theme.dark ? #171c26 : #f6f7fa;
-        }
-
-        // Main workspace sharing the exact same seamless background as the sidebar.
-        workspace := Rectangle {
             horizontal-stretch: 1;
-            background: Theme.page;
             clip: true;
 
             // Only the visible page exists, so the others cost nothing.
@@ -295,16 +230,22 @@ export component MainWindow inherits Window {
         width: min(toast-box.preferred-width, root.width - 48px);
         height: 38px;
         border-radius: 19px;
-        background: Theme.dark ? #eef2f7 : #111827;
+        background: Theme.text;
         drop-shadow-blur: 14px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: #00000033;
         toast-box := HorizontalLayout {
             padding-left: 18px;
             padding-right: 18px;
-            Label { text: Api.toast; color: Theme.dark ? #111827 : #ffffff; font-weight: 500; }
+            Label { text: Api.toast; color: Theme.page; font-weight: 600; }
         }
         Timer { interval: 3s; running: true; triggered => { Api.toast = ""; } }
+    }
+
+    // Above dialogs too, as a title bar would be.
+    if Theme.strip > 0px: DragStrip {
+        drag => { Api.window-drag(); }
+        zoom => { Api.window-zoom(); }
     }
 }
 
@@ -322,4 +263,4 @@ export component Tray inherits SystemTrayIcon {
     }
 }
 
-export { Api, Theme, Dialog, EditorWindow }
+export { Api, Theme, Tones, Brand, Dialog, EditorWindow }

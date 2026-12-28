@@ -1,113 +1,98 @@
 import { Theme } from "theme.slint";
 import { Api, UpdateStage } from "api.slint";
-import { Label, Button, TagPill, Panel, Line, Bar, Header } from "widgets.slint";
+import { Label, Button, Bar } from "widgets.slint";
+import { Detail, Note, Gap, Rows, RowLine, LinkRow } from "split.slint";
 import { AboutSlint } from "std-widgets.slint";
 
-export component AboutPage inherits VerticalLayout {
-    padding: Theme.s5;
-    spacing: Theme.s4;
-    Header { text: @tr("About"); }
-    Panel {
-        vertical-stretch: 0;
+export component AboutPage inherits HorizontalLayout {
+    Detail {
+        brand: "python";
+        lit: true;
         VerticalLayout {
-            padding: Theme.s6;
-            spacing: Theme.s4;
+            alignment: start;
+            spacing: Theme.s3;
             HorizontalLayout {
-                spacing: Theme.s4;
-                VerticalLayout { alignment: center; Image { source: @image-url("../assets/icon.svg"); width: 56px; height: 56px; } }
+                alignment: center;
+                padding-bottom: Theme.s2;
+                Image { source: @image-url("../assets/icon.svg"); width: 104px; height: 104px; }
+            }
+            Text { text: "MServer"; color: Theme.text; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
+            Note { text: @tr("Version {}", Api.version); }
+            Note { text: @tr("Nginx, PHP, MySQL and Redis on your own computer"); }
+        }
+        Gap { }
+        Rows {
+            RowLine {
+                first: true;
+                min-height: 54px;
                 VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    spacing: 4px;
                     HorizontalLayout {
-                        alignment: start;
-                        spacing: 8px;
-                        Label { text: "MServer"; font-size: Theme.title; font-weight: 700; }
+                        padding: 10px;
+                        padding-left: 14px;
+                        spacing: Theme.s3;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 6px;
+                            Label {
+                                text: Api.update-stage == UpdateStage.latest ? @tr("This is the newest version")
+                                    : Api.update-stage == UpdateStage.found ? @tr("Version {} is available", Api.update-version)
+                                    : Api.update-stage == UpdateStage.downloading ? Api.update-text
+                                    : Api.update-stage == UpdateStage.ready ? @tr("Version {} is downloaded. MServer restarts to install it; your servers keep running.", Api.update-version)
+                                    : Api.update-stage == UpdateStage.installing ? @tr("Installing…")
+                                    : @tr("From the releases on GitHub");
+                                muted: Api.update-stage == UpdateStage.unknown || Api.update-stage == UpdateStage.checking;
+                                wrap: word-wrap;
+                            }
+                            if Api.update-stage == UpdateStage.downloading: Bar { value: Api.update-progress; }
+                        }
                         VerticalLayout {
                             alignment: center;
-                            TagPill {
-                                text: "v" + Api.version;
-                                mono: true;
-                                fg: Theme.dark ? Theme.accent.brighter(55%) : Theme.accent;
-                                bg: Theme.accent.with-alpha(Theme.dark ? 0.22 : 0.10);
+                            HorizontalLayout {
+                                spacing: Theme.s2;
+                                if Api.update-stage != UpdateStage.downloading: Button {
+                                    height: 32px;
+                                    text: Api.update-stage == UpdateStage.found || Api.update-stage == UpdateStage.ready ? @tr("What is new") : @tr("All versions");
+                                    clicked => { Api.update-page(); }
+                                }
+                                if Api.update-stage == UpdateStage.unknown || Api.update-stage == UpdateStage.checking || Api.update-stage == UpdateStage.latest: Button {
+                                    height: 32px;
+                                    enabled: Api.update-stage != UpdateStage.checking;
+                                    text: Api.update-stage == UpdateStage.checking ? @tr("Checking…") : @tr("Check for updates");
+                                    clicked => { Api.update-check(); }
+                                }
+                                if Api.update-stage == UpdateStage.found: Button {
+                                    primary: true;
+                                    height: 32px;
+                                    text: @tr("Upgrade to {}", Api.update-version);
+                                    clicked => { Api.update-download(); }
+                                }
+                                if Api.update-stage == UpdateStage.downloading: Button {
+                                    ghost: true;
+                                    height: 32px;
+                                    text: @tr("Cancel");
+                                    clicked => { Api.update-cancel(); }
+                                }
+                                if Api.update-stage == UpdateStage.ready || Api.update-stage == UpdateStage.installing: Button {
+                                    primary: true;
+                                    height: 32px;
+                                    enabled: Api.update-stage == UpdateStage.ready;
+                                    text: @tr("Install and restart");
+                                    clicked => { Api.update-install(); }
+                                }
                             }
                         }
                     }
-                    Label { text: @tr("Nginx, PHP, MySQL and Redis on your own computer"); muted: true; }
                 }
             }
-            Line { }
-            HorizontalLayout {
-                spacing: Theme.s3;
-                Label { text: @tr("Updates"); muted: true; width: 120px; }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 6px;
-                    Label {
-                        text: Api.update-stage == UpdateStage.latest ? @tr("This is the newest version")
-                            : Api.update-stage == UpdateStage.found ? @tr("Version {} is available", Api.update-version)
-                            : Api.update-stage == UpdateStage.downloading ? Api.update-text
-                            : Api.update-stage == UpdateStage.ready ? @tr("Version {} is downloaded. MServer restarts to install it; your servers keep running.", Api.update-version)
-                            : Api.update-stage == UpdateStage.installing ? @tr("Installing…")
-                            : @tr("From the releases on GitHub");
-                        muted: Api.update-stage == UpdateStage.unknown || Api.update-stage == UpdateStage.checking;
-                        wrap: word-wrap;
-                    }
-                    if Api.update-stage == UpdateStage.downloading: Bar { value: Api.update-progress; }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    HorizontalLayout {
-                        spacing: Theme.s2;
-                        if Api.update-stage != UpdateStage.downloading: Button {
-                            ghost: true;
-                            height: 30px;
-                            text: Api.update-stage == UpdateStage.found || Api.update-stage == UpdateStage.ready ? @tr("What is new") : @tr("All versions");
-                            clicked => { Api.update-page(); }
-                        }
-                        if Api.update-stage == UpdateStage.unknown || Api.update-stage == UpdateStage.checking || Api.update-stage == UpdateStage.latest: Button {
-                            soft: true;
-                            height: 30px;
-                            enabled: Api.update-stage != UpdateStage.checking;
-                            text: Api.update-stage == UpdateStage.checking ? @tr("Checking…") : @tr("Check for updates");
-                            clicked => { Api.update-check(); }
-                        }
-                        if Api.update-stage == UpdateStage.found: Button {
-                            primary: true;
-                            height: 30px;
-                            text: @tr("Upgrade to {}", Api.update-version);
-                            clicked => { Api.update-download(); }
-                        }
-                        if Api.update-stage == UpdateStage.downloading: Button {
-                            ghost: true;
-                            height: 30px;
-                            text: @tr("Cancel");
-                            clicked => { Api.update-cancel(); }
-                        }
-                        if Api.update-stage == UpdateStage.ready || Api.update-stage == UpdateStage.installing: Button {
-                            primary: true;
-                            height: 30px;
-                            enabled: Api.update-stage == UpdateStage.ready;
-                            text: @tr("Install and restart");
-                            clicked => { Api.update-install(); }
-                        }
-                    }
-                }
+            LinkRow {
+                icon: @image-url("../assets/icons/folder.svg");
+                text: @tr("Data folder");
+                note: Api.data-dir;
+                clicked => { Api.open-data-dir(); }
             }
-            HorizontalLayout {
-                spacing: Theme.s3;
-                Label { text: @tr("Data folder"); muted: true; width: 120px; }
-                Label { text: Api.data-dir; mono: true; font-size: 13px; horizontal-stretch: 1; }
-                Button { soft: true; height: 30px; text: @tr("Open"); clicked => { Api.open-data-dir(); } }
-            }
-            Label {
-                text: @tr("Programs are downloaded from their makers and keep their own licences.");
-                muted: true;
-                wrap: word-wrap;
-            }
-            HorizontalLayout { alignment: start; AboutSlint { height: 90px; } }
         }
+        Note { text: @tr("Programs are downloaded from their makers and keep their own licences."); font-size: 13px; }
+        HorizontalLayout { alignment: center; AboutSlint { width: 150px; height: 90px; } }
     }
-    Rectangle { vertical-stretch: 1; }
 }

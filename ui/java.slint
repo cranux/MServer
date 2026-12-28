@@ -1,133 +1,118 @@
-import { Theme } from "theme.slint";
-import { Api } from "api.slint";
-import { Label, Button, Panel, Line, Header, Tabs, Title, Empty, ScrollView } from "widgets.slint";
-import { Notice, Version, Other, Project, Projects, Releases } from "versions.slint";
+import { Api, VersionRow, OtherRow } from "api.slint";
+import { Label, Button, IconButton } from "widgets.slint";
+import { Side, SideHead, SideList, SideTitle, Detail, Hero, Note, Acts, Gap, Rows } from "split.slint";
+import { Notice, VersionItem, OtherItem, Version, Other, Projects, Releases } from "versions.slint";
 import { CondaTool } from "conda.slint";
 
-export component JavaPage inherits VerticalLayout {
-    padding: Theme.s5;
-    padding-right: 0px;
-    spacing: Theme.s3;
-    property <int> tab;
+export component JavaPage inherits HorizontalLayout {
+    property <int> own: Api.javas.length;
+    // Conda is asked once, which takes a moment.
+    property <bool> looking: Api.conda-path == "" && !Api.conda-missing;
+    property <int> count: root.own + Api.other-javas.length;
+    property <int> at: Api.java-at;
+    property <bool> other: root.at >= root.own;
+    property <VersionRow> version: Api.javas[root.at];
+    property <OtherRow> found: Api.other-javas[root.at - root.own];
+    property <bool> global: root.other ? root.found.global : root.version.global;
+    property <string> reached: Api.java-used && Api.prefs.env && Api.java-in-front == ""
+        ? @tr("Global version. The command {} in terminals is this one.", "java") : "";
 
-    Header {
-        text: "Java";
-        note: Api.java-current == "" ? @tr("No global version yet") : @tr("Global: {}", Api.java-current);
-        padding-right: Theme.s5;
-        Button {
-            primary: true;
-            text: @tr("Install a version");
-            icon: @image-url("../assets/icons/plus.svg");
-            enabled: Api.conda-path != "";
-            clicked => { Api.java-releases-open(); }
+    Side {
+        SideHead {
+            text: "Java";
+            IconButton {
+                filled: true;
+                icon: @image-url("../assets/icons/plus.svg");
+                label: @tr("Install a version");
+                enabled: Api.conda-path != "";
+                clicked => { Api.java-releases-open(); }
+            }
+        }
+        list := SideList {
+            count: root.count;
+            at: root.at;
+            mark-y: root.at * 52px + (root.other ? 32px : 0px);
+            choose(i) => { Api.java-at = i; }
+            for row[i] in Api.javas: VersionItem {
+                brand: "java";
+                data: row;
+                chosen: root.at == i;
+                clicked => { Api.java-at = i; list.clicked(); }
+                acted => { Api.java-global(row.id); }
+            }
+            if Api.other-javas.length > 0: SideTitle { text: @tr("Already on this computer"); }
+            for row[i] in Api.other-javas: OtherItem {
+                brand: "java";
+                data: row;
+                chosen: root.at == root.own + i;
+                clicked => { Api.java-at = root.own + i; list.clicked(); }
+                acted => { Api.java-global(row.dir); }
+            }
         }
     }
-    VerticalLayout {
-        padding-right: Theme.s5;
-        Tabs {
-            index: root.tab;
-            picked(i) => { root.tab = i; }
-            items: [
-                { text: @tr("Versions"), count: Api.javas.length + Api.other-javas.length },
-                { text: @tr("Projects"), count: Api.java-projects.length },
-            ];
+    Detail {
+        brand: "java";
+        lit: root.count > 0 && root.global;
+        if root.count == 0: Hero {
+            brand: "java";
+            name: "Java";
+            Note {
+                text: root.looking ? @tr("Looking for installed software…")
+                    : @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
+            }
+            if Api.conda-path != "": Acts { Button { primary: true; height: 36px; text: @tr("Install a version"); clicked => { Api.java-releases-open(); } } }
         }
-    }
-    ScrollView {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            spacing: Theme.s3;
-            padding-right: Theme.s5;
-            padding-bottom: Theme.s3;
-
-            if root.tab == 0 && Api.conda-missing: Notice {
-                text: @tr("Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba.");
-                action: @tr("Install conda");
-                busy: Api.conda-busy;
-                status: Api.conda-status;
-                progress: Api.conda-progress;
-                clicked => { Api.app-install("micromamba"); }
-            }
-            if root.tab == 0 && (Api.javas.length > 0 || Api.java-used) && !(Api.java-used && Api.prefs.env): Notice {
-                text: @tr("The commands java and javac do not follow the choices made here yet.");
-                action: @tr("Use in terminals");
-                clicked => { Api.java-terminal(); }
-            }
-            if root.tab == 0 && Api.java-used && Api.prefs.env && Api.java-in-front != "": Notice {
-                text: @tr("Terminals still find another Java first: {}", Api.java-in-front);
-                action: @tr("Put MServer first");
-                clicked => { Api.node-first(); }
-            }
-
-            if root.tab == 0: VerticalLayout {
-                spacing: Theme.s1;
-                if Api.javas.length > 0: Title { text: @tr("The selected version is used everywhere. Projects can have their own."); }
-                // Those below are enough to begin with.
-                if Api.javas.length > 0 || Api.other-javas.length == 0: Panel {
-                    clip: true;
-                    VerticalLayout {
-                        if Api.javas.length == 0: Empty {
-                            text: @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
-                        }
-                        for row[i] in Api.javas: VerticalLayout {
-                            if i > 0: Line { }
-                            Version {
-                                data: row;
-                                cancel => { Api.java-cancel(row.id); }
-                                make-global => { Api.java-global(row.id); }
-                                folder => { Api.project-folder(row.id); }
-                                uninstall => { Api.java-uninstall(row.id); }
-                            }
-                        }
-                    }
-                }
-                if Api.other-javas.length > 0: VerticalLayout {
-                    padding-top: Api.javas.length > 0 ? Theme.s2 : 0px;
-                    spacing: Theme.s1;
-                    Title { text: @tr("Java already on this computer"); }
-                    Panel {
-                        clip: true;
-                        VerticalLayout {
-                            for row[i] in Api.other-javas: VerticalLayout {
-                                if i > 0: Line { }
-                                Other {
-                                    data: row;
-                                    make-global => { Api.java-global(row.dir); }
-                                    folder => { Api.project-folder(row.dir); }
-                                    uninstall => { Api.local-uninstall(row.id); }
-                                }
-                            }
-                        }
-                    }
-                }
-                if Api.java-home != "": Label {
-                    text: @tr("JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version.", Api.java-home);
-                    muted: true;
-                    font-size: Theme.small;
-                    wrap: word-wrap;
-                }
-                if Api.conda-path != "": CondaTool { }
-            }
-
-            if root.tab == 1: Projects {
-                rows: Api.java-projects;
-                enabled: Api.javas.length > 0 || Api.other-javas.length > 0;
-                empty: @tr("Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here.");
-                add => { Api.java-project-add(); }
-                for row[i] in Api.java-projects: VerticalLayout {
-                    if i > 0: Line { }
-                    Project {
-                        data: row;
-                        label: @tr("Java version for {}", row.name);
-                        picked(v) => { Api.java-project-version(row.dir, v); }
-                        folder => { Api.project-folder(row.dir); }
-                        remove => { Api.java-project-remove(row.dir); }
-                    }
-                }
-            }
-
+        if root.count > 0 && !root.other: Version {
+            name: "Java";
+            data: root.version;
+            reached: root.reached;
+            cancel => { Api.java-cancel(root.version.id); }
+            make-global => { Api.java-global(root.version.id); }
+            folder => { Api.project-folder(root.version.id); }
+            uninstall => { Api.java-uninstall(root.version.id); }
         }
+        if root.count > 0 && root.other: Other {
+            name: "Java";
+            data: root.found;
+            reached: root.reached;
+            make-global => { Api.java-global(root.found.dir); }
+            folder => { Api.project-folder(root.found.dir); }
+            uninstall => { Api.local-uninstall(root.found.id); }
+        }
+        Gap { }
+        if Api.conda-missing: Notice {
+            text: @tr("Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba.");
+            action: @tr("Install conda");
+            busy: Api.conda-busy;
+            status: Api.conda-status;
+            progress: Api.conda-progress;
+            clicked => { Api.app-install("micromamba"); }
+        }
+        if (Api.javas.length > 0 || Api.java-used) && !(Api.java-used && Api.prefs.env): Notice {
+            text: @tr("The commands java and javac do not follow the choices made here yet.");
+            action: @tr("Use in terminals");
+            clicked => { Api.java-terminal(); }
+        }
+        if Api.java-used && Api.prefs.env && Api.java-in-front != "": Notice {
+            text: @tr("Terminals still find another Java first: {}", Api.java-in-front);
+            action: @tr("Put MServer first");
+            clicked => { Api.node-first(); }
+        }
+        if Api.java-home != "": Label {
+            text: @tr("JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version.", Api.java-home);
+            muted: true;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        Projects {
+            rows: Api.java-projects;
+            enabled: root.count > 0;
+            empty: @tr("Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here.");
+            add => { Api.java-project-add(); }
+            choose(dir, v) => { Api.java-project-version(dir, v); }
+            remove(dir) => { Api.java-project-remove(dir); }
+        }
+        if Api.conda-path != "": Rows { CondaTool { first: true; } }
     }
 }
 

@@ -74,6 +74,7 @@ fn show(ctx: &Ctx, path: PathBuf, loaded: Loaded) -> Result<()> {
     let (ui_font, mono_font) = app::fonts();
     win.set_ui_font(ui_font.into());
     win.global::<Theme>().set_mono_font(mono_font.into());
+    crate::frame::connect_editor(&win);
     style(ctx, &win, true);
     let name = path
         .file_name()
@@ -114,7 +115,7 @@ fn raise(win: &EditorWindow) {
 /// Light or dark mode and the colour, as for the main window.
 fn style(ctx: &Ctx, win: &EditorWindow, first: bool) {
     let s = ctx.settings();
-    win.global::<Theme>().set_accent(crate::prefs::color(&s.theme_color));
+    crate::look::paint(&win.global::<Theme>(), &s);
     match s.theme_mode.as_str() {
         "light" => win.invoke_set_dark(false),
         "dark" => win.invoke_set_dark(true),

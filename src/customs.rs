@@ -5,7 +5,7 @@ use crate::{Api, CustomForm, CustomRow, Dialog, MainWindow};
 use anyhow::Context;
 use mserver_core::custom::{self, Custom};
 use mserver_core::{msg, mysql, sys, Kind};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 const KINDS: [Kind; 3] = [Kind::Server, Kind::Php, Kind::Tool];
 
@@ -75,7 +75,12 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
                 desc: f.desc.trim().into(),
             };
             custom::put(&ctx.paths, (!f.old.is_empty()).then_some(f.old.as_str()), &item)?;
-            app::on_ui(ctx, |ctx, _, _| changed(ctx));
+            app::on_ui(ctx, move |ctx, _, api| {
+                changed(ctx);
+                if let Some(i) = app::place(&listed(&api), &item.name) {
+                    api.set_custom_at(i);
+                }
+            });
             Ok(())
         });
     });
@@ -116,7 +121,13 @@ pub fn reload(ctx: &Ctx) {
             desc: c.desc.into(),
         })
         .collect();
+    let before = listed(&api);
     app::sync(api.get_customs(), rows, |m| api.set_customs(m));
+    api.set_custom_at(app::follow(&before, api.get_custom_at(), &listed(&api)));
+}
+
+fn listed(api: &Api) -> app::Listed {
+    api.get_customs().iter().map(|c| (c.name, false)).collect()
 }
 
 fn open(ctx: &Ctx, f: CustomForm) {

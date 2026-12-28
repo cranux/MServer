@@ -270,16 +270,20 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             let settings = ctx.settings();
             let one_click = service::one_click(&ctx.paths, &settings);
             let (rows, busy, localhost, by_windows, found) = now;
+            let before = listed(&api);
             crate::local::show(&api, &found, &settings.local_folds);
             let running_count = rows.iter().filter(|r| r.running).count() as i32;
             let total_count = rows.len() as i32;
             api.set_running_count(running_count);
             api.set_total_count(total_count);
-            api.set_any_running(
+            let any = |running| {
                 rows.iter()
-                    .any(|r| r.running && one_click.iter().any(|s| s.name == r.name)),
-            );
+                    .any(|r| r.running == running && one_click.iter().any(|s| s.name == r.name))
+            };
+            api.set_any_running(any(true));
+            api.set_any_stopped(any(false));
             show(&api, rows);
+            api.set_service_at(app::follow(&before, api.get_service_at(), &listed(&api)));
             api.set_one_click_busy(busy);
             api.set_has_localhost(localhost);
             api.set_by_windows(by_windows);
@@ -288,16 +292,18 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
     }
 }
 
+/// Everything in the list of the services page. None of them counts more than others.
+fn listed(api: &Api) -> app::Listed {
+    let (own, others) = (api.get_services(), api.get_local_services());
+    own.iter().chain(others.iter()).map(|s| (s.name, false)).collect()
+}
+
 fn show(api: &Api, rows: Vec<Row>) {
-    let old: Vec<ServiceRow> = api
-        .get_running_services()
-        .iter()
-        .chain(api.get_stopped_services().iter())
-        .collect();
-    let rows = rows.into_iter().map(|r| {
-        // It may have been in the other list.
-        let before = old.iter().find(|o| o.name == r.name.as_str()).map(|o| o.files.clone());
-        ServiceRow {
+    let old = api.get_services();
+    let rows = rows
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| ServiceRow {
             name: r.name.into(),
             label: r.label.into(),
             subtitle: r.subtitle.into(),
@@ -307,12 +313,10 @@ fn show(api: &Api, rows: Vec<Row>) {
             busy: r.busy,
             can_start: true,
             has_page: r.has_page,
-            files: app::keep_strings(before, r.files),
-        }
-    });
-    let (running, stopped) = rows.partition(|r| r.running);
-    app::sync(api.get_running_services(), running, |m| api.set_running_services(m));
-    app::sync(api.get_stopped_services(), stopped, |m| api.set_stopped_services(m));
+            files: app::keep_strings(old.row_data(i).map(|o| o.files), r.files),
+        })
+        .collect();
+    app::sync(old, rows, |m| api.set_services(m));
 }
 
 /// Restarts the chosen services at a fixed interval.
@@ -337,5 +341,50 @@ pub fn timer(ctx: Ctx, changed: Receiver<()>) {
                 each(&ctx, &list, |x| service::restart(&ctx.paths, x));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::frame::tests::{click, press, window};
+    use crate::{Api, ServiceRow};
+    use slint::platform::Key;
+    use slint::{ComponentHandle, ModelRc, VecModel};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// The keys belong to the list after a click too, but nobody has seen that yet.
+    #[test]
+    fn a_key_after_a_click_does_not_stop_a_service() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        let row = |name: &str| ServiceRow {
+            name: name.into(),
+            label: name.into(),
+            brand: name.into(),
+            running: true,
+            ..Default::default()
+        };
+        api.set_services(ModelRc::new(VecModel::from(vec![
+            row("nginx"),
+            row("mysql"),
+            row("redis"),
+        ])));
+        api.set_loaded(true);
+        api.set_service_at(0);
+        let done = Rc::new(RefCell::new(vec![]));
+        let list = done.clone();
+        api.on_service(move |name, action| list.borrow_mut().push(format!("{action} {name}")));
+
+        click(&win, 300.0, 132.0);
+        assert_eq!(api.get_service_at(), 1);
+        press(&win, " ");
+        assert_eq!(*done.borrow(), Vec::<String>::new());
+        // It only showed where the keyboard is.
+        press(&win, " ");
+        assert_eq!(*done.borrow(), ["stop mysql"]);
+        press(&win, Key::DownArrow);
+        press(&win, Key::Return);
+        assert_eq!(*done.borrow(), ["stop mysql", "stop redis"]);
     }
 }

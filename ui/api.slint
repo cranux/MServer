@@ -100,8 +100,8 @@ export struct LocalGroup {
     // How many can be upgraded; empty if none.
     upgrades: string,
     folded: bool,
-    // Mostly servers, which have a picture each.
-    pictures: bool,
+    // Where its rows begin among all of them.
+    first: int,
     rows: [LocalRow],
 }
 
@@ -134,6 +134,7 @@ export struct SiteForm {
 
 export struct AppRow {
     name: string,
+    brand: string,
     version: string,
     latest: string,
     installed: bool,
@@ -214,6 +215,9 @@ export global Api {
     in property <string> version;
     in property <string> data-dir;
     in property <string> website-default;
+    // The mouse went down where a title bar would be, or was clicked there twice.
+    callback window-drag();
+    callback window-zoom();
 
     in-out property <int> page;
     in-out property <bool> sidebar-collapsed;
@@ -233,11 +237,15 @@ export global Api {
 
     // ---- services ----
     in property <bool> loaded;
-    in property <[ServiceRow]> running-services;
-    in property <[ServiceRow]> stopped-services;
+    in property <[ServiceRow]> services;
+    // What each page shows beside its list: a place in the list, over all of its parts. Negative
+    // while there was nothing to choose from.
+    in-out property <int> service-at: -1;
     in property <int> running-count;
     in property <int> total-count;
+    // Of those that "Start all" and "Stop all" act on.
     in property <bool> any-running;
+    in property <bool> any-stopped;
     in property <bool> one-click-busy;
     in property <bool> has-localhost;
     // The Windows service runs them, so they cannot be controlled one by one.
@@ -256,10 +264,9 @@ export global Api {
     // ---- Node ----
     in property <[VersionRow]> nodes;
     in property <[OtherRow]> other-nodes;
+    in-out property <int> node-at: -1;
     // Whether MServer decides about any Node.
     in property <bool> node-used;
-    // The version used everywhere; empty if none is.
-    in property <string> node-current;
     in property <[ReleaseRow]> releases;
     // For Python and Java too, as only one dialog is open at a time.
     in-out property <string> release-search;
@@ -282,10 +289,10 @@ export global Api {
 
     // ---- Python ----
     in property <[VersionRow]> pythons;
+    // Goes on with the environments.
+    in-out property <int> python-at: -1;
     // Whether `python` in MServer's folder follows the choices made here.
     in property <bool> python-used;
-    // The version or environment used everywhere; empty if none is.
-    in property <string> python-current;
     in property <string> python-in-front;
     in property <[ReleaseRow]> python-releases;
     in property <[ProjectRow]> python-projects;
@@ -337,10 +344,9 @@ export global Api {
     // ---- Java ----
     in property <[VersionRow]> javas;
     in property <[OtherRow]> other-javas;
+    in-out property <int> java-at: -1;
     // Whether `java` in MServer's folder follows the choices made here.
     in property <bool> java-used;
-    // The version used everywhere; empty if none is.
-    in property <string> java-current;
     in property <string> java-in-front;
     // Where JAVA_HOME points to, if not to the global version.
     in property <string> java-home;
@@ -362,6 +368,17 @@ export global Api {
     in property <bool> scanning;
     in property <bool> checking-updates;
     in property <[LocalGroup]> local-groups;
+    // Over all groups, folded ones too.
+    in property <int> local-at: -1;
+    in property <int> local-count;
+    in property <LocalRow> local-current;
+    // Its group is folded.
+    in property <bool> local-hidden;
+    // How many rows and titles are above it.
+    in property <int> local-above;
+    in property <int> local-titles;
+    // Goes on to the next one in sight if that one is not.
+    callback local-choose(index: int);
     callback local-fold(id: string);
     callback local-scan();
     callback local-updates();
@@ -370,6 +387,7 @@ export global Api {
 
     // ---- websites ----
     in property <[SiteRow]> sites;
+    in-out property <int> site-at: -1;
     in property <int> site-total;
     in property <[string]> php-choices;
     in property <[string]> rewrite-names;
@@ -389,11 +407,10 @@ export global Api {
     callback pick-key();
 
     // ---- software ----
-    in-out property <int> store-filter: 1;
-    in property <[AppRow]> apps;
-    // Those that are not installed yet.
-    in property <[AppRow]> apps-available;
-    callback store-reload();
+    in property <[AppRow]> apps-servers;
+    in property <[AppRow]> apps-php;
+    in property <[AppRow]> apps-tools;
+    in-out property <int> app-at;
     callback app-install(name: string);
     callback app-upgrade(name: string);
     callback app-cancel(name: string);
@@ -411,6 +428,7 @@ export global Api {
 
     // ---- custom ----
     in property <[CustomRow]> customs;
+    in-out property <int> custom-at: -1;
     in-out property <CustomForm> custom;
     callback custom-new();
     callback custom-edit(name: string);

@@ -16,6 +16,7 @@ pub struct Settings {
     pub language: String,
     /// `system`, `light` or `dark`
     pub theme_mode: String,
+    /// Of buttons and what is chosen.
     pub theme_color: String,
     pub enable_env: bool,
     pub php_cli_version: String,

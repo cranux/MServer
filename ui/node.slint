@@ -1,115 +1,95 @@
-import { Theme } from "theme.slint";
-import { Api } from "api.slint";
-import { Button, Panel, Line, Header, Tabs, Title, Empty, ScrollView } from "widgets.slint";
-import { Notice, Version, Other, Project, Projects, Releases } from "versions.slint";
+import { Api, VersionRow, OtherRow } from "api.slint";
+import { Button, IconButton } from "widgets.slint";
+import { Side, SideHead, SideList, SideTitle, Detail, Hero, Note, Acts, Gap } from "split.slint";
+import { Notice, VersionItem, OtherItem, Version, Other, Projects, Releases } from "versions.slint";
 
-export component NodePage inherits VerticalLayout {
-    padding: Theme.s5;
-    padding-right: 0px;
-    spacing: Theme.s3;
-    property <int> tab;
+export component NodePage inherits HorizontalLayout {
+    property <int> own: Api.nodes.length;
+    property <int> count: root.own + Api.other-nodes.length;
+    property <int> at: Api.node-at;
+    property <bool> other: root.at >= root.own;
+    property <VersionRow> version: Api.nodes[root.at];
+    property <OtherRow> found: Api.other-nodes[root.at - root.own];
+    property <bool> global: root.other ? root.found.global : root.version.global;
+    property <string> reached: Api.node-used && Api.prefs.env && Api.node-in-front == ""
+        ? @tr("Global version. The command {} in terminals is this one.", "node") : "";
 
-    Header {
-        text: "Node.js";
-        note: Api.node-current == "" ? @tr("No global version yet") : @tr("Global: {}", Api.node-current);
-        padding-right: Theme.s5;
-        Button {
-            primary: true;
-            text: @tr("Install a version");
-            icon: @image-url("../assets/icons/plus.svg");
-            clicked => { Api.releases-open(); }
+    Side {
+        SideHead {
+            text: "Node.js";
+            IconButton {
+                filled: true;
+                icon: @image-url("../assets/icons/plus.svg");
+                label: @tr("Install a version");
+                clicked => { Api.releases-open(); }
+            }
+        }
+        list := SideList {
+            count: root.count;
+            at: root.at;
+            mark-y: root.at * 52px + (root.other ? 32px : 0px);
+            choose(i) => { Api.node-at = i; }
+            for row[i] in Api.nodes: VersionItem {
+                brand: "node";
+                data: row;
+                chosen: root.at == i;
+                clicked => { Api.node-at = i; list.clicked(); }
+                acted => { Api.node-global(row.id); }
+            }
+            if Api.other-nodes.length > 0: SideTitle { text: @tr("Already on this computer"); }
+            for row[i] in Api.other-nodes: OtherItem {
+                brand: "node";
+                data: row;
+                chosen: root.at == root.own + i;
+                clicked => { Api.node-at = root.own + i; list.clicked(); }
+                acted => { Api.node-global(row.dir); }
+            }
         }
     }
-    VerticalLayout {
-        padding-right: Theme.s5;
-        Tabs {
-            index: root.tab;
-            picked(i) => { root.tab = i; }
-            items: [
-                { text: @tr("Versions"), count: Api.nodes.length + Api.other-nodes.length },
-                { text: @tr("Projects"), count: Api.projects.length },
-            ];
+    Detail {
+        brand: "node";
+        lit: root.count > 0 && root.global;
+        if root.count == 0: Hero {
+            brand: "node";
+            name: "Node.js";
+            Note { text: @tr("Install as many versions as you need. One is used everywhere, and any project can have another."); }
+            Acts { Button { primary: true; height: 36px; text: @tr("Install a version"); clicked => { Api.releases-open(); } } }
         }
-    }
-    ScrollView {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            spacing: Theme.s3;
-            padding-right: Theme.s5;
-            padding-bottom: Theme.s3;
-
-            if root.tab == 0 && Api.node-used && !Api.prefs.env: Notice {
-                text: @tr("Terminals do not use these versions yet. MServer's bin folder has to be on your PATH.");
-                action: @tr("Use in terminals");
-                clicked => { Api.node-terminal(); }
-            }
-            if root.tab == 0 && Api.node-used && Api.prefs.env && Api.node-in-front != "": Notice {
-                text: @tr("Terminals still find another Node first: {}", Api.node-in-front);
-                action: @tr("Put MServer first");
-                clicked => { Api.node-first(); }
-            }
-
-            if root.tab == 0: VerticalLayout {
-                spacing: Theme.s1;
-                if Api.nodes.length > 0: Title { text: @tr("The selected version is used everywhere. Projects can have their own."); }
-                // Those below are enough to begin with.
-                if Api.nodes.length > 0 || Api.other-nodes.length == 0: Panel {
-                    clip: true;
-                    VerticalLayout {
-                        if Api.nodes.length == 0: Empty {
-                            text: @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
-                        }
-                        for row[i] in Api.nodes: VerticalLayout {
-                            if i > 0: Line { }
-                            Version {
-                                data: row;
-                                cancel => { Api.node-cancel(row.id); }
-                                make-global => { Api.node-global(row.id); }
-                                folder => { Api.node-folder(row.id); }
-                                uninstall => { Api.node-uninstall(row.id); }
-                            }
-                        }
-                    }
-                }
-                if Api.other-nodes.length > 0: VerticalLayout {
-                    padding-top: Api.nodes.length > 0 ? Theme.s2 : 0px;
-                    spacing: Theme.s1;
-                    Title { text: @tr("Node.js already on this computer"); }
-                    Panel {
-                        clip: true;
-                        VerticalLayout {
-                            for row[i] in Api.other-nodes: VerticalLayout {
-                                if i > 0: Line { }
-                                Other {
-                                    data: row;
-                                    make-global => { Api.node-global(row.dir); }
-                                    folder => { Api.service-file(row.id, 0); }
-                                    uninstall => { Api.local-uninstall(row.id); }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if root.tab == 1: Projects {
-                rows: Api.projects;
-                enabled: Api.nodes.length > 0 || Api.other-nodes.length > 0;
-                empty: @tr("Add a project folder to give it a Node version of its own. Folders with a .nvmrc or .node-version file need no entry here.");
-                add => { Api.project-add(); }
-                for row[i] in Api.projects: VerticalLayout {
-                    if i > 0: Line { }
-                    Project {
-                        data: row;
-                        label: @tr("Node version for {}", row.name);
-                        picked(v) => { Api.project-version(row.dir, v); }
-                        folder => { Api.project-folder(row.dir); }
-                        remove => { Api.project-remove(row.dir); }
-                    }
-                }
-            }
-
+        if root.count > 0 && !root.other: Version {
+            name: "Node.js";
+            data: root.version;
+            reached: root.reached;
+            cancel => { Api.node-cancel(root.version.id); }
+            make-global => { Api.node-global(root.version.id); }
+            folder => { Api.node-folder(root.version.id); }
+            uninstall => { Api.node-uninstall(root.version.id); }
+        }
+        if root.count > 0 && root.other: Other {
+            name: "Node.js";
+            data: root.found;
+            reached: root.reached;
+            make-global => { Api.node-global(root.found.dir); }
+            folder => { Api.service-file(root.found.id, 0); }
+            uninstall => { Api.local-uninstall(root.found.id); }
+        }
+        Gap { }
+        if Api.node-used && !Api.prefs.env: Notice {
+            text: @tr("Terminals do not use these versions yet. MServer's bin folder has to be on your PATH.");
+            action: @tr("Use in terminals");
+            clicked => { Api.node-terminal(); }
+        }
+        if Api.node-used && Api.prefs.env && Api.node-in-front != "": Notice {
+            text: @tr("Terminals still find another Node first: {}", Api.node-in-front);
+            action: @tr("Put MServer first");
+            clicked => { Api.node-first(); }
+        }
+        Projects {
+            rows: Api.projects;
+            enabled: root.count > 0;
+            empty: @tr("Add a project folder to give it a Node version of its own. Folders with a .nvmrc or .node-version file need no entry here.");
+            add => { Api.project-add(); }
+            choose(dir, v) => { Api.project-version(dir, v); }
+            remove(dir) => { Api.project-remove(dir); }
         }
     }
 }

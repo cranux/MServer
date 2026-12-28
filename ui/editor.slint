@@ -1,7 +1,7 @@
 // The built-in editor: a window of its own for each configuration file or log.
 
 import { Theme } from "theme.slint";
-import { Icon, IconButton, Label, Button, Modal, Actions, Line } from "widgets.slint";
+import { Icon, IconButton, Label, Button, Modal, Actions, Line, DragStrip } from "widgets.slint";
 import { ScrollView, Palette } from "std-widgets.slint";
 
 /// Text in a fixed-width font, with line numbers unless long lines wrap.
@@ -48,7 +48,6 @@ component Code inherits Rectangle {
     property <int> digits: root.lines < 1000 ? 3 : root.lines < 10000 ? 4 : root.lines < 100000 ? 5 : 6;
     property <length> gutter: root.numbered ? root.digits * one.preferred-width + 26px : 0px;
 
-    background: Theme.field;
     clip: true;
 
     // Only the numbers in view exist.
@@ -58,7 +57,6 @@ component Code inherits Rectangle {
         y: 0px;
         width: root.gutter;
         height: root.height;
-        background: Theme.subtle;
         clip: true;
         for i in ceil(scroll.visible-height / root.line-height) + 2: Text {
             property <int> n: parent.first + i + 1;
@@ -71,7 +69,7 @@ component Code inherits Rectangle {
             horizontal-alignment: right;
             font-family: Theme.mono-font;
             font-size: root.font-size;
-            color: self.n == root.line ? Theme.text : Theme.muted.with-alpha(0.75);
+            color: self.n == root.line ? Theme.text : Theme.muted.with-alpha(0.8);
         }
     }
 
@@ -109,7 +107,7 @@ component Code inherits Rectangle {
                 font-family: Theme.mono-font;
                 font-size: root.font-size;
                 color: Theme.text;
-                selection-background-color: Theme.accent.with-alpha(Theme.dark ? 0.45 : 0.25);
+                selection-background-color: Theme.accent.with-alpha(0.32);
                 selection-foreground-color: Theme.text;
                 page-height: scroll.visible-height;
                 accessible-role: text-input;
@@ -174,6 +172,8 @@ export component EditorWindow inherits Window {
     callback find(forward: bool, again: bool);
     callback tab();
     callback poll();
+    callback window-drag();
+    callback window-zoom();
 
     out property <int> cursor: code.cursor;
     out property <int> anchor: code.anchor;
@@ -241,10 +241,16 @@ export component EditorWindow inherits Window {
             reject
         }
 
+        if Theme.strip > 0px: DragStrip {
+            height: 52px;
+            drag => { root.window-drag(); }
+            zoom => { root.window-zoom(); }
+        }
         VerticalLayout {
             HorizontalLayout {
-                height: 48px;
-                padding-left: 16px;
+                height: 52px;
+                // The window's own buttons are there on macOS.
+                padding-left: Theme.strip > 0px ? 86px : 16px;
                 padding-right: 10px;
                 spacing: 4px;
                 VerticalLayout {
@@ -261,7 +267,6 @@ export component EditorWindow inherits Window {
                     alignment: center;
                     Button {
                         ghost: !root.wrap;
-                        soft: root.wrap;
                         icon: @image-url("../assets/icons/wrap.svg");
                         text: @tr("Wrap lines");
                         clicked => { root.wrap = !root.wrap; }
@@ -280,7 +285,6 @@ export component EditorWindow inherits Window {
                     padding-left: 4px;
                     Button {
                         primary: root.dirty;
-                        soft: !root.dirty;
                         icon: @image-url("../assets/icons/save.svg");
                         text: @tr("Save");
                         enabled: !root.working;
@@ -302,7 +306,7 @@ export component EditorWindow inherits Window {
                     Label { text: root.notice; wrap: word-wrap; horizontal-stretch: 1; font-size: Theme.small; }
                     if root.notice-action != "": VerticalLayout {
                         alignment: center;
-                        Button { soft: true; text: root.notice-action; enabled: !root.working; clicked => { root.notice-clicked(); } }
+                        Button { text: root.notice-action; enabled: !root.working; clicked => { root.notice-clicked(); } }
                     }
                 }
             }
@@ -322,7 +326,7 @@ export component EditorWindow inherits Window {
                         border-radius: Theme.radius;
                         border-width: find-input.has-focus ? 1.5px : 1px;
                         border-color: find-input.has-focus ? Theme.accent : Theme.line;
-                        background: Theme.field;
+                        background: Theme.faint;
                         clip: true;
                         HorizontalLayout {
                             padding-left: 10px;
@@ -423,6 +427,11 @@ export component EditorWindow inherits Window {
                 clicked => { root.ask-open = false; root.answer(1); code.focus-text(); }
             }
         }
+    }
+    // The window can be moved while it asks something, as with a title bar.
+    if root.ask-open && Theme.strip > 0px: DragStrip {
+        drag => { root.window-drag(); }
+        zoom => { root.window-zoom(); }
     }
 
     init => { code.focus-text(); }

@@ -1,9 +1,9 @@
 import { Theme } from "theme.slint";
 import { Api, LocalGroup, LocalRow } from "api.slint";
+import { Icon, Label, Button } from "widgets.slint";
 import {
-    Icon, Label, Button, MoreButton, BrandBadge, TagPill,
-    Panel, Line, Header, ListRow, Dot, Empty, ScrollView
-} from "widgets.slint";
+    Side, SideHead, SideFoot, SideList, Item, Detail, Hero, Note, Status, Acts, Gap, Rows, LinkRow
+} from "split.slint";
 
 global LocalBrand {
     pure public function of(name: string) -> string {
@@ -14,74 +14,9 @@ global LocalBrand {
             : name.starts-with("MongoDB") || name.starts-with("mongodb") ? "mongodb"
             : name.starts-with("Memcached") || name.starts-with("memcached") ? "memcached"
             : name.starts-with("PostgreSQL") || name.starts-with("postgres") ? "postgres"
-            : "other"
-    }
-}
-
-component Row inherits ListRow {
-    in property <LocalRow> data;
-    in property <bool> picture;
-    height: 54px;
-
-    if root.picture: VerticalLayout {
-        alignment: center;
-        BrandBadge {
-            brand: LocalBrand.of(root.data.name);
-            dimmed: !root.data.running && !root.data.busy;
-            size: 30px;
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-        spacing: 2px;
-        HorizontalLayout {
-            alignment: start;
-            spacing: Theme.s2;
-            Label { text: root.data.name; font-weight: 600; }
-            if root.data.version != "": Label { text: root.data.version; mono: true; muted: true; font-size: 12.5px; }
-            if root.data.origin != "": Label { text: root.data.origin; muted: true; font-size: 12.5px; }
-        }
-        Label { text: root.data.busy && root.data.status != "" ? root.data.status : root.data.detail; muted: true; font-size: 12.5px; }
-    }
-    if root.data.latest != "": VerticalLayout {
-        alignment: center;
-        Button {
-            height: 30px;
-            text: root.data.busy ? @tr("Working…") : @tr("Upgrade to {}", root.data.latest);
-            enabled: !root.data.busy;
-            clicked => { Api.local-upgrade(root.data.id); }
-        }
-    }
-    if root.data.server: HorizontalLayout {
-        spacing: Theme.s2;
-        width: 68px;
-        alignment: end;
-        if root.data.port != "": Label { text: ":" + root.data.port; mono: true; muted: true; font-size: Theme.small; }
-        Dot { running: root.data.running; busy: root.data.busy; }
-    }
-    if root.data.server: VerticalLayout {
-        alignment: center;
-        Button {
-            height: 30px;
-            min-width: 64px;
-            text: root.data.running ? @tr("Stop") : @tr("Start");
-            enabled: !root.data.busy && (root.data.running || root.data.can-start);
-            clicked => { Api.service(root.data.id, root.data.running ? "stop" : "start"); }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        MoreButton {
-            first: root.data.server && root.data.running && root.data.can-start && !root.data.busy ? @tr("Restart") : "";
-            items: root.data.files;
-            remove: root.data.busy ? "" : @tr("Uninstall");
-            first-picked => { Api.service(root.data.id, "restart"); }
-            picked(i) => { Api.service-file(root.data.id, i); }
-            remove-picked => { Api.local-uninstall(root.data.id); }
-        }
+            : name.starts-with("Node") || name.starts-with("node") ? "node"
+            : name.starts-with("Python") || name.starts-with("python") ? "python"
+            : "tool"
     }
 }
 
@@ -93,28 +28,33 @@ component GroupTitle inherits Rectangle {
     accessible-expandable: true;
     accessible-expanded: !root.data.folded;
     accessible-action-default => { Api.local-fold(root.data.id); }
-    height: 44px;
-    border-width: keys.has-focus ? 1.5px : 0px;
-    border-color: Theme.accent;
-    border-radius: Theme.card-radius;
-    background: touch.has-hover ? Theme.hover : transparent;
-    animate background { duration: 110ms; }
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s4;
-        spacing: Theme.s2;
-        Label { text: root.data.title; font-weight: 700; horizontal-stretch: 0; }
-        Label { text: root.data.rows.length; muted: true; horizontal-stretch: 0; }
-        Rectangle { horizontal-stretch: 1; }
-        if root.data.upgrades != "": VerticalLayout {
-            alignment: center;
-            TagPill { text: root.data.upgrades; }
-        }
-        VerticalLayout {
-            alignment: center;
-            Icon {
-                source: root.data.folded ? @image-url("../assets/icons/chevron.svg") : @image-url("../assets/icons/chevron-up.svg");
-                tint: Theme.muted;
+    height: 38px;
+    Rectangle {
+        x: 8px;
+        y: 4px;
+        width: parent.width - 16px;
+        height: parent.height - 6px;
+        border-radius: Theme.radius;
+        border-width: keys.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        background: touch.has-hover ? Theme.faint : transparent;
+        animate background { duration: 110ms; }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 6px;
+            // A long title gives way, the numbers do not.
+            Label { text: root.data.title; muted: true; font-size: 12px; font-weight: 600; horizontal-stretch: 0; }
+            Label { text: root.data.rows.length; muted: true; font-size: 12px; min-width: self.preferred-width; horizontal-stretch: 1; }
+            Label { text: root.data.upgrades; color: Theme.text; font-size: 12px; font-weight: 600; min-width: self.preferred-width; horizontal-stretch: 0; }
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    width: 13px;
+                    height: 13px;
+                    source: root.data.folded ? @image-url("../assets/icons/chevron.svg") : @image-url("../assets/icons/chevron-up.svg");
+                    tint: Theme.muted;
+                }
             }
         }
     }
@@ -134,57 +74,143 @@ component GroupTitle inherits Rectangle {
     }
 }
 
-component Group inherits Panel {
-    in property <LocalGroup> data;
-    clip: true;
-    VerticalLayout {
-        GroupTitle { data: root.data; }
-        if !root.data.folded: VerticalLayout {
-            for row in root.data.rows: VerticalLayout {
-                Line { }
-                Row { data: row; picture: root.data.pictures; }
+component Program inherits Item {
+    in property <LocalRow> data;
+    brand: LocalBrand.of(root.data.name);
+    // Only servers can be off.
+    on: root.data.running || !root.data.server;
+    text: root.data.name;
+    note: root.data.busy ? (root.data.status != "" ? root.data.status : @tr("Working…"))
+        : root.data.server ? (root.data.running ? @tr("Running") : @tr("Stopped"))
+        : root.data.latest != "" ? @tr("Upgrade to {}", root.data.latest)
+        : root.data.version != "" ? root.data.version : root.data.detail;
+    good: root.data.running && !root.data.busy;
+    value: root.data.server ? root.data.port : "";
+    act: !root.data.server || root.data.busy || !(root.data.running || root.data.can-start) ? ""
+        : root.data.running ? @tr("Stop") : @tr("Start");
+    acted => { Api.service(root.data.id, root.data.running ? "stop" : "start"); }
+}
+
+component ProgramDetail inherits Detail {
+    in property <LocalRow> data;
+    brand: LocalBrand.of(root.data.name);
+    lit: root.data.running || !root.data.server;
+    Hero {
+        brand: root.brand;
+        on: root.lit;
+        name: root.data.name;
+        if root.data.server: Status {
+            running: root.data.running;
+            busy: root.data.busy;
+            text: root.data.busy ? (root.data.status != "" ? root.data.status : @tr("Working…"))
+                : root.data.running ? @tr("Running") : @tr("Stopped");
+            address: root.data.port == "" ? "" : "localhost:" + root.data.port;
+        }
+        if !root.data.server && root.data.busy: Note { text: root.data.status != "" ? root.data.status : @tr("Working…"); }
+        if root.data.version != "" || root.data.origin != "": Note {
+            text: root.data.version == "" || root.data.origin == "" ? root.data.version + root.data.origin
+                : root.data.version + "  ·  " + root.data.origin;
+        }
+        Note { text: root.data.detail; font-size: 13px; }
+        if root.data.server || root.data.latest != "": Acts {
+            if root.data.server && !root.data.running: Button {
+                primary: root.data.can-start;
+                height: 36px;
+                text: @tr("Start");
+                enabled: !root.data.busy && root.data.can-start;
+                clicked => { Api.service(root.data.id, "start"); }
             }
+            if root.data.latest != "": Button {
+                primary: !root.data.server || root.data.running || !root.data.can-start;
+                height: 36px;
+                text: @tr("Upgrade to {}", root.data.latest);
+                enabled: !root.data.busy;
+                clicked => { Api.local-upgrade(root.data.id); }
+            }
+            if root.data.server && root.data.running: Button {
+                height: 36px;
+                text: @tr("Stop");
+                enabled: !root.data.busy;
+                clicked => { Api.service(root.data.id, "stop"); }
+            }
+            if root.data.server && root.data.running && root.data.can-start: Button {
+                height: 36px;
+                text: @tr("Restart");
+                enabled: !root.data.busy;
+                clicked => { Api.service(root.data.id, "restart"); }
+            }
+        }
+    }
+    Gap { }
+    Rows {
+        for file[i] in root.data.files: LinkRow {
+            first: i == 0;
+            text: file;
+            icon: i == 0 ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/settings.svg");
+            note: i == 0 ? "" : @tr("Configuration");
+            clicked => { Api.service-file(root.data.id, i); }
+        }
+        LinkRow {
+            first: root.data.files.length == 0;
+            danger: true;
+            icon: @image-url("../assets/icons/close.svg");
+            text: @tr("Uninstall");
+            enabled: !root.data.busy;
+            clicked => { Api.local-uninstall(root.data.id); }
         }
     }
 }
 
-export component LocalPage inherits VerticalLayout {
-    padding: Theme.s5;
-    padding-right: 0px;
-    spacing: Theme.s4;
-    Header {
-        text: @tr("This computer");
-        padding-right: Theme.s5;
-        if Api.homebrew: Button {
-            ghost: true;
-            text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
-            enabled: !Api.checking-updates && !Api.scanning;
-            clicked => { Api.local-updates(); }
+export component LocalPage inherits HorizontalLayout {
+    property <int> at: Api.local-at;
+
+    Side {
+        SideHead { text: @tr("This computer"); note: Api.local-count == 0 ? "" : Api.local-count; }
+        list := SideList {
+            count: Api.local-count;
+            at: root.at;
+            mark-y: Api.local-above * 52px + Api.local-titles * 38px;
+            hidden: Api.local-hidden;
+            choose(i) => { Api.local-choose(i); }
+            act => {
+                if (Api.local-current.server && !Api.local-current.busy && (Api.local-current.running || Api.local-current.can-start)) {
+                    Api.service(Api.local-current.id, Api.local-current.running ? "stop" : "start");
+                }
+            }
+            for group in Api.local-groups: VerticalLayout {
+                GroupTitle { data: group; }
+                if !group.folded: VerticalLayout {
+                    for row[i] in group.rows: Program {
+                        data: row;
+                        chosen: root.at == group.first + i;
+                        clicked => { Api.local-choose(group.first + i); list.clicked(); }
+                    }
+                }
+            }
         }
-        Button {
-            ghost: true;
-            text: Api.scanning ? @tr("Scanning…") : @tr("Scan again");
-            icon: @image-url("../assets/icons/restart.svg");
-            enabled: !Api.scanning;
-            clicked => { Api.local-scan(); }
+        SideFoot {
+            if Api.homebrew: Button {
+                horizontal-stretch: 1;
+                height: 36px;
+                text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
+                enabled: !Api.checking-updates && !Api.scanning;
+                clicked => { Api.local-updates(); }
+            }
+            Button {
+                horizontal-stretch: 1;
+                height: 36px;
+                text: Api.scanning ? @tr("Scanning…") : @tr("Scan again");
+                enabled: !Api.scanning;
+                clicked => { Api.local-scan(); }
+            }
         }
     }
-    if Api.local-groups.length == 0: VerticalLayout {
-        vertical-stretch: 1;
-        padding-right: Theme.s5;
-        Panel {
-            vertical-stretch: 1;
-            Empty { text: Api.scanning ? @tr("Looking for installed software…") : @tr("Nothing found."); }
+    if Api.local-count == 0: Detail {
+        Hero {
+            brand: "computer";
+            name: @tr("This computer");
+            Note { text: Api.scanning ? @tr("Looking for installed software…") : @tr("Nothing found."); }
         }
     }
-    if Api.local-groups.length > 0: ScrollView {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            spacing: Theme.s3;
-            padding-right: Theme.s5;
-            padding-bottom: Theme.s3;
-            for group in Api.local-groups: Group { data: group; }
-        }
-    }
+    if Api.local-count > 0: ProgramDetail { data: Api.local-current; }
 }

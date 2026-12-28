@@ -1,7 +1,7 @@
 //! The settings page.
 
 use crate::app::{self, change_settings, dialog_work, fail, on_ui, work, Ctx, SITE_PHP};
-use crate::{winservice, Api, Choice, MainWindow, Prefs, Theme};
+use crate::{look, winservice, Api, Choice, MainWindow, Prefs, Theme};
 use mserver_core::{envvar, i18n, install, msg, mysql, paths, service, sys, Kind, Settings};
 use slint::{Color, ComponentHandle, ModelRc, VecModel};
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ pub fn apply_look(ctx: &Ctx, ui: &MainWindow, first: bool) {
     let lang = language(&s);
     i18n::set(lang);
     let _ = slint::select_bundled_translation(lang);
-    ui.global::<Theme>().set_accent(color(&s.theme_color));
+    look::paint(&ui.global::<Theme>(), &s);
     match s.theme_mode.as_str() {
         "light" => ui.invoke_set_dark(false),
         "dark" => ui.invoke_set_dark(true),

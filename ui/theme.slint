@@ -1,64 +1,118 @@
 import { Palette } from "std-widgets.slint";
 
+/// The colours of light or of dark mode. `src/look.rs` makes them from the one chosen in the
+/// settings.
+export struct Tones {
+    // The only background there is.
+    page: color,
+    // What is chosen lies on this.
+    picked: color,
+    text: color,
+    muted: color,
+    // What to do next, what is chosen, and where the keyboard is.
+    accent: color,
+    on-accent: color,
+    good: color,
+    bad: color,
+    warn: color,
+}
+
 export global Theme {
-    in property <color> accent: #2f6fde;
+    in property <Tones> day;
+    in property <Tones> night;
     in property <string> mono-font;
+    // Height of the strip on top where the window can be moved. On macOS its buttons lie there,
+    // on top of what is drawn here; elsewhere the system has a title bar of its own.
+    in property <length> strip;
+    // Where the columns begin below it.
+    out property <length> top: max(14px, root.strip + 8px);
+
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    out property <color> on-accent: #ffffff;
+    property <Tones> now: root.dark ? root.night : root.day;
 
-    // Unified pure-white seamless canvas in light mode; deep obsidian in dark mode.
-    out property <color> side: dark ? #11151d : #ffffff;
-    out property <color> page: dark ? #11151d : #ffffff;
-    out property <color> panel: dark ? #171c26 : #ffffff;
-    out property <color> subtle: dark ? #1c2230 : #f4f6fa;
-    out property <color> field: dark ? #141923 : #ffffff;
-    out property <color> hover: dark ? #222938 : #edf1f7;
-    out property <color> line: dark ? #252c3b : #e7ebf0;
-    out property <color> hairline: dark ? #1e2432 : #eef1f5;
-    out property <color> shadow: dark ? #00000055 : #0f172a12;
-    out property <color> shadow-soft: dark ? #00000038 : #0f172a0b;
+    out property <color> page: root.now.page;
+    out property <color> picked: root.now.picked;
+    out property <color> text: root.now.text;
+    out property <color> muted: root.now.muted;
+    out property <color> accent: root.now.accent;
+    out property <color> on-accent: root.now.on-accent;
+    out property <color> good: root.now.good;
+    out property <color> bad: root.now.bad;
+    out property <color> warn: root.now.warn;
 
-    out property <color> text: dark ? #eef2f7 : #111827;
-    out property <color> muted: dark ? #8e99ad : #5c6678;
-    out property <color> good: dark ? #34d399 : #059669;
-    out property <color> good-bg: dark ? #112c24 : #ecfdf5;
-    out property <color> good-line: dark ? #1b4337 : #c6f6e5;
-    out property <color> bad: dark ? #f87171 : #dc2626;
-    out property <color> bad-bg: dark ? #31191d : #fef2f2;
-    out property <color> warn: dark ? #fbbf24 : #d97706;
-    out property <color> warn-bg: dark ? #2e2414 : #fffbeb;
+    // Everything else that has a surface lets the background through.
+    out property <color> faint: root.text.with-alpha(0.06);
+    out property <color> subtle: root.text.with-alpha(0.10);
+    out property <color> hover: root.text.with-alpha(0.17);
+    out property <color> hairline: root.text.with-alpha(0.12);
+    out property <color> line: root.text.with-alpha(0.20);
+    out property <color> good-bg: root.good.with-alpha(0.15);
+    out property <color> bad-bg: root.bad.with-alpha(0.16);
+    out property <color> warn-bg: root.warn.with-alpha(0.14);
 
-    // Brand medallion tints (soft pastel in light mode, restrained deep tint in dark mode).
-    out property <color> brand-nginx: dark ? #34d399 : #059669;
-    out property <color> brand-nginx-bg: dark ? #102a22 : #ecfdf5;
-    out property <color> brand-php: dark ? #818cf8 : #4f46e5;
-    out property <color> brand-php-bg: dark ? #1b1e38 : #eef2ff;
-    out property <color> brand-mysql: dark ? #38bdf8 : #0284c7;
-    out property <color> brand-mysql-bg: dark ? #102536 : #f0f9ff;
-    out property <color> brand-redis: dark ? #fb7185 : #e11d48;
-    out property <color> brand-redis-bg: dark ? #301620 : #fff1f2;
-    out property <color> brand-mongodb: dark ? #a3e635 : #4d7c0f;
-    out property <color> brand-mongodb-bg: dark ? #1f2a12 : #f7fee7;
-    out property <color> brand-memcached: dark ? #2dd4bf : #0d9488;
-    out property <color> brand-memcached-bg: dark ? #0f2a28 : #f0fdfa;
-    out property <color> brand-pg: dark ? #60a5fa : #2563eb;
-    out property <color> brand-pg-bg: dark ? #14223a : #eff6ff;
-    out property <color> brand-taskboard: dark ? #c084fc : #9333ea;
-    out property <color> brand-taskboard-bg: dark ? #271a38 : #faf5ff;
-    out property <color> brand-other: dark ? #94a3b8 : #475569;
-    out property <color> brand-other-bg: dark ? #1f2533 : #f1f5f9;
-
-    // Spacing & shape scale.
+    // Spacing and shape.
     out property <length> s1: 4px;
     out property <length> s2: 8px;
     out property <length> s3: 12px;
     out property <length> s4: 16px;
     out property <length> s5: 20px;
-    out property <length> s6: 24px;
+    out property <length> s6: 28px;
     out property <length> radius: 8px;
     out property <length> card-radius: 12px;
-    out property <length> sheet-radius: 14px;
-    out property <length> small: 13px;
+    out property <length> sheet-radius: 16px;
+    out property <length> small: 12.5px;
     out property <length> body: 14px;
-    out property <length> title: 21px;
+    out property <length> title: 17px;
+}
+
+/// What stands for a program: its colour and its sign.
+export global Brand {
+    // Up to two letters of a name. Rust takes them out.
+    pure callback letters(name: string) -> string;
+    // Known by those instead of a sign.
+    pure public function lettered(brand: string) -> bool {
+        brand == "tool" || brand == "other"
+    }
+    pure public function tint(brand: string) -> color {
+        brand == "nginx" ? #2fb66a
+            : brand == "php" ? #7a86ee
+            : brand == "mysql" ? #2f9bd0
+            : brand == "redis" ? #ea5a48
+            : brand == "mongodb" ? #5fa84e
+            : brand == "memcached" ? #35a394
+            : brand == "postgres" ? #5a7fd6
+            : brand == "taskboard" ? #e0a32e
+            : brand == "node" ? #4fa65a
+            : brand == "python" ? #3f8fd6
+            : brand == "java" ? #d9793a
+            : brand == "conda" ? #3da35a
+            : brand == "site" ? #35a394
+            : brand == "lock" ? #2fb66a
+            : brand == "hosts" ? #2fb66a
+            : brand == "key" ? #2f9bd0
+            : brand == "ports" ? #7a86ee
+            : brand == "tool" ? #c9663f
+            : #8b6fd8
+    }
+    pure public function sign(brand: string) -> image {
+        brand == "nginx" ? @image-url("../assets/icons/svc-nginx.svg")
+            : brand == "php" ? @image-url("../assets/icons/svc-php.svg")
+            : brand == "mysql" ? @image-url("../assets/icons/svc-mysql.svg")
+            : brand == "redis" ? @image-url("../assets/icons/svc-redis.svg")
+            : brand == "mongodb" ? @image-url("../assets/icons/svc-mongodb.svg")
+            : brand == "memcached" ? @image-url("../assets/icons/svc-memcached.svg")
+            : brand == "taskboard" ? @image-url("../assets/icons/svc-taskboard.svg")
+            : brand == "node" ? @image-url("../assets/icons/node.svg")
+            : brand == "python" || brand == "conda" ? @image-url("../assets/icons/python.svg")
+            : brand == "java" ? @image-url("../assets/icons/java.svg")
+            : brand == "site" ? @image-url("../assets/icons/sites.svg")
+            : brand == "lock" ? @image-url("../assets/icons/lock.svg")
+            : brand == "hosts" ? @image-url("../assets/icons/hosts.svg")
+            : brand == "key" ? @image-url("../assets/icons/key.svg")
+            : brand == "ports" ? @image-url("../assets/icons/ports.svg")
+            : brand == "terminal" ? @image-url("../assets/icons/terminal.svg")
+            : brand == "computer" ? @image-url("../assets/icons/computer.svg")
+            : brand == "custom" ? @image-url("../assets/icons/custom.svg")
+            : @image-url("../assets/icons/services.svg")
+    }
 }

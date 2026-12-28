@@ -15,7 +15,7 @@ Windows 和 macOS 上的本地 Web 环境管理工具：Nginx、PHP、MySQL、Re
 - **本机软件**：自动找出电脑上已经安装的 Nginx、Apache、MySQL、MariaDB、PostgreSQL、Redis、MongoDB、Memcached，以及 Node、Python、Go、Rust、Java、PHP 等；服务可以直接启动、停止、重启。Mac 上包括 Homebrew 安装的软件，按用途分组（数据库、语言、开发工具、网络、音视频等），每组可以折叠，并通过 Homebrew 升级；随其他软件一起装上的单独放在最后一组
 - **自定义程序**：把已有的服务、PHP、工具加进来，带 PHP / MySQL / PostgreSQL / Node 模板
 - **工具**：编辑 hosts、重设 MySQL 密码、查看并结束占用端口的程序
-- **设置**：中文 / English / Français，浅色 / 深色，六种主题色，定时重启，命令行 PHP、Composer、Node、Python 和 Java，Windows 服务
+- **设置**：中文 / English / Français，浅色 / 深色，六种主题色（用在按钮和选中的项目上），定时重启，命令行 PHP、Composer、Node、Python 和 Java，Windows 服务
 - **AI 助手**：Claude Code、Codex、Cursor 等可以通过 MCP 或命令行使用 MServer 的全部功能：启停服务、添加网站、安装软件、修改配置、查看日志
 - **版本更新**：在「关于」页检查 GitHub 上的新版本，下载、安装并重新打开
 - 关闭窗口后留在托盘；命令行 `mserver --service=start` / `--service=stop`
@@ -56,7 +56,7 @@ Windows 上的 Swoole 扩展支持 PHP 8.2–8.5，更早的 PHP 没有官方的
 
 在「软件」页安装，在「服务」页启动，然后点「打开」，会用浏览器打开看板并自动登录。它需要 Node.js 22 或更高版本：优先用全局版本，其次是 MServer 安装的最新版本，最后是电脑上原有的；都没有时，先到「Node.js」页安装一个。
 
-让编码 AI 接入时，在支持 MCP 的客户端里填 `http://127.0.0.1:3777/mcp`，请求头填 `Authorization: Bearer <mcpToken>`。`mcpToken` 在 `config.json` 里，在「服务」页点 TaskBoard 那一行的「⋯」就能打开它。
+让编码 AI 接入时，在支持 MCP 的客户端里填 `http://127.0.0.1:3777/mcp`，请求头填 `Authorization: Bearer <mcpToken>`。`mcpToken` 在 `config.json` 里，在「服务」页选中 TaskBoard，右侧就能打开它。
 
 - 任务、附件和配置都在数据目录的 `taskboard` 里，卸载时保留。备份或换电脑时复制这个目录即可。
 - 以前单独运行过 TaskBoard 的，先停掉它，把它的 `data` 目录里的内容复制到数据目录的 `taskboard`，再从 MServer 启动；token 和端口不变，浏览器和 AI 的设置都不用改。
@@ -86,7 +86,7 @@ Python 都由 uv 安装、卸载和选择，MServer 不另存一份：
 - 选中一个版本就是设为全局，相当于 `uv python pin --global`；给项目选版本，会写入项目目录的 `.python-version`，uv 和 pyenv 也认这个文件。项目的 `pyproject.toml` 不允许的版本，uv 会拒绝。
 - uv 项目可以没有 `.python-version`：`pyproject.toml` 里写了 `requires-python` 时，由 uv 选出合适的版本，和 `uv run` 用的一致；「Python」页会显示成「3.12.13 (pyproject.toml)」。`requires-python` 通常是一个范围，要固定用某个版本，再给项目选版本。项目外层目录里的 `.python-version`，和 uv 一样只在同一个工作区里算数。
 - 在终端里用 uv 安装或选择的版本，回到「Python」页就能看到。
-- 「Python」页的「uv 命令」标签列出常用的 uv 命令（初始化项目、装依赖、运行脚本等），点「复制」后到项目目录的终端里粘贴运行。
+- 点「Python」页左下角的「uv 命令」，会列出常用的 uv 命令（初始化项目、装依赖、运行脚本等），点「复制」后到项目目录的终端里粘贴运行。
 
 点「在终端中使用」后，新开的终端里 `python`、`python3`、`pip`、`pip3` 会按当前目录选择版本，先找到的优先：给目录（或它的上级目录）选的 conda 环境或 `.python-version`，然后是 `pyproject.toml` 的 `requires-python`，最后是全局版本；都没有时，使用电脑上原来的 Python。激活了虚拟环境或 conda 环境时，用的是激活的那个。
 
@@ -96,7 +96,7 @@ uv 安装的 Python 不允许用 `pip install` 直接装包，这是 uv 的规�
 
 ### conda 环境
 
-「Python」页的「conda 环境」标签会列出电脑上 conda 的全部环境，和 uv 的版本一样可以设为全局，也可以只给某个项目用。
+「Python」页的「conda 环境」一栏会列出电脑上 conda 的全部环境，和 uv 的版本一样可以设为全局，也可以只给某个项目用。
 
 - Miniconda、Anaconda、Miniforge、mamba、micromamba 都能识别。都没有时，点「安装 conda」，MServer 会装一个自己用的 [micromamba](https://mamba.readthedocs.io)，环境放在数据目录的 `conda` 里。
 - 「新建环境」可以选 Python 版本，会一起装上 pip；软件包来自 conda-forge，不使用 Anaconda 的 defaults 频道。

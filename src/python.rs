@@ -4,7 +4,7 @@
 use crate::app::{self, fail, lock, on_ui, toast, work, Ctx};
 use crate::node::look_in_front;
 use crate::store::{describe, Job};
-use crate::{Api, Dialog, MainWindow, ProjectRow, ReleaseRow, VersionRow};
+use crate::{Api, Dialog, EnvRow, MainWindow, ProjectRow, ReleaseRow, VersionRow};
 use anyhow::{Context, Result};
 use mserver_core::conda::Env;
 use mserver_core::node::choose::same_dir;
@@ -45,7 +45,10 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     api.on_python_releases_filter(move || filter(&c));
     let c = ctx.clone();
-    api.on_python_install(move |key| install(&c, key.to_string()));
+    api.on_python_install(move |key| {
+        install(&c, key.to_string());
+        choose_row(&c, key.into());
+    });
     let c = ctx.clone();
     api.on_python_cancel(move |key| {
         if let Some(j) = lock(&c.jobs).get(&job_name(&key)) {
@@ -178,9 +181,28 @@ pub fn name_of(p: &Python) -> String {
     format!("{} {}", p.version, tag_of(p)).trim().into()
 }
 
+/// Every version and environment in the list of the page.
+pub fn listed(api: &Api) -> app::Listed {
+    let (versions, envs) = (api.get_pythons(), api.get_envs());
+    let versions = versions.iter().map(|v| (v.id, v.global));
+    // It has no folder before it is made.
+    let name = |e: EnvRow| (if e.dir.is_empty() { e.name } else { e.dir }, e.global);
+    versions.chain(envs.iter().map(name)).collect()
+}
+
+/// Shows this version or environment beside the list.
+pub fn choose_row(ctx: &Ctx, name: String) {
+    on_ui(ctx, move |_, _, api| {
+        if let Some(i) = app::place(&listed(&api), &name) {
+            api.set_python_at(i);
+        }
+    });
+}
+
 pub fn show(ctx: &Ctx) {
     let Some(ui) = ctx.ui.upgrade() else { return };
     let api = ui.global::<Api>();
+    let (before, at) = (listed(&api), api.get_python_at());
     crate::conda::show(ctx);
     let jobs = lock(&ctx.jobs).clone();
     let (uv, looked) = {
@@ -221,9 +243,7 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(api.get_pythons(), rows, |m| api.set_pythons(m));
-    let version = installed.iter().find(|p| Some(&p.key) == global.as_ref()).map(name_of);
-    let env = || api.get_envs().iter().find(|e| e.global).map(|e| e.name.to_string());
-    api.set_python_current(version.or_else(env).unwrap_or_default().into());
+    api.set_python_at(app::follow(&before, at, &listed(&api)));
 
     let projects = python::projects(&ctx.paths).unwrap_or_else(|e| {
         fail(ctx, &e);

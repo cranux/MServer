@@ -1,6 +1,6 @@
-import { Theme } from "theme.slint";
+import { Theme, Brand } from "theme.slint";
 import { Api } from "api.slint";
-import { ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export component Icon inherits Image {
     in property <brush> tint: Theme.text;
@@ -19,55 +19,62 @@ export component Label inherits Text {
     overflow: elide;
 }
 
-/// Brand-tinted squircle medallion for Nginx, PHP, MySQL, Redis, PostgreSQL, etc.
-export component BrandBadge inherits Rectangle {
+/// The sign of a program, or its letters. It has its full colour while the program runs. In a list
+/// the others are plain; the one shown large keeps its colour and only loses the light.
+export component Lamp inherits Rectangle {
     in property <string> brand;
-    in property <bool> dimmed;
-    in property <length> size: 34px;
-
-    property <color> fg: root.dimmed ? Theme.muted
-        : root.brand == "nginx" ? Theme.brand-nginx
-        : root.brand == "php" ? Theme.brand-php
-        : root.brand == "mysql" ? Theme.brand-mysql
-        : root.brand == "redis" ? Theme.brand-redis
-        : root.brand == "mongodb" ? Theme.brand-mongodb
-        : root.brand == "memcached" ? Theme.brand-memcached
-        : root.brand == "postgres" ? Theme.brand-pg
-        : root.brand == "taskboard" ? Theme.brand-taskboard
-        : Theme.brand-other;
-
-    property <color> bg: root.dimmed ? Theme.subtle
-        : root.brand == "nginx" ? Theme.brand-nginx-bg
-        : root.brand == "php" ? Theme.brand-php-bg
-        : root.brand == "mysql" ? Theme.brand-mysql-bg
-        : root.brand == "redis" ? Theme.brand-redis-bg
-        : root.brand == "mongodb" ? Theme.brand-mongodb-bg
-        : root.brand == "memcached" ? Theme.brand-memcached-bg
-        : root.brand == "postgres" ? Theme.brand-pg-bg
-        : root.brand == "taskboard" ? Theme.brand-taskboard-bg
-        : Theme.brand-other-bg;
+    in property <string> name;
+    in property <bool> on;
+    in property <length> size: 32px;
+    property <bool> large: root.size > 64px;
+    property <string> letters: root.brand == "postgres" ? "Pg" : Brand.lettered(root.brand) ? Brand.letters(root.name) : "";
+    property <color> tint: Brand.tint(root.brand);
+    property <color> plain: !root.large ? Theme.muted : Theme.dark ? root.tint.mix(white, 0.62) : root.tint.mix(black, 0.48);
+    property <color> ink: root.plain.mix(white, 1 - root.lit);
+    property <float> lit: root.on ? 1 : 0;
+    animate lit { duration: 280ms; easing: ease-out; }
 
     width: root.size;
     height: root.size;
-    border-radius: 9px;
-    background: root.bg;
-    border-width: Theme.dark ? 1px : 0px;
-    border-color: root.fg.with-alpha(0.22);
-    animate background { duration: 150ms; }
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
 
-    Icon {
-        width: root.size * 0.54;
-        height: root.size * 0.54;
-        tint: root.fg;
-        source: root.brand == "nginx" ? @image-url("../assets/icons/svc-nginx.svg")
-            : root.brand == "php" ? @image-url("../assets/icons/svc-php.svg")
-            : root.brand == "mysql" ? @image-url("../assets/icons/svc-mysql.svg")
-            : root.brand == "redis" ? @image-url("../assets/icons/svc-redis.svg")
-            : root.brand == "mongodb" ? @image-url("../assets/icons/svc-mongodb.svg")
-            : root.brand == "memcached" ? @image-url("../assets/icons/svc-memcached.svg")
-            : root.brand == "postgres" ? @image-url("../assets/icons/svc-postgres.svg")
-            : root.brand == "taskboard" ? @image-url("../assets/icons/svc-taskboard.svg")
-            : @image-url("../assets/icons/services.svg");
+    if root.large && root.lit > 0: Image {
+        x: -root.size * 0.6;
+        y: -root.size * 0.6;
+        width: root.size * 2.2;
+        height: root.size * 2.2;
+        source: @image-url("../assets/glow.png");
+        colorize: root.tint;
+        opacity: root.lit;
+    }
+    Rectangle {
+        border-radius: root.size * 0.26;
+        border-width: 1px;
+        border-color: root.large ? root.tint.mix(Theme.page, 0.72) : Theme.hairline;
+        background: root.large ? root.tint.mix(Theme.page, 0.32) : Theme.subtle;
+        opacity: 1 - root.lit;
+    }
+    if root.lit > 0: Rectangle {
+        border-radius: root.size * 0.26;
+        border-width: 1px;
+        border-color: root.tint.mix(white, 0.62);
+        background: Theme.dark ? @linear-gradient(180deg, root.tint.mix(white, 0.80), root.tint.mix(black, 0.86))
+            : @linear-gradient(180deg, root.tint.mix(white, 0.94), root.tint.mix(black, 0.74));
+        opacity: root.lit;
+    }
+    if root.letters == "": Icon {
+        // Whole pixels, or a line of it is drawn twice.
+        width: 2px * round(root.size * 0.26 / 1px);
+        height: self.width;
+        source: Brand.sign(root.brand);
+        tint: root.ink;
+    }
+    if root.letters != "": Text {
+        text: root.letters;
+        color: root.ink;
+        font-size: root.size * 0.44;
+        font-weight: 700;
     }
 }
 
@@ -109,15 +116,15 @@ export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <image> trailing;
+    // What most people come for. At most one in sight.
     in property <bool> primary;
-    in property <bool> soft;
     in property <bool> ghost;
     in property <bool> danger;
     in property <bool> enabled: true;
     callback clicked;
 
     property <bool> has-icon: root.icon.width > 0;
-    property <color> ink: !root.enabled ? Theme.muted.with-alpha(0.48)
+    property <color> ink: !root.enabled ? Theme.muted.with-alpha(0.6)
         : root.primary ? Theme.on-accent
         : root.danger ? Theme.bad
         : Theme.text;
@@ -131,28 +138,25 @@ export component Button inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Theme.radius;
-    border-width: keys.has-focus ? 1.5px : (root.primary || root.ghost || root.soft) ? 0px : 1px;
-    border-color: keys.has-focus ? Theme.accent : Theme.line;
+    // Apart from the accent, as the main button has that colour itself.
+    border-width: keys.has-focus ? 2px : 0px;
+    border-color: root.primary ? Theme.text : Theme.accent;
     background: root.primary && root.enabled
-        ? (touch.pressed ? Theme.accent.darker(18%)
-            : touch.has-hover || keys.has-focus ? Theme.accent.darker(9%)
+        ? (touch.pressed ? Theme.accent.mix(Theme.page, 0.74)
+            : touch.has-hover ? Theme.accent.mix(Theme.page, 0.88)
             : Theme.accent)
-        : root.primary
-            ? Theme.subtle
         : root.danger && root.enabled && (touch.has-hover || touch.pressed)
             ? Theme.bad-bg
-        : root.ghost
-            ? (root.enabled && (touch.has-hover || touch.pressed) ? Theme.hover : transparent)
-        : root.soft
-            ? (root.enabled && (touch.has-hover || touch.pressed) ? Theme.hover : Theme.subtle)
-        : root.enabled && (touch.has-hover || touch.pressed) ? Theme.hover : Theme.panel;
+        : root.enabled && (touch.has-hover || touch.pressed)
+            ? Theme.hover
+        : root.ghost ? transparent : Theme.subtle;
     animate background { duration: 120ms; }
     forward-focus: keys;
 
     HorizontalLayout {
-        padding-left: root.text == "" ? 8px : 12px;
-        padding-right: root.text == "" ? 8px : 12px;
-        spacing: 6px;
+        padding-left: root.text == "" ? 8px : 14px;
+        padding-right: root.text == "" ? 8px : 14px;
+        spacing: 7px;
         alignment: center;
         if root.has-icon: VerticalLayout {
             alignment: center;
@@ -167,7 +171,7 @@ export component Button inherits Rectangle {
         }
         if root.trailing.width > 0: VerticalLayout {
             alignment: center;
-            Icon { source: root.trailing; tint: Theme.muted; width: 14px; height: 14px; }
+            Icon { source: root.trailing; tint: root.ink; width: 14px; height: 14px; }
         }
     }
 
@@ -190,12 +194,13 @@ export component Button inherits Rectangle {
     }
 }
 
-/// Quiet borderless icon-only button for secondary card actions (Restart, Collapse, etc.).
+/// A button with nothing but a picture.
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
     in property <bool> enabled: true;
     in property <bool> danger;
+    in property <bool> filled;
     in property <length> size: 30px;
     callback clicked;
 
@@ -213,9 +218,8 @@ export component IconButton inherits Rectangle {
     border-color: Theme.accent;
     background: !root.enabled ? transparent
         : root.danger && (touch.has-hover || touch.pressed) ? Theme.bad-bg
-        : touch.pressed ? Theme.hover.darker(5%)
-        : touch.has-hover ? Theme.hover
-        : transparent;
+        : touch.has-hover || touch.pressed ? Theme.hover
+        : root.filled ? Theme.subtle : transparent;
     animate background { duration: 120ms; }
     forward-focus: keys;
 
@@ -223,7 +227,7 @@ export component IconButton inherits Rectangle {
         source: root.icon;
         width: 15px;
         height: 15px;
-        tint: !root.enabled ? Theme.muted.with-alpha(0.35)
+        tint: !root.enabled ? Theme.muted.with-alpha(0.45)
             : root.danger ? Theme.bad
             : touch.has-hover ? Theme.text : Theme.muted;
     }
@@ -299,7 +303,6 @@ export component MenuButton inherits Rectangle {
     in property <string> text;
     in property <[string]> items;
     in property <bool> enabled: true;
-    in property <bool> soft;
     callback picked(index: int);
 
     horizontal-stretch: 0;
@@ -310,7 +313,6 @@ export component MenuButton inherits Rectangle {
     button := Button {
         width: 100%;
         text: root.text;
-        soft: root.soft;
         trailing: @image-url("../assets/icons/chevron.svg");
         enabled: root.enabled;
         clicked => { menu.show({ x: 0px, y: root.height + 2px }); }
@@ -350,9 +352,9 @@ export component Select inherits Rectangle {
     min-width: 120px;
     vertical-stretch: 0;
     border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: keys.has-focus ? Theme.accent : Theme.line;
-    background: touch.has-hover && root.enabled ? Theme.hover : Theme.field;
+    border-width: keys.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
+    background: touch.has-hover && root.enabled ? Theme.hover : Theme.subtle;
     animate background { duration: 120ms; }
     forward-focus: keys;
 
@@ -426,7 +428,7 @@ export component Switch inherits Rectangle {
     border-width: keys.has-focus ? 2px : 0px;
     border-color: Theme.text;
     opacity: root.enabled ? 1 : 0.45;
-    background: root.checked ? Theme.accent : Theme.muted.with-alpha(0.38);
+    background: root.checked ? Theme.accent : Theme.text.with-alpha(0.24);
     animate background { duration: 140ms; }
 
     Rectangle {
@@ -435,10 +437,7 @@ export component Switch inherits Rectangle {
         width: 16px;
         height: 16px;
         border-radius: 8px;
-        background: white;
-        drop-shadow-blur: 3px;
-        drop-shadow-offset-y: 1px;
-        drop-shadow-color: #00000030;
+        background: root.checked ? Theme.on-accent : Theme.dark ? Theme.text : Theme.page;
         animate x { duration: 140ms; easing: ease-out; }
     }
 
@@ -478,14 +477,14 @@ export component Input inherits Rectangle {
     accessible-read-only: root.read-only;
     accessible-action-set-value(v) => { root.text = v; root.edited(v); }
 
-    height: 34px;
+    height: 32px;
     min-width: 80px;
     vertical-stretch: 0;
     horizontal-stretch: 1;
     border-radius: Theme.radius;
     border-width: input.has-focus ? 1.5px : 1px;
     border-color: input.has-focus ? Theme.accent : Theme.line;
-    background: root.enabled && !root.read-only ? Theme.field : Theme.subtle;
+    background: root.enabled && !root.read-only ? Theme.faint : transparent;
     forward-focus: input;
 
     HorizontalLayout {
@@ -550,8 +549,8 @@ export component Chip inherits Rectangle {
     height: 30px;
     border-radius: 15px;
     border-width: 1px;
-    border-color: keys.has-focus ? Theme.text : root.on ? Theme.accent.with-alpha(0.6) : Theme.line;
-    background: root.on ? Theme.accent.with-alpha(Theme.dark ? 0.28 : 0.11) : touch.has-hover ? Theme.hover : Theme.panel;
+    border-color: keys.has-focus ? Theme.text : root.on ? Theme.accent : Theme.line;
+    background: root.on ? Theme.accent : touch.has-hover ? Theme.hover : transparent;
     opacity: root.enabled ? 1 : 0.5;
     animate background { duration: 120ms; }
     HorizontalLayout {
@@ -559,7 +558,7 @@ export component Chip inherits Rectangle {
         padding-right: 12px;
         Text {
             text: root.text;
-            color: root.on && !Theme.dark ? Theme.accent.darker(15%) : Theme.text;
+            color: root.on ? Theme.on-accent : Theme.text;
             font-size: Theme.body;
             font-weight: root.on ? 600 : 400;
             vertical-alignment: center;
@@ -601,21 +600,18 @@ export component Segments inherits Rectangle {
             accessible-label: item;
             accessible-item-selected: self.current;
             accessible-action-default => { root.index = i; root.picked(i); }
-            min-width: 82px;
+            min-width: 64px;
             border-radius: Theme.radius - 1px;
-            border-width: seg-keys.has-focus ? 1px : 0px;
-            border-color: Theme.accent;
-            background: self.current ? Theme.panel : seg-touch.has-hover ? Theme.hover.with-alpha(0.6) : transparent;
-            drop-shadow-blur: self.current ? 4px : 0px;
-            drop-shadow-offset-y: self.current ? 1px : 0px;
-            drop-shadow-color: self.current ? Theme.shadow-soft : transparent;
+            border-width: seg-keys.has-focus ? 2px : 0px;
+            border-color: self.current ? Theme.text : Theme.accent;
+            background: self.current ? Theme.accent : seg-touch.has-hover ? Theme.subtle : transparent;
             animate background { duration: 120ms; }
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
                 Text {
                     text: item;
-                    color: seg.current ? Theme.text : Theme.muted;
+                    color: seg.current ? Theme.on-accent : Theme.text;
                     font-size: Theme.body;
                     font-weight: seg.current ? 600 : 500;
                     horizontal-alignment: center;
@@ -641,14 +637,11 @@ export component Segments inherits Rectangle {
     }
 }
 
+/// Holds rows together. The background is the window's.
 export component Panel inherits Rectangle {
-    background: Theme.panel;
     border-radius: Theme.card-radius;
     border-width: 1px;
     border-color: Theme.line;
-    drop-shadow-blur: Theme.dark ? 0px : 8px;
-    drop-shadow-offset-y: Theme.dark ? 0px : 2px;
-    drop-shadow-color: Theme.dark ? transparent : Theme.shadow-soft;
 }
 
 export component Line inherits Rectangle {
@@ -681,118 +674,6 @@ export component Empty inherits VerticalLayout {
     HorizontalLayout { alignment: center; @children }
 }
 
-/// Page heading with its actions on the right.
-export component Header inherits HorizontalLayout {
-    in property <string> text;
-    in property <string> note;
-    height: 36px;
-    spacing: Theme.s2;
-    Text {
-        text: root.text;
-        color: Theme.text;
-        font-size: Theme.title;
-        font-weight: 700;
-        vertical-alignment: center;
-        horizontal-stretch: 0;
-        accessible-role: AccessibleRole.text;
-    }
-    Label {
-        text: root.note;
-        muted: true;
-        font-size: Theme.small;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-    }
-    @children
-}
-
-export struct TabItem {
-    text: string,
-    // Shown beside the text; nothing for 0.
-    count: int,
-}
-
-/// The parts of a page, below its heading.
-export component Tabs inherits Rectangle {
-    in property <[TabItem]> items;
-    // Changed by whoever uses this, when one is picked.
-    in property <int> index;
-    callback picked(index: int);
-    height: 36px;
-    vertical-stretch: 0;
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-    HorizontalLayout {
-        alignment: start;
-        spacing: Theme.s6;
-        for item[i] in root.items: part := Rectangle {
-            property <bool> current: i == root.index;
-            function pick() { root.picked(i); }
-            accessible-role: tab;
-            accessible-label: item.text;
-            accessible-item-selected: self.current;
-            accessible-action-default => { self.pick(); }
-            HorizontalLayout {
-                spacing: 6px;
-                Text {
-                    text: item.text;
-                    color: part.current || part-touch.has-hover ? Theme.text : Theme.muted;
-                    font-size: Theme.body;
-                    font-weight: part.current ? 600 : 500;
-                    vertical-alignment: center;
-                }
-                if item.count > 0: Text {
-                    text: item.count;
-                    color: Theme.muted;
-                    font-size: Theme.small;
-                    vertical-alignment: center;
-                }
-            }
-            Rectangle {
-                y: parent.height - 2px;
-                height: 2px;
-                background: part.current || part-keys.has-focus ? Theme.accent : transparent;
-            }
-            part-keys := FocusScope {
-                focus-on-click: false;
-                key-pressed(e) => {
-                    if (e.text == " " || e.text == Key.Return) {
-                        part.pick();
-                        return accept;
-                    }
-                    reject
-                }
-            }
-            part-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { part.pick(); }
-            }
-        }
-    }
-}
-
-/// A line above a list, with what can be added to it on the right.
-export component Title inherits HorizontalLayout {
-    in property <string> text;
-    height: 28px;
-    Label { text: root.text; muted: true; font-size: Theme.small; font-weight: 500; horizontal-stretch: 1; }
-    @children
-}
-
-/// One line of a list.
-export component ListRow inherits Rectangle {
-    height: 48px;
-    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
-    animate background { duration: 110ms; }
-    row-touch := TouchArea { }
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s3;
-        spacing: Theme.s3;
-        @children
-    }
-}
-
 /// Whether a server runs.
 export component Dot inherits VerticalLayout {
     in property <bool> running;
@@ -803,57 +684,7 @@ export component Dot inherits VerticalLayout {
         width: 8px;
         height: 8px;
         border-radius: 4px;
-        background: root.busy ? Theme.warn : root.running ? Theme.good : Theme.muted.with-alpha(0.35);
-    }
-}
-
-/// One of several of which a single one counts, with its name.
-export component Pick inherits Rectangle {
-    in property <string> text;
-    in property <bool> checked;
-    in property <bool> enabled: true;
-    callback picked;
-    function pick() {
-        if (root.enabled && !root.checked) { root.picked(); }
-    }
-    horizontal-stretch: 0;
-    accessible-role: radio-button;
-    accessible-label: root.text;
-    accessible-enabled: root.enabled;
-    accessible-checkable: true;
-    accessible-checked: root.checked;
-    accessible-action-default => { root.pick(); }
-    HorizontalLayout {
-        spacing: Theme.s3;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 16px;
-                height: 16px;
-                border-radius: 8px;
-                border-width: root.checked ? 5px : 1.5px;
-                border-color: root.checked || keys.has-focus || (root.enabled && touch.has-hover) ? Theme.accent : Theme.muted.with-alpha(0.5);
-                background: root.checked ? white : transparent;
-                opacity: root.enabled ? 1 : 0.4;
-            }
-        }
-        Label { text: root.text; font-weight: 600; horizontal-stretch: 1; min-width: 0px; }
-    }
-    keys := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        key-pressed(e) => {
-            if (e.text == " " || e.text == Key.Return) {
-                root.pick();
-                return accept;
-            }
-            reject
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled && !root.checked;
-        mouse-cursor: self.enabled ? pointer : default;
-        clicked => { root.pick(); }
+        background: root.busy ? Theme.warn : root.running ? Theme.good : Theme.text.with-alpha(0.32);
     }
 }
 
@@ -895,7 +726,7 @@ export component Modal inherits Rectangle {
         }
     }
 
-    background: #0b0f1778;
+    background: Theme.page.darker(60%).with-alpha(0.62);
     TouchArea { }
 
     keys := FocusScope {
@@ -920,9 +751,9 @@ export component Modal inherits Rectangle {
             border-radius: Theme.sheet-radius;
             border-width: 1px;
             border-color: Theme.line;
-            drop-shadow-blur: 28px;
-            drop-shadow-offset-y: 10px;
-            drop-shadow-color: #00000038;
+            drop-shadow-blur: 36px;
+            drop-shadow-offset-y: 14px;
+            drop-shadow-color: #00000050;
             clip: true;
             content := VerticalLayout {
                 HorizontalLayout {
@@ -971,9 +802,80 @@ export component Actions inherits HorizontalLayout {
 export { ScrollView }
 
 /// Plain text over several lines, such as a configuration file.
-export component Editor inherits TextEdit {
+export component Editor inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <bool> read-only <=> input.read-only;
+    property <length> pad: 12px;
+
     vertical-stretch: 1;
     horizontal-stretch: 1;
-    font-size: Theme.body;
-    wrap: no-wrap;
+    min-height: 90px;
+    border-radius: Theme.radius;
+    border-width: input.has-focus ? 1.5px : 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.line;
+    background: Theme.faint;
+    clip: true;
+    forward-focus: input;
+
+    ContextMenuArea {
+        Menu {
+            if !root.read-only: MenuItem { title: @tr("Undo"); activated => { input.undo(); } }
+            if !root.read-only: MenuItem { title: @tr("Redo"); activated => { input.redo(); } }
+            if !root.read-only: MenuSeparator { }
+            if !root.read-only: MenuItem { title: @tr("Cut"); enabled: input.has-selection; activated => { input.cut(); } }
+            MenuItem { title: @tr("Copy"); enabled: input.has-selection; activated => { input.copy(); } }
+            if !root.read-only: MenuItem { title: @tr("Paste"); activated => { input.paste(); } }
+            MenuItem { title: @tr("Select all"); activated => { input.select-all(); } }
+        }
+
+        scroll := ScrollView {
+            width: 100%;
+            height: 100%;
+            content-width: max(self.visible-width, input.preferred-width + 2 * root.pad);
+            content-height: max(self.visible-height, input.preferred-height + 2 * root.pad);
+            input := TextInput {
+                x: root.pad;
+                y: root.pad;
+                // As large as all of the text: lines outside the box are not drawn.
+                width: scroll.content-width - 2 * root.pad;
+                height: scroll.content-height - 2 * root.pad;
+                single-line: false;
+                wrap: no-wrap;
+                font-family: Theme.mono-font;
+                font-size: 13px;
+                color: Theme.text;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                page-height: scroll.visible-height;
+                accessible-role: text-input;
+                // Keeps the cursor in view.
+                cursor-position-changed(p) => {
+                    if (p.x + root.pad + scroll.content-x < 0px) {
+                        scroll.content-x = min(0px, -p.x);
+                    } else if (p.x + root.pad + scroll.content-x > scroll.visible-width - 4px) {
+                        scroll.content-x = min(0px, scroll.visible-width - 4px - p.x - root.pad);
+                    }
+                    if (p.y + root.pad + scroll.content-y < 0px) {
+                        scroll.content-y = min(0px, -p.y);
+                    } else if (p.y + root.pad + 20px + scroll.content-y > scroll.visible-height) {
+                        scroll.content-y = min(0px, scroll.visible-height - p.y - 2 * root.pad - 20px);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Stands in for the title bar where the window has none.
+export component DragStrip inherits TouchArea {
+    callback drag;
+    callback zoom;
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: Theme.strip;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.drag(); }
+    }
+    double-clicked => { root.zoom(); }
 }

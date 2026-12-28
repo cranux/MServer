@@ -5,7 +5,7 @@ use crate::{Api, Dialog, MainWindow, SiteForm, SiteRow};
 use anyhow::{Context, Result};
 use mserver_core::nginx::{self, Site, Ssl};
 use mserver_core::{hosts, msg, service, sys};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -106,7 +106,13 @@ pub fn reload(ctx: &Ctx) {
             note: s.note.into(),
         })
         .collect();
+    let before = listed(&api);
     app::sync(api.get_sites(), rows, |m| api.set_sites(m));
+    api.set_site_at(app::follow(&before, api.get_site_at(), &listed(&api)));
+}
+
+fn listed(api: &Api) -> app::Listed {
+    api.get_sites().iter().map(|s| (s.conf, false)).collect()
 }
 
 /// Labels of the "More" menu, in the order `action` expects.
@@ -315,7 +321,13 @@ fn save(ctx: &Ctx) {
             }
         };
         // The window has told about a PHP that does not start.
-        save_site(ctx, SiteInput { site, rewrite, ssl }).map(|_| ())
+        let (site, _) = save_site(ctx, SiteInput { site, rewrite, ssl })?;
+        app::on_ui(ctx, move |_, _, api| {
+            if let Some(i) = app::place(&listed(&api), &site.conf) {
+                api.set_site_at(i);
+            }
+        });
+        Ok(())
     });
 }
 

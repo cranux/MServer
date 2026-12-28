@@ -78,6 +78,9 @@ msgstr "Ligne de commande"
 msgid "Config file"
 msgstr "Fichier de configuration"
 
+msgid "Configuration"
+msgstr "Configuration"
+
 msgid "Control program"
 msgstr "Programme de contrôle"
 
@@ -165,6 +168,9 @@ msgstr "Depuis les versions publiées sur GitHub"
 msgid "Global version"
 msgstr "Version globale"
 
+msgid "Global version. The command {} in terminals is this one."
+msgstr "Version globale : dans un terminal, {} est celle-ci."
+
 msgid "HTTPS port"
 msgstr "Port HTTPS"
 
@@ -213,6 +219,9 @@ msgstr "Installe dans .venv les paquets listés dans ce fichier"
 msgid "Keeps the project on one version, in its .python-version file; requires-python has to allow it"
 msgstr "Fixe la version du projet dans son fichier .python-version ; requires-python doit l'autoriser"
 
+msgid "Kind"
+msgstr "Type"
+
 msgid "Language"
 msgstr "Langue"
 
@@ -225,11 +234,17 @@ msgstr "Ligne {}"
 msgid "Loading…"
 msgstr "Chargement…"
 
+msgid "Log"
+msgstr "Journal"
+
 msgid "Looking for installed software…"
 msgstr "Recherche des logiciels installés…"
 
 msgid "Maintenance"
 msgstr "Maintenance"
+
+msgid "Make global"
+msgstr "Rendre globale"
 
 msgid "Minutes"
 msgstr "Minutes"
@@ -255,6 +270,9 @@ msgstr "Requis si plusieurs entrées partagent un programme"
 msgid "New password"
 msgstr "Nouveau mot de passe"
 
+msgid "Newest"
+msgstr "La plus récente"
+
 msgid "Next"
 msgstr "Suivant"
 
@@ -267,12 +285,6 @@ msgstr "Aucun site ne correspond."
 msgid "No websites yet. Install Nginx, then add the first one."
 msgstr "Aucun site. Installez Nginx, puis ajoutez le premier."
 
-msgid "Node.js already on this computer"
-msgstr "Node.js déjà sur cet ordinateur"
-
-msgid "Node version for {}"
-msgstr "Version de Node pour {}"
-
 msgid "Not installed"
 msgstr "Non installé"
 
@@ -282,20 +294,35 @@ msgstr "Note"
 msgid "Nothing found."
 msgstr "Aucun résultat."
 
-msgid "Nothing here yet."
-msgstr "Rien pour l'instant."
-
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "Rien n'est installé. Commencez par Nginx, PHP et MySQL."
 
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "On"
+msgstr "Activé"
+
 msgid "Only makes an environment, .venv, for projects without a pyproject.toml"
 msgstr "Crée seulement un environnement, .venv, pour les projets sans pyproject.toml"
+
+msgid "Open folder"
+msgstr "Ouvrir le dossier"
 
 msgid "Paste"
 msgstr "Coller"
 
 msgid "Previous"
 msgstr "Précédent"
+
+msgid "Program and data"
+msgstr "Programme et données"
+
+msgid "Programs"
+msgstr "Programmes"
+
+msgid "Projects with a version of their own"
+msgstr "Projets avec leur propre version"
 
 msgid "Read-only"
 msgstr "Lecture seule"
@@ -318,11 +345,17 @@ msgstr "Tout sélectionner"
 msgid "Starts a project in the current folder, with a name and a Python version"
 msgstr "Crée un projet dans le dossier courant, avec un nom et une version de Python"
 
+msgid "State"
+msgstr "État"
+
 msgid "Text to find"
 msgstr "Texte à rechercher"
 
 msgid "The same, named after the folder"
 msgstr "De même, avec le nom du dossier"
+
+msgid "For buttons and what is chosen"
+msgstr "Pour les boutons et les éléments choisis"
 
 msgid "This computer"
 msgstr "Cet ordinateur"
@@ -369,9 +402,6 @@ msgstr "Programme"
 msgid "Programs are downloaded from their makers and keep their own licences."
 msgstr "Les programmes sont téléchargés chez leurs éditeurs et gardent leur propre licence."
 
-msgid "Projects"
-msgstr "Projets"
-
 msgid "Put MServer first"
 msgstr "Donner la priorité à MServer"
 
@@ -404,6 +434,9 @@ msgstr "Rétablit la configuration d'origine des programmes ; sites et bases son
 
 msgid "Running"
 msgstr "Actif"
+
+msgid "{} running"
+msgstr "{} actifs"
 
 msgid "Running services stay on when MServer exits"
 msgstr "Les services actifs le restent après la fermeture"
@@ -540,9 +573,6 @@ msgstr "Réécriture d'URL"
 msgid "Uninstall"
 msgstr "Désinstaller"
 
-msgid "Updates"
-msgstr "Mises à jour"
-
 msgid "Upgrade to {}"
 msgstr "Passer à {}"
 
@@ -558,14 +588,17 @@ msgstr "Commandes uv, dans un terminal ouvert dans le dossier du projet"
 msgid "Version"
 msgstr "Version"
 
+msgid "Version {}"
+msgstr "Version {}"
+
 msgid "Version {} is available"
 msgstr "La version {} est disponible"
 
 msgid "Version {} is downloaded. MServer restarts to install it; your servers keep running."
 msgstr "La version {} est téléchargée. MServer redémarre pour l'installer ; vos serveurs restent actifs."
 
-msgid "Versions"
-msgstr "Versions"
+msgid "Version for {}"
+msgstr "Version pour {}"
 
 msgid "Web server for your sites"
 msgstr "Serveur web pour vos sites"
@@ -593,9 +626,6 @@ msgstr "En cours…"
 
 msgid "minutes"
 msgstr "minutes"
-
-msgid "Run"
-msgstr "Exécution"
 
 msgid "Expand sidebar"
 msgstr "Déplier la barre"
@@ -627,9 +657,6 @@ msgstr "Les commandes python et pip ne suivent pas encore les choix faits ici."
 msgid "Terminals still find another Python first: {}"
 msgstr "Les terminaux trouvent d'abord un autre Python : {}"
 
-msgid "Python version for {}"
-msgstr "Version de Python pour {}"
-
 msgid "Install Python"
 msgstr "Installer Python"
 
@@ -653,12 +680,6 @@ msgstr "Installer conda"
 
 msgid "Update conda"
 msgstr "Mettre conda à jour"
-
-msgid "An environment has a Python and packages of its own. There is no conda on this computer yet; MServer can install a small one, micromamba."
-msgstr "Un environnement a son propre Python et ses propres paquets. Il n'y a pas encore de conda sur cet ordinateur ; MServer peut en installer un petit, micromamba."
-
-msgid "An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above."
-msgstr "Un environnement a son propre Python et ses propres paquets. Comme les versions ci-dessus, il peut servir partout ou pour un seul projet."
 
 msgid "Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already, or a pyproject.toml with requires-python, need no entry here."
 msgstr "Ajoutez un dossier de projet pour choisir sa version de Python, notée dans son fichier .python-version, ou un environnement. Les dossiers qui ont déjà ce fichier, ou un pyproject.toml avec requires-python, sont reconnus d'eux-mêmes."
@@ -687,14 +708,8 @@ msgstr "Les commandes java et javac ne suivent pas encore les choix faits ici."
 msgid "Terminals still find another Java first: {}"
 msgstr "Les terminaux trouvent d'abord un autre Java : {}"
 
-msgid "Java already on this computer"
-msgstr "Java déjà présents sur cet ordinateur"
-
 msgid "Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here."
 msgstr "Ajoutez un dossier de projet pour lui donner sa propre version de Java. Les dossiers avec un fichier .java-version ou .sdkmanrc sont reconnus d'eux-mêmes."
-
-msgid "Java version for {}"
-msgstr "Version de Java pour {}"
 
 msgid "JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version."
 msgstr "JAVA_HOME vaut {}. Maven, Gradle et d'autres utilisent ce Java, et non la version globale."
@@ -744,26 +759,8 @@ msgstr "Connecter un agent"
 msgid "Copy configuration"
 msgstr "Copier la configuration"
 
-msgid "Available"
-msgstr "Disponibles"
-
-msgid "Each environment has a Python and packages of its own."
-msgstr "Chaque environnement a son Python et ses paquets."
-
-msgid "Each project can have a version of its own."
-msgstr "Chaque projet peut avoir sa propre version."
-
-msgid "Global: {}"
-msgstr "Globale : {}"
-
 msgid "Languages"
 msgstr "Langages"
-
-msgid "No global version yet"
-msgstr "Pas encore de version globale"
-
-msgid "The selected version is used everywhere. Projects can have their own."
-msgstr "La version choisie sert partout. Un projet peut avoir la sienne."
 
 msgid "uv commands"
 msgstr "Commandes uv"

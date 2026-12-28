@@ -9,8 +9,10 @@ mod customs;
 #[cfg(target_os = "macos")]
 mod dock;
 mod editor;
+mod frame;
 mod java;
 mod local;
+mod look;
 mod node;
 mod prefs;
 mod python;
@@ -232,7 +234,9 @@ fn window(paths: Paths, restarted: bool, background: bool) -> Result<()> {
     };
     paths.check()?;
     let settings = Settings::load(&paths)?;
+    frame::prepare()?;
     let ui = MainWindow::new()?;
+    frame::connect(&ui);
     let (refresh, wake) = mpsc::channel();
     let (timer, timer_changed) = mpsc::channel();
     let ctx: Ctx = Arc::new(App {
@@ -262,6 +266,7 @@ fn window(paths: Paths, restarted: bool, background: bool) -> Result<()> {
     let (ui_font, mono_font) = app::fonts();
     ui.set_ui_font(ui_font.into());
     ui.set_mono_font(mono_font.into());
+    ui.global::<Brand>().on_letters(|name| look::letters(&name).into());
     prefs::apply_look(&ctx, &ui, true);
     let api = ui.global::<Api>();
     api.set_windows(cfg!(windows));

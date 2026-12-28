@@ -1,161 +1,170 @@
 import { Theme } from "theme.slint";
 import { Api, ServiceRow } from "api.slint";
+import { Label, Button, IconButton } from "widgets.slint";
 import {
-    Label, Button, MoreButton, Panel, Line, Header, Title, ListRow, Dot, Empty, ScrollView
-} from "widgets.slint";
+    Side, SideHead, SideFoot, SideList, SideTitle, Item, Detail, Hero, Note, Status, Acts, Gap, Rows, LinkRow
+} from "split.slint";
 
-component Row inherits ListRow {
+component Service inherits Item {
     in property <ServiceRow> data;
     in property <bool> locked;
-    property <bool> localhost: root.data.brand == "nginx" && Api.has-localhost;
+    brand: root.data.brand;
+    on: root.data.running;
+    text: root.data.label;
+    note: root.data.busy ? @tr("Working…") : root.data.running ? @tr("Running") : @tr("Stopped");
+    good: root.data.running && !root.data.busy;
+    value: root.data.port;
+    act: root.data.running ? @tr("Stop") : @tr("Start");
+    act-enabled: !root.data.busy && !root.locked && (root.data.running || root.data.can-start);
+    acted => { Api.service(root.data.name, root.data.running ? "stop" : "start"); }
+}
 
-    Dot { running: root.data.running; busy: root.data.busy; }
-    Label { text: root.data.label; font-weight: 600; width: 170px; }
-    Label {
-        text: root.data.busy ? @tr("Working…") : root.data.subtitle;
-        muted: true;
-        font-size: Theme.small;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-    }
-    if root.data.running && (root.data.has-page || root.localhost): VerticalLayout {
-        alignment: center;
-        Button {
-            ghost: true;
-            height: 30px;
-            text: @tr("Open");
-            trailing: @image-url("../assets/icons/external.svg");
-            enabled: !root.data.busy;
-            clicked => {
-                if (root.data.has-page) { Api.service-page(root.data.name); } else { Api.open-localhost(); }
+export component ServicesPage inherits HorizontalLayout {
+    property <int> own: Api.services.length;
+    property <int> count: root.own + Api.local-services.length;
+    property <int> at: Api.service-at;
+    property <bool> other: root.at >= root.own;
+    property <ServiceRow> current: root.other ? Api.local-services[root.at - root.own] : Api.services[root.at];
+    property <bool> locked: Api.by-windows && !root.other;
+    property <bool> free: !root.current.busy && !root.locked;
+    property <bool> localhost: root.current.brand == "nginx" && Api.has-localhost && !root.other;
+
+    Side {
+        SideHead {
+            text: @tr("Services");
+            IconButton {
+                icon: @image-url("../assets/icons/folder.svg");
+                label: @tr("Data folder");
+                clicked => { Api.open-data-dir(); }
+            }
+        }
+        if Api.by-windows: VerticalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            Rectangle {
+                border-radius: Theme.card-radius;
+                background: Theme.warn-bg;
+                VerticalLayout {
+                    padding: Theme.s3;
+                    spacing: Theme.s2;
+                    Label {
+                        text: @tr("The Windows service runs these programs. Stop it to control them here.");
+                        font-size: Theme.small;
+                        wrap: word-wrap;
+                    }
+                    Button { text: @tr("Stop the Windows service"); clicked => { Api.winservice-stop(); } }
+                }
+            }
+        }
+        list := SideList {
+            count: root.count;
+            at: root.at;
+            mark-y: root.at * 52px + (root.other ? 32px : 0px);
+            choose(i) => { Api.service-at = i; }
+            act => {
+                if (root.free && (root.current.running || root.current.can-start)) {
+                    Api.service(root.current.name, root.current.running ? "stop" : "start");
+                }
+            }
+            for row[i] in Api.services: Service {
+                data: row;
+                locked: Api.by-windows;
+                chosen: root.at == i;
+                clicked => { Api.service-at = i; list.clicked(); }
+            }
+            if Api.local-services.length > 0: SideTitle { text: @tr("Already on this computer"); }
+            for row[i] in Api.local-services: Service {
+                data: row;
+                chosen: root.at == root.own + i;
+                clicked => { Api.service-at = root.own + i; list.clicked(); }
+            }
+        }
+        if root.own > 0 && !Api.by-windows: SideFoot {
+            if Api.any-stopped || !Api.any-running: Button {
+                horizontal-stretch: 1;
+                height: 36px;
+                text: @tr("Start all");
+                enabled: !Api.one-click-busy;
+                clicked => { Api.one-click(true); }
+            }
+            if Api.any-running: Button {
+                horizontal-stretch: 1;
+                height: 36px;
+                text: @tr("Stop all");
+                enabled: !Api.one-click-busy;
+                clicked => { Api.one-click(false); }
             }
         }
     }
-    Label {
-        text: root.data.port == "" ? "" : ":" + root.data.port;
-        mono: true;
-        muted: true;
-        font-size: Theme.small;
-        width: 56px;
-        horizontal-alignment: right;
-    }
-    VerticalLayout {
-        alignment: center;
-        Button {
-            height: 30px;
-            min-width: 64px;
-            text: root.data.running ? @tr("Stop") : @tr("Start");
-            enabled: !root.data.busy && !root.locked && (root.data.running || root.data.can-start);
-            clicked => { Api.service(root.data.name, root.data.running ? "stop" : "start"); }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        MoreButton {
-            first: root.data.running && root.data.can-start && !root.data.busy && !root.locked ? @tr("Restart") : "";
-            items: root.data.files;
-            first-picked => { Api.service(root.data.name, "restart"); }
-            picked(i) => { Api.service-file(root.data.name, i); }
-        }
-    }
-}
 
-component Group inherits VerticalLayout {
-    in property <string> title;
-    in property <[ServiceRow]> rows;
-    in property <bool> locked;
-    spacing: Theme.s1;
-    Title { text: root.title + "  " + root.rows.length; }
-    Panel {
-        clip: true;
-        VerticalLayout {
-            for row[i] in root.rows: VerticalLayout {
-                if i > 0: Line { }
-                Row { data: row; locked: root.locked; }
+    if Api.loaded && root.count == 0: Detail {
+        Hero {
+            brand: "services";
+            name: @tr("No services");
+            Note { text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start."); }
+            Acts {
+                Button { primary: true; height: 36px; text: @tr("Choose software"); clicked => { Api.page = 2; } }
             }
         }
     }
-}
-
-export component ServicesPage inherits VerticalLayout {
-    padding: Theme.s5;
-    padding-right: 0px;
-    spacing: Theme.s3;
-
-    Header {
-        text: @tr("Services");
-        padding-right: Theme.s5;
-        Button {
-            ghost: true;
-            text: @tr("Data folder");
-            icon: @image-url("../assets/icons/folder.svg");
-            clicked => { Api.open-data-dir(); }
-        }
-        if Api.total-count > 0 && !Api.by-windows: Button {
-            primary: !Api.any-running;
-            enabled: !Api.one-click-busy;
-            text: Api.any-running ? @tr("Stop all") : @tr("Start all");
-            icon: Api.any-running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
-            clicked => { Api.one-click(!Api.any-running); }
-        }
-    }
-
-    if Api.loaded && Api.total-count == 0 && Api.local-services.length == 0: VerticalLayout {
-        vertical-stretch: 1;
-        padding-right: Theme.s5;
-        Panel {
-            vertical-stretch: 1;
-            Empty {
-                text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start.");
-                Button {
+    if !Api.loaded: Rectangle { horizontal-stretch: 1; }
+    if root.count > 0: Detail {
+        brand: root.current.brand;
+        lit: root.current.running;
+        Hero {
+            brand: root.current.brand;
+            on: root.current.running;
+            name: root.current.label;
+            Status {
+                running: root.current.running;
+                busy: root.current.busy;
+                text: root.current.busy ? @tr("Working…") : root.current.running ? @tr("Running") : @tr("Stopped");
+                address: root.current.port == "" ? "" : "localhost:" + root.current.port;
+            }
+            if root.current.subtitle != "": Note { text: root.current.subtitle; font-size: 13px; }
+            Acts {
+                if root.current.running && (root.current.has-page || root.localhost): Button {
                     primary: true;
-                    text: @tr("Choose software");
-                    clicked => { Api.store-filter = 1; Api.page = 2; }
+                    height: 36px;
+                    text: @tr("Open");
+                    trailing: @image-url("../assets/icons/external.svg");
+                    enabled: !root.current.busy;
+                    clicked => {
+                        if (root.current.has-page) { Api.service-page(root.current.name); } else { Api.open-localhost(); }
+                    }
+                }
+                if !root.current.running: Button {
+                    primary: true;
+                    height: 36px;
+                    min-width: 96px;
+                    text: @tr("Start");
+                    enabled: root.free && root.current.can-start;
+                    clicked => { Api.service(root.current.name, "start"); }
+                }
+                if root.current.running: Button {
+                    height: 36px;
+                    text: @tr("Stop");
+                    enabled: root.free;
+                    clicked => { Api.service(root.current.name, "stop"); }
+                }
+                if root.current.running && root.current.can-start: Button {
+                    height: 36px;
+                    text: @tr("Restart");
+                    enabled: root.free;
+                    clicked => { Api.service(root.current.name, "restart"); }
                 }
             }
         }
-    }
-
-    if Api.by-windows: VerticalLayout {
-        padding-right: Theme.s5;
-        Rectangle {
-            border-radius: Theme.card-radius;
-            background: Theme.warn-bg;
-            HorizontalLayout {
-                padding: Theme.s2;
-                padding-left: Theme.s4;
-                spacing: Theme.s3;
-                Label {
-                    text: @tr("The Windows service runs these programs. Stop it to control them here.");
-                    horizontal-stretch: 1;
-                    wrap: word-wrap;
-                }
-                Button { text: @tr("Stop the Windows service"); clicked => { Api.winservice-stop(); } }
-            }
-        }
-    }
-
-    if Api.total-count + Api.local-services.length > 0: ScrollView {
-        vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            spacing: Theme.s3;
-            padding-right: Theme.s5;
-            padding-bottom: Theme.s3;
-            if Api.running-services.length > 0: Group {
-                title: @tr("Running");
-                rows: Api.running-services;
-                locked: Api.by-windows;
-            }
-            if Api.stopped-services.length > 0: Group {
-                title: @tr("Stopped");
-                rows: Api.stopped-services;
-                locked: Api.by-windows;
-            }
-            if Api.local-services.length > 0: Group {
-                title: @tr("Already on this computer");
-                rows: Api.local-services;
+        Gap { }
+        Rows {
+            for file[i] in root.current.files: LinkRow {
+                first: i == 0;
+                text: file;
+                icon: i == 0 ? @image-url("../assets/icons/folder.svg")
+                    : file.ends-with(".log") ? @image-url("../assets/icons/wrap.svg")
+                    : @image-url("../assets/icons/settings.svg");
+                note: i == 0 ? @tr("Program and data") : file.ends-with(".log") ? @tr("Log") : @tr("Configuration");
+                clicked => { Api.service-file(root.current.name, i); }
             }
         }
     }

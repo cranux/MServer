@@ -22,8 +22,6 @@ pub struct Job {
 pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let api = ui.global::<Api>();
     let c = ctx.clone();
-    api.on_store_reload(move || reload(&c));
-    let c = ctx.clone();
     api.on_app_install(move |name| {
         if let Some(app) = catalog::find(&name) {
             start_install(&c, app);
@@ -76,24 +74,13 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
 pub fn reload(ctx: &Ctx) {
     let Some(ui) = ctx.ui.upgrade() else { return };
     let api = ui.global::<Api>();
-    let filter = api.get_store_filter();
     let jobs = lock(&ctx.jobs).clone();
     let local_list = lock(&ctx.local).clone();
-    let mut all = catalog::all();
-    if filter == 2 {
-        // The newest PHP is the one most people want.
-        all.reverse();
-    }
-    let rows: Vec<AppRow> = all
-        .into_iter()
-        .map(|a| (a.installed(&ctx.paths), a))
-        .filter(|(installed, a)| match filter {
-            0 => *installed || jobs.contains_key(&a.name),
-            1 => a.kind == Kind::Server,
-            2 => a.kind == Kind::Php,
-            _ => a.kind == Kind::Tool,
-        })
-        .map(|(installed, a)| {
+    let all = catalog::all();
+    let rows = |kind: Kind| -> Vec<AppRow> {
+        let of_kind = all.iter().filter(|a| a.kind == kind).cloned();
+        let row = |a: App| {
+            let installed = a.installed(&ctx.paths);
             let job = jobs.get(&a.name);
             let brew = installed
                 .then(|| local_list.iter().find(|f| f.matches_app(&ctx.paths, &a)))
@@ -106,6 +93,7 @@ pub fn reload(ctx: &Ctx) {
             let latest = brew.map(|f| f.latest.clone()).unwrap_or_default();
             AppRow {
                 has_program: a.open_path(&ctx.paths).is_some(),
+                brand: brand_of(&a).into(),
                 name: a.name.into(),
                 version: version.into(),
                 latest: latest.into(),
@@ -115,11 +103,24 @@ pub fn reload(ctx: &Ctx) {
                 status: job.map(|j| j.status.as_str()).unwrap_or_default().into(),
                 progress: job.map_or(0.0, |j| j.progress),
             }
-        })
-        .collect();
-    let (installed, available) = rows.into_iter().partition(|r| r.installed);
-    app::sync(api.get_apps(), installed, |m| api.set_apps(m));
-    app::sync(api.get_apps_available(), available, |m| api.set_apps_available(m));
+        };
+        of_kind.map(row).collect()
+    };
+    app::sync(api.get_apps_servers(), rows(Kind::Server), |m| api.set_apps_servers(m));
+    app::sync(api.get_apps_tools(), rows(Kind::Tool), |m| api.set_apps_tools(m));
+    // The newest PHP is the one most people want.
+    let mut php = rows(Kind::Php);
+    php.reverse();
+    app::sync(api.get_apps_php(), php, |m| api.set_apps_php(m));
+}
+
+fn brand_of(a: &App) -> &'static str {
+    match a.name.as_str() {
+        catalog::UV => "python",
+        catalog::MICROMAMBA => "conda",
+        _ if a.kind == Kind::Tool => "tool",
+        name => crate::services::brand_of(name),
+    }
 }
 
 fn set_job(ctx: &Ctx, name: &str, f: impl FnOnce(&mut Job)) {

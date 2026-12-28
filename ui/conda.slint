@@ -1,45 +1,58 @@
 // conda's environments, and conda itself.
 
-import { Theme } from "theme.slint";
 import { Api, EnvRow, Dialog } from "api.slint";
-import { Label, Button, MoreButton, Bar, Input, Select, Field, Modal, Actions, ListRow, Pick } from "widgets.slint";
-import { Tool, Global } from "versions.slint";
+import { Label, Button, Input, Select, Field, Modal, Actions } from "widgets.slint";
+import { Item, Hero, Note, Progress, Acts } from "split.slint";
+import { Tool } from "versions.slint";
 
-export component Environment inherits ListRow {
+export component EnvironmentItem inherits Item {
     in property <EnvRow> data;
+    brand: "conda";
+    on: root.data.global;
+    text: root.data.name;
+    note: root.data.busy ? root.data.status
+        : root.data.global ? @tr("Global version")
+        : root.data.version == "" ? "" : "Python " + root.data.version;
+    good: root.data.global && !root.data.busy;
+    busy: root.data.busy;
+    progress: root.data.progress;
+    act: root.data.global || root.data.busy ? "" : @tr("Make global");
+}
 
-    Pick {
-        text: root.data.name;
-        width: 150px;
-        checked: root.data.global;
-        enabled: !root.data.busy;
-        picked => { Api.env-global(root.data.dir); }
+export component Environment inherits Hero {
+    in property <EnvRow> data;
+    // Said of the global one where terminals follow it.
+    in property <string> reached;
+    brand: "conda";
+    on: root.data.global;
+    name: root.data.name;
+    if root.data.busy: Progress { text: root.data.status; value: root.data.progress; }
+    if !root.data.busy && root.data.global: Note { text: root.reached == "" ? @tr("Global version") : root.reached; }
+    if !root.data.busy: Note {
+        text: (root.data.version == "" ? "" : "Python " + root.data.version + "  ·  ") + root.data.dir;
+        font-size: 13px;
+        wrap: no-wrap;
     }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        preferred-width: 0px;
-        spacing: 4px;
-        Label { text: root.data.busy ? root.data.status : root.data.dir; muted: true; font-size: Theme.small; }
-        if root.data.busy: Bar { value: root.data.progress; }
-    }
-    if root.data.global: Global { }
-    if root.data.version != "": Label { text: "Python " + root.data.version; muted: true; font-size: Theme.small; }
-    VerticalLayout {
-        alignment: center;
-        if root.data.busy && root.data.can-cancel: Button { height: 30px; text: @tr("Cancel"); clicked => { Api.env-cancel(root.data.name); } }
-        if !root.data.busy: MoreButton {
-            items: [@tr("Folder")];
-            remove: root.data.can-remove && Api.conda-path != "" ? @tr("Delete") : "";
-            picked => { Api.project-folder(root.data.dir); }
-            remove-picked => { Api.env-remove(root.data.dir); }
+    Acts {
+        if root.data.busy && root.data.can-cancel: Button { height: 36px; text: @tr("Cancel"); clicked => { Api.env-cancel(root.data.name); } }
+        if !root.data.busy && !root.data.global: Button {
+            primary: true;
+            height: 36px;
+            text: @tr("Make global");
+            clicked => { Api.env-global(root.data.dir); }
+        }
+        if !root.data.busy: Button { height: 36px; text: @tr("Open folder"); clicked => { Api.project-folder(root.data.dir); } }
+        if !root.data.busy && root.data.can-remove && Api.conda-path != "": Button {
+            height: 36px;
+            text: @tr("Delete");
+            clicked => { Api.env-remove(root.data.dir); }
         }
     }
 }
 
 export component CondaTool inherits Tool {
-    text: Api.conda-busy ? Api.conda-status : Api.conda-version + "  ·  " + Api.conda-path;
+    text: Api.conda-busy ? Api.conda-status : Api.conda-version;
+    note: Api.conda-busy ? "" : Api.conda-path;
     update: @tr("Update conda");
     own: Api.conda-own;
     busy: Api.conda-busy;
@@ -66,7 +79,7 @@ export component NewEnvironment inherits Modal {
     }
     Label { text: @tr("Packages come from conda-forge. pip is installed as well."); muted: true; wrap: word-wrap; }
     Actions {
-        Button { soft: true; text: @tr("Cancel"); clicked => { Api.dialog = Dialog.none; } }
+        Button { text: @tr("Cancel"); clicked => { Api.dialog = Dialog.none; } }
         Button {
             primary: true;
             text: @tr("Create");
