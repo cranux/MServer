@@ -4,6 +4,35 @@ import { Label, Button, Panel, Line, Header, Empty, ScrollView } from "widgets.s
 import { Title, Notice, Version, Project, Releases, Tool } from "versions.slint";
 import { Environment, CondaTool } from "conda.slint";
 
+/// Something to type in a terminal, and what it does.
+component UvCommand inherits Rectangle {
+    in property <string> command;
+    in property <string> text;
+    height: 54px;
+    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
+    animate background { duration: 110ms; }
+    row-touch := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: Theme.s4;
+        padding-right: Theme.s4;
+        spacing: Theme.s3;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            spacing: 2px;
+            Label { text: root.command; mono: true; }
+            Label { text: root.text; muted: true; font-size: 12.5px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { ghost: true; height: 30px; text: @tr("Copy"); clicked => { Api.uv-command-copy(root.command); } }
+        }
+    }
+}
+
 export component PythonPage inherits VerticalLayout {
     padding: Theme.s5;
     padding-right: 0px;
@@ -121,6 +150,30 @@ export component PythonPage inherits VerticalLayout {
                                 folder => { Api.project-folder(row.dir); }
                                 remove => { Api.python-project-remove(row.dir); }
                             }
+                        }
+                    }
+                }
+            }
+
+            if Api.uv-path != "": VerticalLayout {
+                spacing: 6px;
+                Title { text: @tr("uv commands, for a terminal in the project folder"); }
+                Panel {
+                    clip: true;
+                    VerticalLayout {
+                        for row[i] in [
+                            { command: "uv init --name my-app --python 3.12", text: @tr("Starts a project in the current folder, with a name and a Python version") },
+                            { command: "uv init --python 3.12", text: @tr("The same, named after the folder") },
+                            { command: "uv add requests", text: @tr("Installs a package and writes it into pyproject.toml") },
+                            { command: "uv remove requests", text: @tr("Removes a package from the project") },
+                            { command: "uv sync", text: @tr("Installs everything the project needs, as after downloading it") },
+                            { command: "uv run main.py", text: @tr("Runs a script in the project's environment, without activating it") },
+                            { command: "uv python pin 3.12", text: @tr("Keeps the project on one version, in its .python-version file; requires-python has to allow it") },
+                            { command: "uv venv", text: @tr("Only makes an environment, .venv, for projects without a pyproject.toml") },
+                            { command: "uv pip install -r requirements.txt", text: @tr("Installs the packages listed in that file into .venv") },
+                        ]: VerticalLayout {
+                            if i > 0: Line { }
+                            UvCommand { command: row.command; text: row.text; }
                         }
                     }
                 }

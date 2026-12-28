@@ -120,6 +120,11 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
         }
         show(&c);
     });
+    let c = ctx.clone();
+    api.on_uv_command_copy(move |command| match sys::set_clipboard(&command) {
+        Ok(()) => toast(&c, msg!("已复制：{}", "Copied: {}", "Copié : {}", command)),
+        Err(e) => fail(&c, &e),
+    });
 }
 
 /// Has uv do something small, and shows what came of it.

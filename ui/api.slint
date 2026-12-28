@@ -313,6 +313,7 @@ export global Api {
     callback python-project-add();
     callback python-project-version(dir: string, key: string);
     callback python-project-remove(dir: string);
+    callback uv-command-copy(command: string);
 
     // ---- conda ----
     in property <[EnvRow]> envs;

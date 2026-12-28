@@ -201,6 +201,18 @@ msgstr "已安装，正在运行"
 msgid "Installing…"
 msgstr "正在安装…"
 
+msgid "Installs a package and writes it into pyproject.toml"
+msgstr "安装依赖，并写进 pyproject.toml"
+
+msgid "Installs everything the project needs, as after downloading it"
+msgstr "按项目文件装好全部依赖，适合刚下载的项目"
+
+msgid "Installs the packages listed in that file into .venv"
+msgstr "把这个文件里列出的依赖装进 .venv"
+
+msgid "Keeps the project on one version, in its .python-version file; requires-python has to allow it"
+msgstr "给项目固定 Python 版本，写入 .python-version；必须符合 requires-python"
+
 msgid "Language"
 msgstr "语言"
 
@@ -279,6 +291,9 @@ msgstr "这里还没有内容。"
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "还没有安装任何软件，可以先从 Nginx、PHP 和 MySQL 开始。"
 
+msgid "Only makes an environment, .venv, for projects without a pyproject.toml"
+msgstr "只建虚拟环境 .venv，适合没有 pyproject.toml 的项目"
+
 msgid "Paste"
 msgstr "粘贴"
 
@@ -294,11 +309,23 @@ msgstr "重做"
 msgid "Reload"
 msgstr "重新读取"
 
+msgid "Removes a package from the project"
+msgstr "从项目里移除依赖"
+
+msgid "Runs a script in the project's environment, without activating it"
+msgstr "在项目环境里运行脚本，不用先激活"
+
 msgid "Select all"
 msgstr "全选"
 
+msgid "Starts a project in the current folder, with a name and a Python version"
+msgstr "在当前目录初始化项目，指定项目名和 Python 版本"
+
 msgid "Text to find"
 msgstr "要查找的文字"
+
+msgid "The same, named after the folder"
+msgstr "同上，项目名用当前目录的名字"
 
 msgid "This computer"
 msgstr "本机软件"
@@ -530,6 +557,9 @@ msgstr "在终端中使用"
 
 msgid "Use php, composer, node, python and java in any terminal"
 msgstr "在任意终端中使用 php、composer、node、python 和 java"
+
+msgid "uv commands, for a terminal in the project folder"
+msgstr "uv 常用命令（在项目目录的终端里运行）"
 
 msgid "Version"
 msgstr "版本"

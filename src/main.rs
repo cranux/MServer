@@ -444,3 +444,28 @@ fn picked(
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// Where a translation is missing, the English text is shown, and nothing else tells.
+    #[test]
+    fn every_text_of_the_interface_is_translated() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |p: &Path| std::fs::read_to_string(p).unwrap().replace("\r\n", "\n");
+        let files = std::fs::read_dir(root.join("ui")).unwrap();
+        let ui: String = files.map(|f| read(&f.unwrap().path())).collect();
+        let texts: Vec<&str> = ui.split("@tr(\"").skip(1).filter_map(|t| t.split('"').next()).collect();
+        assert!(texts.len() > 100, "{}", texts.len());
+        for lang in ["zh", "fr"] {
+            let have = read(&root.join("lang").join(lang).join("LC_MESSAGES/mserver.po"));
+            let missing = |t: &&&str| {
+                let entry = format!("\nmsgid \"{t}\"\nmsgstr \"");
+                have.split_once(&entry).is_none_or(|(_, rest)| rest.starts_with('"'))
+            };
+            let missing: Vec<&&str> = texts.iter().filter(missing).collect();
+            assert!(missing.is_empty(), "{lang}: {missing:#?}");
+        }
+    }
+}

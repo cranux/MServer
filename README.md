@@ -86,6 +86,7 @@ Python 都由 uv 安装、卸载和选择，MServer 不另存一份：
 - 「设为全局」相当于 `uv python pin --global`；给项目选版本，会写入项目目录的 `.python-version`，uv 和 pyenv 也认这个文件。项目的 `pyproject.toml` 不允许的版本，uv 会拒绝。
 - uv 项目可以没有 `.python-version`：`pyproject.toml` 里写了 `requires-python` 时，由 uv 选出合适的版本，和 `uv run` 用的一致；「Python」页会显示成「3.12.13 (pyproject.toml)」。`requires-python` 通常是一个范围，要固定用某个版本，再给项目选版本。项目外层目录里的 `.python-version`，和 uv 一样只在同一个工作区里算数。
 - 在终端里用 uv 安装或选择的版本，回到「Python」页就能看到。
+- 「Python」页底部列出常用的 uv 命令（初始化项目、装依赖、运行脚本等），点「复制」后到项目目录的终端里粘贴运行。
 
 点「在终端中使用」后，新开的终端里 `python`、`python3`、`pip`、`pip3` 会按当前目录选择版本，先找到的优先：给目录（或它的上级目录）选的 conda 环境或 `.python-version`，然后是 `pyproject.toml` 的 `requires-python`，最后是全局版本；都没有时，使用电脑上原来的 Python。激活了虚拟环境或 conda 环境时，用的是激活的那个。
 

@@ -201,6 +201,18 @@ msgstr "Installé et actif"
 msgid "Installing…"
 msgstr "Installation…"
 
+msgid "Installs a package and writes it into pyproject.toml"
+msgstr "Installe un paquet et l'inscrit dans pyproject.toml"
+
+msgid "Installs everything the project needs, as after downloading it"
+msgstr "Installe tout ce qu'il faut au projet, par exemple après l'avoir téléchargé"
+
+msgid "Installs the packages listed in that file into .venv"
+msgstr "Installe dans .venv les paquets listés dans ce fichier"
+
+msgid "Keeps the project on one version, in its .python-version file; requires-python has to allow it"
+msgstr "Fixe la version du projet dans son fichier .python-version ; requires-python doit l'autoriser"
+
 msgid "Language"
 msgstr "Langue"
 
@@ -279,6 +291,9 @@ msgstr "Rien pour l'instant."
 msgid "Nothing is installed yet. Nginx, PHP and MySQL make a good start."
 msgstr "Rien n'est installé. Commencez par Nginx, PHP et MySQL."
 
+msgid "Only makes an environment, .venv, for projects without a pyproject.toml"
+msgstr "Crée seulement un environnement, .venv, pour les projets sans pyproject.toml"
+
 msgid "Paste"
 msgstr "Coller"
 
@@ -294,11 +309,23 @@ msgstr "Rétablir"
 msgid "Reload"
 msgstr "Relire"
 
+msgid "Removes a package from the project"
+msgstr "Retire un paquet du projet"
+
+msgid "Runs a script in the project's environment, without activating it"
+msgstr "Lance un script dans l'environnement du projet, sans l'activer"
+
 msgid "Select all"
 msgstr "Tout sélectionner"
 
+msgid "Starts a project in the current folder, with a name and a Python version"
+msgstr "Crée un projet dans le dossier courant, avec un nom et une version de Python"
+
 msgid "Text to find"
 msgstr "Texte à rechercher"
+
+msgid "The same, named after the folder"
+msgstr "De même, avec le nom du dossier"
 
 msgid "This computer"
 msgstr "Cet ordinateur"
@@ -530,6 +557,9 @@ msgstr "Utiliser dans les terminaux"
 
 msgid "Use php, composer, node, python and java in any terminal"
 msgstr "Utiliser php, composer, node, python et java dans tous les terminaux"
+
+msgid "uv commands, for a terminal in the project folder"
+msgstr "Commandes uv, dans un terminal ouvert dans le dossier du projet"
 
 msgid "Version"
 msgstr "Version"
