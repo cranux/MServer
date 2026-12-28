@@ -231,9 +231,6 @@ msgstr "正在查找已安装的软件…"
 msgid "Maintenance"
 msgstr "维护"
 
-msgid "Make global"
-msgstr "设为全局"
-
 msgid "Minutes"
 msgstr "分钟"
 
@@ -335,9 +332,6 @@ msgstr "由另一个程序负责启停时填写"
 
 msgid "Open"
 msgstr "打开"
-
-msgid "Open localhost"
-msgstr "打开 localhost"
 
 msgid "Other domains"
 msgstr "其他域名"
@@ -603,9 +597,6 @@ msgstr "分钟"
 msgid "Run"
 msgstr "运行"
 
-msgid "Extend"
-msgstr "扩展"
-
 msgid "Expand sidebar"
 msgstr "展开侧栏"
 
@@ -614,15 +605,6 @@ msgstr "收起侧栏"
 
 msgid "No services"
 msgstr "暂无服务"
-
-msgid "Services running"
-msgstr "服务运行中"
-
-msgid "All services stopped"
-msgstr "服务均已停止"
-
-msgid "Click Start all or start any service below"
-msgstr "点击「一键启动」或单独启动下方服务"
 
 msgid "Open in browser"
 msgstr "打开网址"
@@ -761,3 +743,27 @@ msgstr "接入 AI 助手"
 
 msgid "Copy configuration"
 msgstr "复制配置"
+
+msgid "Available"
+msgstr "可以安装"
+
+msgid "Each environment has a Python and packages of its own."
+msgstr "每个环境有自己的 Python 和软件包。"
+
+msgid "Each project can have a version of its own."
+msgstr "每个项目可以单独指定版本。"
+
+msgid "Global: {}"
+msgstr "全局：{}"
+
+msgid "Languages"
+msgstr "语言"
+
+msgid "No global version yet"
+msgstr "还没有选择全局版本"
+
+msgid "The selected version is used everywhere. Projects can have their own."
+msgstr "选中的版本全局使用，项目可以另外指定。"
+
+msgid "uv commands"
+msgstr "uv 命令"

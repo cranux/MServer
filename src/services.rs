@@ -1,7 +1,7 @@
 //! The services page and everything that starts or stops servers.
 
 use crate::app::{self, fail, lock, on_ui, work, Ctx};
-use crate::{winservice, Api, MainWindow, ServicePair, ServiceRow};
+use crate::{winservice, Api, MainWindow, ServiceRow};
 use anyhow::{Context, Result};
 use mserver_core::{local, msg, nginx, service, sys, taskboard, Service};
 use slint::{ComponentHandle, Model};
@@ -259,10 +259,9 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             })
             .collect();
         let localhost = nginx::localhost(&ctx.paths).is_some();
-        let localhost_port = nginx::default_port(&ctx.paths).to_string();
         let found = crate::local::rows(&ctx, &found, &states, &busy);
         let one_click_busy = ctx.one_click_busy.load(Ordering::Relaxed);
-        let now = (rows, one_click_busy, localhost, localhost_port, by_windows, found);
+        let now = (rows, one_click_busy, localhost, by_windows, found);
         if shown.as_ref() == Some(&now) {
             continue;
         }
@@ -270,7 +269,7 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
         on_ui(&ctx, move |ctx, _, api| {
             let settings = ctx.settings();
             let one_click = service::one_click(&ctx.paths, &settings);
-            let (rows, busy, localhost, localhost_port, by_windows, found) = now;
+            let (rows, busy, localhost, by_windows, found) = now;
             crate::local::show(&api, &found, &settings.local_folds);
             let running_count = rows.iter().filter(|r| r.running).count() as i32;
             let total_count = rows.len() as i32;
@@ -283,7 +282,6 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             show(&api, rows);
             api.set_one_click_busy(busy);
             api.set_has_localhost(localhost);
-            api.set_localhost_port(localhost_port.into());
             api.set_by_windows(by_windows);
             api.set_loaded(true);
         });
@@ -291,11 +289,15 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
 }
 
 fn show(api: &Api, rows: Vec<Row>) {
-    let old = api.get_services();
-    let rows: Vec<ServiceRow> = rows
-        .into_iter()
-        .enumerate()
-        .map(|(i, r)| ServiceRow {
+    let old: Vec<ServiceRow> = api
+        .get_running_services()
+        .iter()
+        .chain(api.get_stopped_services().iter())
+        .collect();
+    let rows = rows.into_iter().map(|r| {
+        // It may have been in the other list.
+        let before = old.iter().find(|o| o.name == r.name.as_str()).map(|o| o.files.clone());
+        ServiceRow {
             name: r.name.into(),
             label: r.label.into(),
             subtitle: r.subtitle.into(),
@@ -305,19 +307,12 @@ fn show(api: &Api, rows: Vec<Row>) {
             busy: r.busy,
             can_start: true,
             has_page: r.has_page,
-            files: app::keep_strings(old.row_data(i).map(|o| o.files), r.files),
-        })
-        .collect();
-    let pairs: Vec<ServicePair> = rows
-        .chunks(2)
-        .map(|c| ServicePair {
-            left: c[0].clone(),
-            has_right: c.len() > 1,
-            right: c.get(1).cloned().unwrap_or_default(),
-        })
-        .collect();
-    app::sync(old, rows, |m| api.set_services(m));
-    app::sync(api.get_service_pairs(), pairs, |m| api.set_service_pairs(m));
+            files: app::keep_strings(before, r.files),
+        }
+    });
+    let (running, stopped) = rows.partition(|r| r.running);
+    app::sync(api.get_running_services(), running, |m| api.set_running_services(m));
+    app::sync(api.get_stopped_services(), stopped, |m| api.set_stopped_services(m));
 }
 
 /// Restarts the chosen services at a fixed interval.

@@ -1,8 +1,8 @@
 import { Theme } from "theme.slint";
 import { Api, AppRow, ExtRow, Dialog } from "api.slint";
 import {
-    Label, Button, BrandBadge, TagPill, Panel, Line, Bar,
-    Header, Empty, Segments, Modal, Actions, Editor, ScrollView
+    Label, Button, MoreButton, TagPill, Panel, Line, Bar,
+    Header, Tabs, Title, ListRow, Empty, Modal, Actions, Editor, ScrollView
 } from "widgets.slint";
 
 // What each program is for, by the start of its name.
@@ -21,106 +21,77 @@ global Blurb {
             : name == "micromamba" ? @tr("A small conda, for Java versions and environments; see the Java and Python pages")
             : name == "Notepad3" ? @tr("Text editor for configuration files") : ""
     }
+}
 
-    pure public function brand(name: string) -> string {
-        name == "Nginx" ? "nginx"
-            : name.starts-with("PHP") ? "php"
-            : name.starts-with("MySQL") ? "mysql"
-            : name.starts-with("Redis") ? "redis"
-            : name.starts-with("MongoDB") ? "mongodb"
-            : name == "Memcached" ? "memcached"
-            : name == "TaskBoard" ? "taskboard"
-            : "other"
+component Row inherits ListRow {
+    in property <AppRow> data;
+
+    Label { text: root.data.name; font-weight: 600; width: 124px; }
+    Label { text: root.data.version; mono: true; muted: true; font-size: Theme.small; width: 84px; }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+        alignment: center;
+        spacing: 4px;
+        Label {
+            text: root.data.busy ? root.data.status : Blurb.of(root.data.name);
+            muted: true;
+            font-size: Theme.small;
+        }
+        if root.data.busy: Bar { value: root.data.progress; }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 6px;
+            if root.data.busy && root.data.can-cancel: Button {
+                height: 30px;
+                text: @tr("Cancel");
+                clicked => { Api.app-cancel(root.data.name); }
+            }
+            if !root.data.busy && root.data.installed && root.data.latest != "": Button {
+                height: 30px;
+                text: @tr("Upgrade to {}", root.data.latest);
+                clicked => { Api.app-upgrade(root.data.name); }
+            }
+            if !root.data.busy && root.data.has-program && root.data.installed: Button {
+                height: 30px;
+                text: @tr("Open");
+                clicked => { Api.app-run(root.data.name); }
+            }
+            if !root.data.busy && root.data.installed && root.data.name.starts-with("PHP-"): Button {
+                height: 30px;
+                text: @tr("Extensions");
+                clicked => { Api.ext-open(root.data.name); }
+            }
+            if !root.data.busy && root.data.installed: MoreButton {
+                items: [@tr("Folder")];
+                remove: @tr("Uninstall");
+                picked => { Api.app-folder(root.data.name); }
+                remove-picked => { Api.app-uninstall(root.data.name); }
+            }
+            if !root.data.busy && !root.data.installed: Button {
+                height: 30px;
+                min-width: 64px;
+                text: @tr("Install");
+                clicked => { Api.app-install(root.data.name); }
+            }
+        }
     }
 }
 
-component Row inherits Rectangle {
-    in property <AppRow> data;
-    height: 66px;
-    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
-    animate background { duration: 110ms; }
-    row-touch := TouchArea { }
-
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s4;
-        spacing: Theme.s3;
+component Group inherits VerticalLayout {
+    in property <string> title;
+    in property <[AppRow]> rows;
+    spacing: Theme.s1;
+    Title { text: root.title + "  " + root.rows.length; }
+    Panel {
+        clip: true;
         VerticalLayout {
-            alignment: center;
-            BrandBadge {
-                brand: Blurb.brand(root.data.name);
-                dimmed: !root.data.installed && !root.data.busy;
-                size: 34px;
-            }
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            min-width: 0px;
-            preferred-width: 0px;
-            alignment: center;
-            spacing: 4px;
-            HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                Label { text: root.data.name; font-weight: 700; }
-                if root.data.version != "": TagPill { text: root.data.version; mono: true; fg: Theme.muted; bg: Theme.subtle; }
-                if root.data.installed && !root.data.busy: TagPill { text: @tr("Installed"); fg: Theme.good; bg: Theme.good-bg; }
-            }
-            Label {
-                text: root.data.busy ? root.data.status : Blurb.of(root.data.name);
-                muted: true;
-                font-size: 13px;
-            }
-            if root.data.busy: Bar { value: root.data.progress; }
-        }
-        VerticalLayout {
-            alignment: center;
-            HorizontalLayout {
-                spacing: 6px;
-                if root.data.busy && root.data.can-cancel: Button {
-                    soft: true;
-                    height: 30px;
-                    text: @tr("Cancel");
-                    clicked => { Api.app-cancel(root.data.name); }
-                }
-                if !root.data.busy && root.data.installed && root.data.latest != "": Button {
-                    primary: true;
-                    height: 30px;
-                    text: @tr("Upgrade to {}", root.data.latest);
-                    clicked => { Api.app-upgrade(root.data.name); }
-                }
-                if !root.data.busy && root.data.has-program && root.data.installed: Button {
-                    soft: true;
-                    height: 30px;
-                    text: @tr("Open");
-                    clicked => { Api.app-run(root.data.name); }
-                }
-                if !root.data.busy && root.data.installed && root.data.name.starts-with("PHP-"): Button {
-                    soft: true;
-                    height: 30px;
-                    text: @tr("Extensions");
-                    clicked => { Api.ext-open(root.data.name); }
-                }
-                if !root.data.busy && root.data.installed: Button {
-                    ghost: true;
-                    height: 30px;
-                    text: @tr("Folder");
-                    clicked => { Api.app-folder(root.data.name); }
-                }
-                if !root.data.busy && root.data.installed: Button {
-                    ghost: true;
-                    danger: true;
-                    height: 30px;
-                    text: @tr("Uninstall");
-                    clicked => { Api.app-uninstall(root.data.name); }
-                }
-                if !root.data.busy && !root.data.installed: Button {
-                    primary: true;
-                    height: 30px;
-                    min-width: 76px;
-                    text: @tr("Install");
-                    clicked => { Api.app-install(root.data.name); }
-                }
+            for row[i] in root.rows: VerticalLayout {
+                if i > 0: Line { }
+                Row { data: row; }
             }
         }
     }
@@ -129,28 +100,35 @@ component Row inherits Rectangle {
 export component StorePage inherits VerticalLayout {
     padding: Theme.s5;
     padding-right: 0px;
-    spacing: Theme.s4;
+    spacing: Theme.s3;
     Header {
         text: @tr("Software");
         padding-right: Theme.s5;
         if Api.homebrew: Button {
-            soft: true;
+            ghost: true;
             text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
             enabled: !Api.checking-updates && !Api.scanning;
             clicked => { Api.local-updates(); }
         }
-        Button { soft: true; text: @tr("Install from file"); clicked => { Api.install-file(); } }
+        Button { ghost: true; text: @tr("Install from file"); clicked => { Api.install-file(); } }
     }
-    HorizontalLayout {
-        alignment: start;
+    VerticalLayout {
         padding-right: Theme.s5;
-        Segments {
-            items: [@tr("Installed"), @tr("Servers"), "PHP", @tr("Tools")];
-            index <=> Api.store-filter;
-            picked => { Api.store-reload(); }
+        Tabs {
+            items: [
+                { text: @tr("Installed"), count: 0 },
+                { text: @tr("Servers"), count: 0 },
+                { text: "PHP", count: 0 },
+                { text: @tr("Tools"), count: 0 },
+            ];
+            index: Api.store-filter;
+            picked(i) => {
+                Api.store-filter = i;
+                Api.store-reload();
+            }
         }
     }
-    if Api.apps.length == 0: VerticalLayout {
+    if Api.apps.length + Api.apps-available.length == 0: VerticalLayout {
         vertical-stretch: 1;
         padding-right: Theme.s5;
         Panel {
@@ -158,21 +136,15 @@ export component StorePage inherits VerticalLayout {
             Empty { text: @tr("Nothing here yet."); }
         }
     }
-    if Api.apps.length > 0: ScrollView {
+    if Api.apps.length + Api.apps-available.length > 0: ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
+            spacing: Theme.s3;
             padding-right: Theme.s5;
             padding-bottom: Theme.s3;
-            Panel {
-                clip: true;
-                VerticalLayout {
-                    for row[i] in Api.apps: VerticalLayout {
-                        if i > 0: Line { }
-                        Row { data: row; }
-                    }
-                }
-            }
+            if Api.apps.length > 0: Group { title: @tr("Installed"); rows: Api.apps; }
+            if Api.apps-available.length > 0: Group { title: @tr("Available"); rows: Api.apps-available; }
         }
     }
 }
@@ -201,7 +173,6 @@ export component Extensions inherits Modal {
                                 alignment: center;
                                 if e.installed: TagPill { text: @tr("Installed"); fg: Theme.good; bg: Theme.good-bg; }
                                 if !e.installed: Button {
-                                    primary: true;
                                     height: 30px;
                                     text: @tr("Install");
                                     enabled: !Api.working;

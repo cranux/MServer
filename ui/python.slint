@@ -1,44 +1,40 @@
 import { Theme } from "theme.slint";
 import { Api } from "api.slint";
-import { Label, Button, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
-import { Title, Notice, Version, Project, Releases, Tool } from "versions.slint";
+import { Label, Button, Panel, Line, Header, Tabs, Title, ListRow, Empty, ScrollView } from "widgets.slint";
+import { Notice, Version, Project, Projects, Releases, Tool } from "versions.slint";
 import { Environment, CondaTool } from "conda.slint";
 
 /// Something to type in a terminal, and what it does.
-component UvCommand inherits Rectangle {
+component UvCommand inherits ListRow {
     in property <string> command;
     in property <string> text;
     height: 54px;
-    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
-    animate background { duration: 110ms; }
-    row-touch := TouchArea { }
-
-    HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s4;
-        spacing: Theme.s3;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            min-width: 0px;
-            preferred-width: 0px;
-            spacing: 2px;
-            Label { text: root.command; mono: true; }
-            Label { text: root.text; muted: true; font-size: 12.5px; }
-        }
-        VerticalLayout {
-            alignment: center;
-            Button { ghost: true; height: 30px; text: @tr("Copy"); clicked => { Api.uv-command-copy(root.command); } }
-        }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+        spacing: 2px;
+        Label { text: root.command; mono: true; font-size: Theme.small; }
+        Label { text: root.text; muted: true; font-size: 12.5px; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button { ghost: true; height: 30px; text: @tr("Copy"); clicked => { Api.uv-command-copy(root.command); } }
     }
 }
 
 export component PythonPage inherits VerticalLayout {
     padding: Theme.s5;
     padding-right: 0px;
-    spacing: Theme.s4;
+    spacing: Theme.s3;
+    property <int> tab;
+    // Without uv, there are no uv commands to show.
+    property <int> shown: root.tab == 3 && Api.uv-path == "" ? 0 : root.tab;
+
     Header {
         text: "Python";
+        note: Api.python-current == "" ? @tr("No global version yet") : @tr("Global: {}", Api.python-current);
         padding-right: Theme.s5;
         Button {
             primary: true;
@@ -48,15 +44,32 @@ export component PythonPage inherits VerticalLayout {
             clicked => { Api.python-releases-open(); }
         }
     }
+    VerticalLayout {
+        padding-right: Theme.s5;
+        Tabs {
+            index: root.shown;
+            picked(i) => { root.tab = i; }
+            items: Api.uv-path != "" ? [
+                { text: @tr("Versions"), count: Api.pythons.length },
+                { text: @tr("Projects"), count: Api.python-projects.length },
+                { text: @tr("Conda environments"), count: Api.envs.length },
+                { text: @tr("uv commands"), count: 0 },
+            ] : [
+                { text: @tr("Versions"), count: Api.pythons.length },
+                { text: @tr("Projects"), count: Api.python-projects.length },
+                { text: @tr("Conda environments"), count: Api.envs.length },
+            ];
+        }
+    }
     ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            spacing: Theme.s4;
+            spacing: Theme.s3;
             padding-right: Theme.s5;
             padding-bottom: Theme.s3;
 
-            if Api.uv-missing: Notice {
+            if root.shown == 0 && Api.uv-missing: Notice {
                 text: @tr("Python versions are installed and managed by uv, which is not on this computer yet, or older than 0.8.");
                 action: @tr("Install uv");
                 busy: Api.uv-busy;
@@ -64,20 +77,20 @@ export component PythonPage inherits VerticalLayout {
                 progress: Api.uv-progress;
                 clicked => { Api.app-install("uv"); }
             }
-            if (Api.python-used || (Api.pythons.length > 0 && Api.uv-path != "")) && !(Api.python-used && Api.prefs.env): Notice {
+            if root.shown == 0 && (Api.python-used || (Api.pythons.length > 0 && Api.uv-path != "")) && !(Api.python-used && Api.prefs.env): Notice {
                 text: @tr("The commands python and pip do not follow the choices made here yet.");
                 action: @tr("Use in terminals");
                 clicked => { Api.python-terminal(); }
             }
-            if Api.python-used && Api.prefs.env && Api.python-in-front != "": Notice {
+            if root.shown == 0 && Api.python-used && Api.prefs.env && Api.python-in-front != "": Notice {
                 text: @tr("Terminals still find another Python first: {}", Api.python-in-front);
                 action: @tr("Put MServer first");
                 clicked => { Api.node-first(); }
             }
 
-            VerticalLayout {
-                spacing: 6px;
-                Title { text: @tr("Versions"); }
+            if root.shown == 0: VerticalLayout {
+                spacing: Theme.s1;
+                if Api.pythons.length > 0: Title { text: @tr("The selected version is used everywhere. Projects can have their own."); }
                 Panel {
                     clip: true;
                     VerticalLayout {
@@ -97,17 +110,39 @@ export component PythonPage inherits VerticalLayout {
                         }
                     }
                 }
+                if Api.uv-path != "": Tool {
+                    text: Api.uv-busy ? Api.uv-status : "uv " + Api.uv-version + "  ·  " + Api.uv-path;
+                    update: @tr("Update uv");
+                    own: Api.uv-own;
+                    busy: Api.uv-busy;
+                    clicked => { Api.app-install("uv"); }
+                }
             }
 
-            VerticalLayout {
-                spacing: 6px;
-                Title {
-                    text: @tr("Conda environments");
+            if root.shown == 1: Projects {
+                rows: Api.python-projects;
+                enabled: (Api.uv-path != "" && Api.pythons.length > 0) || Api.envs.length > 0;
+                empty: @tr("Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already, or a pyproject.toml with requires-python, need no entry here.");
+                add => { Api.python-project-add(); }
+                for row[i] in Api.python-projects: VerticalLayout {
+                    if i > 0: Line { }
+                    Project {
+                        data: row;
+                        label: @tr("Python version for {}", row.name);
+                        picked(v) => { Api.python-project-version(row.dir, v); }
+                        folder => { Api.project-folder(row.dir); }
+                        remove => { Api.python-project-remove(row.dir); }
+                    }
+                }
+            }
+
+            if root.shown == 2: VerticalLayout {
+                spacing: Theme.s1;
+                if Api.envs.length > 0: Title {
+                    text: @tr("Each environment has a Python and packages of its own.");
                     VerticalLayout {
                         alignment: center;
-                        if Api.conda-path != "": Button { soft: true; text: @tr("New environment"); height: 28px; clicked => { Api.env-new(); } }
-                        if Api.conda-missing && !Api.conda-busy: Button { soft: true; text: @tr("Install conda"); height: 28px; clicked => { Api.app-install("micromamba"); } }
-                        if Api.conda-missing && Api.conda-busy: Label { text: Api.conda-status; muted: true; font-size: 13px; }
+                        if Api.conda-path != "": Button { text: @tr("New environment"); height: 28px; clicked => { Api.env-new(); } }
                     }
                 }
                 Panel {
@@ -117,6 +152,9 @@ export component PythonPage inherits VerticalLayout {
                             text: Api.conda-missing
                                 ? @tr("An environment has a Python and packages of its own. There is no conda on this computer yet; MServer can install a small one, micromamba.")
                                 : @tr("An environment has a Python and packages of its own. It can be used everywhere or for single projects, like the versions above.");
+                            if Api.conda-path != "": Button { text: @tr("New environment"); clicked => { Api.env-new(); } }
+                            if Api.conda-missing && !Api.conda-busy: Button { text: @tr("Install conda"); clicked => { Api.app-install("micromamba"); } }
+                            if Api.conda-missing && Api.conda-busy: Label { text: Api.conda-status; muted: true; font-size: Theme.small; }
                         }
                         for row[i] in Api.envs: VerticalLayout {
                             if i > 0: Line { }
@@ -124,39 +162,11 @@ export component PythonPage inherits VerticalLayout {
                         }
                     }
                 }
+                if Api.conda-path != "": CondaTool { }
             }
 
-            if (Api.uv-path != "" && (Api.pythons.length > 0 || Api.python-projects.length > 0)) || Api.envs.length > 0: VerticalLayout {
-                spacing: 6px;
-                Title {
-                    text: @tr("Projects");
-                    VerticalLayout {
-                        alignment: center;
-                        Button { soft: true; text: @tr("Add project"); height: 28px; clicked => { Api.python-project-add(); } }
-                    }
-                }
-                Panel {
-                    clip: true;
-                    VerticalLayout {
-                        if Api.python-projects.length == 0: Empty {
-                            text: @tr("Add a project folder to choose its Python version, which is kept in its .python-version file, or an environment. Folders that have this file already, or a pyproject.toml with requires-python, need no entry here.");
-                        }
-                        for row[i] in Api.python-projects: VerticalLayout {
-                            if i > 0: Line { }
-                            Project {
-                                data: row;
-                                label: @tr("Python version for {}", row.name);
-                                picked(v) => { Api.python-project-version(row.dir, v); }
-                                folder => { Api.project-folder(row.dir); }
-                                remove => { Api.python-project-remove(row.dir); }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if Api.uv-path != "": VerticalLayout {
-                spacing: 6px;
+            if root.shown == 3: VerticalLayout {
+                spacing: Theme.s1;
                 Title { text: @tr("uv commands, for a terminal in the project folder"); }
                 Panel {
                     clip: true;
@@ -177,18 +187,6 @@ export component PythonPage inherits VerticalLayout {
                         }
                     }
                 }
-            }
-
-            VerticalLayout {
-                spacing: 6px;
-                if Api.uv-path != "": Tool {
-                    text: Api.uv-busy ? Api.uv-status : "uv " + Api.uv-version + "  ·  " + Api.uv-path;
-                    update: @tr("Update uv");
-                    own: Api.uv-own;
-                    busy: Api.uv-busy;
-                    clicked => { Api.app-install("uv"); }
-                }
-                if Api.conda-path != "": CondaTool { }
             }
         }
     }

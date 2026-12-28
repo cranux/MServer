@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Api, CustomRow, Dialog } from "api.slint";
 import {
-    Label, Button, MenuButton, BrandBadge, TagPill, Panel, Line, Header,
+    Label, Button, MenuButton, MoreButton, BrandBadge, TagPill, Panel, Line, Header,
     Empty, Input, Field, Modal, Actions, Segments, ScrollView
 } from "widgets.slint";
 
@@ -80,9 +80,9 @@ export component CustomPage inherits VerticalLayout {
                                     alignment: center;
                                     HorizontalLayout {
                                         spacing: 6px;
-                                        if row.kind == 2: Button { soft: true; height: 30px; text: @tr("Open"); clicked => { Api.custom-open(row.name); } }
-                                        Button { soft: true; height: 30px; text: @tr("Edit"); clicked => { Api.custom-edit(row.name); } }
-                                        Button { ghost: true; danger: true; height: 30px; text: @tr("Remove"); clicked => { Api.custom-delete(row.name); } }
+                                        if row.kind == 2: Button { height: 30px; text: @tr("Open"); clicked => { Api.custom-open(row.name); } }
+                                        Button { height: 30px; text: @tr("Edit"); clicked => { Api.custom-edit(row.name); } }
+                                        MoreButton { remove: @tr("Remove"); remove-picked => { Api.custom-delete(row.name); } }
                                     }
                                 }
                             }

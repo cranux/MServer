@@ -117,7 +117,9 @@ pub fn reload(ctx: &Ctx) {
             }
         })
         .collect();
-    app::sync(api.get_apps(), rows, |m| api.set_apps(m));
+    let (installed, available) = rows.into_iter().partition(|r| r.installed);
+    app::sync(api.get_apps(), installed, |m| api.set_apps(m));
+    app::sync(api.get_apps_available(), available, |m| api.set_apps_available(m));
 }
 
 fn set_job(ctx: &Ctx, name: &str, f: impl FnOnce(&mut Job)) {

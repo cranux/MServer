@@ -221,6 +221,9 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(api.get_pythons(), rows, |m| api.set_pythons(m));
+    let version = installed.iter().find(|p| Some(&p.key) == global.as_ref()).map(name_of);
+    let env = || api.get_envs().iter().find(|e| e.global).map(|e| e.name.to_string());
+    api.set_python_current(version.or_else(env).unwrap_or_default().into());
 
     let projects = python::projects(&ctx.paths).unwrap_or_else(|e| {
         fail(ctx, &e);

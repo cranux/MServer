@@ -174,6 +174,7 @@ pub fn show(ctx: &Ctx) {
             }
         })
         .collect();
+    let mut current = installed.iter().find(|v| **v == config.global).cloned();
     app::sync(api.get_nodes(), rows, |m| api.set_nodes(m));
 
     let found = lock(&ctx.local).clone();
@@ -200,6 +201,9 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(api.get_other_nodes(), rows, |m| api.set_other_nodes(m));
+    let other = || others.iter().find(|f| is(&config.global, &f.node_folder()));
+    current = current.or_else(|| other().map(|f| f.version.clone()));
+    api.set_node_current(current.unwrap_or_default().into());
 
     let old = api.get_projects();
     let all = choices(&installed, &others);

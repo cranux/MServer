@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Api, Dialog } from "api.slint";
-import { Icon, IconButton, Label, Button, Modal, Actions } from "widgets.slint";
+import { Icon, IconButton, Label, Button, Modal, Actions, Dot } from "widgets.slint";
 import { ServicesPage } from "services.slint";
 import { SitesPage, SiteAdd, SiteEdit } from "sites.slint";
 import { StorePage, Extensions } from "store.slint";
@@ -51,7 +51,7 @@ component NavItem inherits Rectangle {
     property <bool> current: Api.page == root.index;
     callback open;
 
-    height: 38px;
+    height: 34px;
     border-radius: Theme.radius;
     background: root.current
         ? Theme.accent.with-alpha(Theme.dark ? 0.17 : 0.085)
@@ -174,11 +174,13 @@ export component MainWindow inherits Window {
                 NavItem { index: 0; text: @tr("Services"); icon: @image-url("../assets/icons/services.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(0); } }
                 NavItem { index: 1; text: @tr("Websites"); icon: @image-url("../assets/icons/sites.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(1); } }
 
-                NavGroupLabel { text: @tr("Extend"); collapsed: Api.sidebar-collapsed; }
-                NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(2); } }
+                NavGroupLabel { text: @tr("Languages"); collapsed: Api.sidebar-collapsed; }
                 NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(7); } }
                 NavItem { index: 9; text: "Python"; icon: @image-url("../assets/icons/python.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(9); } }
                 NavItem { index: 10; text: "Java"; icon: @image-url("../assets/icons/java.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(10); } }
+
+                NavGroupLabel { text: @tr("Software"); collapsed: Api.sidebar-collapsed; }
+                NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(2); } }
                 NavItem { index: 8; text: @tr("This computer"); icon: @image-url("../assets/icons/computer.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(8); } }
                 NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(3); } }
 
@@ -189,65 +191,27 @@ export component MainWindow inherits Window {
 
                 Rectangle { vertical-stretch: 1; }
 
-                // Live stack health capsule anchored at sidebar bottom.
+                // How many servers run, on every page.
                 health := Rectangle {
-                    height: 38px;
-                    border-radius: 10px;
-                    background: health-touch.has-hover ? Theme.hover : Theme.subtle;
-                    border-width: 1px;
-                    border-color: Theme.line;
+                    height: 34px;
+                    border-radius: Theme.radius;
+                    background: health-touch.has-hover ? Theme.subtle : transparent;
                     animate background { duration: 120ms; }
                     accessible-role: button;
                     accessible-label: @tr("Services");
 
                     HorizontalLayout {
-                        padding-left: Api.sidebar-collapsed ? 0px : 10px;
+                        padding-left: Api.sidebar-collapsed ? 0px : 15px;
                         padding-right: Api.sidebar-collapsed ? 0px : 10px;
-                        spacing: 8px;
+                        spacing: Api.sidebar-collapsed ? 6px : 14px;
                         alignment: Api.sidebar-collapsed ? center : start;
-
-                        if !Api.sidebar-collapsed && Api.services.length > 0: VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                spacing: 0px;
-                                for s[i] in Api.services: HorizontalLayout {
-                                    if i < 5: HorizontalLayout {
-                                        padding-right: 4px;
-                                        Rectangle {
-                                            width: 6px;
-                                            height: 6px;
-                                            border-radius: 3px;
-                                            background: s.busy ? Theme.warn : s.running ? Theme.good : Theme.muted.with-alpha(0.32);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if Api.sidebar-collapsed || Api.services.length == 0: VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                border-radius: 4px;
-                                background: Api.running-count > 0 ? Theme.good : Theme.muted.with-alpha(0.4);
-                            }
-                        }
-                        if !Api.sidebar-collapsed: Label {
-                            text: Api.total-count == 0
-                                ? @tr("No services")
+                        Dot { running: Api.running-count > 0; }
+                        Label {
+                            text: Api.sidebar-collapsed ? Api.running-count
+                                : Api.total-count == 0 ? @tr("No services")
                                 : Api.running-count + "/" + Api.total-count + " " + @tr("Running");
-                            font-size: 13px;
-                            font-weight: 600;
-                            color: Api.running-count > 0 ? Theme.text : Theme.muted;
-                            horizontal-stretch: 1;
-                        }
-                        if Api.sidebar-collapsed && Api.total-count > 0: Text {
-                            text: Api.running-count;
-                            font-size: 12px;
-                            font-weight: 700;
-                            font-family: Theme.mono-font;
-                            color: Api.running-count > 0 ? Theme.good : Theme.muted;
-                            vertical-alignment: center;
+                            muted: true;
+                            font-size: Theme.small;
                         }
                     }
                     health-touch := TouchArea {

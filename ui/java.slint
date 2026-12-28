@@ -1,15 +1,18 @@
 import { Theme } from "theme.slint";
 import { Api } from "api.slint";
-import { Label, Button, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
-import { Title, Notice, Version, Other, Project, Releases } from "versions.slint";
+import { Label, Button, Panel, Line, Header, Tabs, Title, Empty, ScrollView } from "widgets.slint";
+import { Notice, Version, Other, Project, Projects, Releases } from "versions.slint";
 import { CondaTool } from "conda.slint";
 
 export component JavaPage inherits VerticalLayout {
     padding: Theme.s5;
     padding-right: 0px;
-    spacing: Theme.s4;
+    spacing: Theme.s3;
+    property <int> tab;
+
     Header {
         text: "Java";
+        note: Api.java-current == "" ? @tr("No global version yet") : @tr("Global: {}", Api.java-current);
         padding-right: Theme.s5;
         Button {
             primary: true;
@@ -19,15 +22,26 @@ export component JavaPage inherits VerticalLayout {
             clicked => { Api.java-releases-open(); }
         }
     }
+    VerticalLayout {
+        padding-right: Theme.s5;
+        Tabs {
+            index: root.tab;
+            picked(i) => { root.tab = i; }
+            items: [
+                { text: @tr("Versions"), count: Api.javas.length + Api.other-javas.length },
+                { text: @tr("Projects"), count: Api.java-projects.length },
+            ];
+        }
+    }
     ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            spacing: Theme.s4;
+            spacing: Theme.s3;
             padding-right: Theme.s5;
             padding-bottom: Theme.s3;
 
-            if Api.conda-missing: Notice {
+            if root.tab == 0 && Api.conda-missing: Notice {
                 text: @tr("Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba.");
                 action: @tr("Install conda");
                 busy: Api.conda-busy;
@@ -35,21 +49,22 @@ export component JavaPage inherits VerticalLayout {
                 progress: Api.conda-progress;
                 clicked => { Api.app-install("micromamba"); }
             }
-            if (Api.javas.length > 0 || Api.java-used) && !(Api.java-used && Api.prefs.env): Notice {
+            if root.tab == 0 && (Api.javas.length > 0 || Api.java-used) && !(Api.java-used && Api.prefs.env): Notice {
                 text: @tr("The commands java and javac do not follow the choices made here yet.");
                 action: @tr("Use in terminals");
                 clicked => { Api.java-terminal(); }
             }
-            if Api.java-used && Api.prefs.env && Api.java-in-front != "": Notice {
+            if root.tab == 0 && Api.java-used && Api.prefs.env && Api.java-in-front != "": Notice {
                 text: @tr("Terminals still find another Java first: {}", Api.java-in-front);
                 action: @tr("Put MServer first");
                 clicked => { Api.node-first(); }
             }
 
-            VerticalLayout {
-                spacing: 6px;
-                Title { text: @tr("Versions"); }
-                Panel {
+            if root.tab == 0: VerticalLayout {
+                spacing: Theme.s1;
+                if Api.javas.length > 0: Title { text: @tr("The selected version is used everywhere. Projects can have their own."); }
+                // Those below are enough to begin with.
+                if Api.javas.length > 0 || Api.other-javas.length == 0: Panel {
                     clip: true;
                     VerticalLayout {
                         if Api.javas.length == 0: Empty {
@@ -67,66 +82,51 @@ export component JavaPage inherits VerticalLayout {
                         }
                     }
                 }
-            }
-
-            if Api.other-javas.length > 0: VerticalLayout {
-                spacing: 6px;
-                Title { text: @tr("Java already on this computer"); }
-                Panel {
-                    clip: true;
-                    VerticalLayout {
-                        for row[i] in Api.other-javas: VerticalLayout {
-                            if i > 0: Line { }
-                            Other {
-                                data: row;
-                                make-global => { Api.java-global(row.dir); }
-                                folder => { Api.project-folder(row.dir); }
-                                uninstall => { Api.local-uninstall(row.id); }
+                if Api.other-javas.length > 0: VerticalLayout {
+                    padding-top: Api.javas.length > 0 ? Theme.s2 : 0px;
+                    spacing: Theme.s1;
+                    Title { text: @tr("Java already on this computer"); }
+                    Panel {
+                        clip: true;
+                        VerticalLayout {
+                            for row[i] in Api.other-javas: VerticalLayout {
+                                if i > 0: Line { }
+                                Other {
+                                    data: row;
+                                    make-global => { Api.java-global(row.dir); }
+                                    folder => { Api.project-folder(row.dir); }
+                                    uninstall => { Api.local-uninstall(row.id); }
+                                }
                             }
                         }
                     }
                 }
-            }
-
-            if Api.javas.length > 0 || Api.other-javas.length > 0 || Api.java-projects.length > 0: VerticalLayout {
-                spacing: 6px;
-                Title {
-                    text: @tr("Projects");
-                    VerticalLayout {
-                        alignment: center;
-                        Button { soft: true; text: @tr("Add project"); height: 28px; clicked => { Api.java-project-add(); } }
-                    }
-                }
-                Panel {
-                    clip: true;
-                    VerticalLayout {
-                        if Api.java-projects.length == 0: Empty {
-                            text: @tr("Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here.");
-                        }
-                        for row[i] in Api.java-projects: VerticalLayout {
-                            if i > 0: Line { }
-                            Project {
-                                data: row;
-                                label: @tr("Java version for {}", row.name);
-                                picked(v) => { Api.java-project-version(row.dir, v); }
-                                folder => { Api.project-folder(row.dir); }
-                                remove => { Api.java-project-remove(row.dir); }
-                            }
-                        }
-                    }
-                }
-            }
-
-            VerticalLayout {
-                spacing: 6px;
                 if Api.java-home != "": Label {
                     text: @tr("JAVA_HOME is {}. Maven, Gradle and others use that Java, and not the global version.", Api.java-home);
                     muted: true;
-                    font-size: 13px;
+                    font-size: Theme.small;
                     wrap: word-wrap;
                 }
                 if Api.conda-path != "": CondaTool { }
             }
+
+            if root.tab == 1: Projects {
+                rows: Api.java-projects;
+                enabled: Api.javas.length > 0 || Api.other-javas.length > 0;
+                empty: @tr("Add a project folder to give it a Java version of its own. Folders with a .java-version or .sdkmanrc file need no entry here.");
+                add => { Api.java-project-add(); }
+                for row[i] in Api.java-projects: VerticalLayout {
+                    if i > 0: Line { }
+                    Project {
+                        data: row;
+                        label: @tr("Java version for {}", row.name);
+                        picked(v) => { Api.java-project-version(row.dir, v); }
+                        folder => { Api.project-folder(row.dir); }
+                        remove => { Api.java-project-remove(row.dir); }
+                    }
+                }
+            }
+
         }
     }
 }

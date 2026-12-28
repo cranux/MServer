@@ -206,6 +206,8 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(api.get_other_javas(), rows, |m| api.set_other_javas(m));
+    let current = all.iter().find(|j| is_global(&j.home)).map(|j| j.version.as_str());
+    api.set_java_current(current.unwrap_or_default().into());
 
     let old = api.get_java_projects();
     let rows = config

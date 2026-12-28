@@ -1,14 +1,17 @@
 import { Theme } from "theme.slint";
 import { Api } from "api.slint";
-import { Button, Panel, Line, Header, Empty, ScrollView } from "widgets.slint";
-import { Title, Notice, Version, Other, Project, Releases } from "versions.slint";
+import { Button, Panel, Line, Header, Tabs, Title, Empty, ScrollView } from "widgets.slint";
+import { Notice, Version, Other, Project, Projects, Releases } from "versions.slint";
 
 export component NodePage inherits VerticalLayout {
     padding: Theme.s5;
     padding-right: 0px;
-    spacing: Theme.s4;
+    spacing: Theme.s3;
+    property <int> tab;
+
     Header {
         text: "Node.js";
+        note: Api.node-current == "" ? @tr("No global version yet") : @tr("Global: {}", Api.node-current);
         padding-right: Theme.s5;
         Button {
             primary: true;
@@ -17,29 +20,41 @@ export component NodePage inherits VerticalLayout {
             clicked => { Api.releases-open(); }
         }
     }
+    VerticalLayout {
+        padding-right: Theme.s5;
+        Tabs {
+            index: root.tab;
+            picked(i) => { root.tab = i; }
+            items: [
+                { text: @tr("Versions"), count: Api.nodes.length + Api.other-nodes.length },
+                { text: @tr("Projects"), count: Api.projects.length },
+            ];
+        }
+    }
     ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
             alignment: start;
-            spacing: Theme.s4;
+            spacing: Theme.s3;
             padding-right: Theme.s5;
             padding-bottom: Theme.s3;
 
-            if Api.node-used && !Api.prefs.env: Notice {
+            if root.tab == 0 && Api.node-used && !Api.prefs.env: Notice {
                 text: @tr("Terminals do not use these versions yet. MServer's bin folder has to be on your PATH.");
                 action: @tr("Use in terminals");
                 clicked => { Api.node-terminal(); }
             }
-            if Api.node-used && Api.prefs.env && Api.node-in-front != "": Notice {
+            if root.tab == 0 && Api.node-used && Api.prefs.env && Api.node-in-front != "": Notice {
                 text: @tr("Terminals still find another Node first: {}", Api.node-in-front);
                 action: @tr("Put MServer first");
                 clicked => { Api.node-first(); }
             }
 
-            VerticalLayout {
-                spacing: 6px;
-                Title { text: @tr("Versions"); }
-                Panel {
+            if root.tab == 0: VerticalLayout {
+                spacing: Theme.s1;
+                if Api.nodes.length > 0: Title { text: @tr("The selected version is used everywhere. Projects can have their own."); }
+                // Those below are enough to begin with.
+                if Api.nodes.length > 0 || Api.other-nodes.length == 0: Panel {
                     clip: true;
                     VerticalLayout {
                         if Api.nodes.length == 0: Empty {
@@ -57,55 +72,44 @@ export component NodePage inherits VerticalLayout {
                         }
                     }
                 }
-            }
-
-            if Api.other-nodes.length > 0: VerticalLayout {
-                spacing: 6px;
-                Title { text: @tr("Node.js already on this computer"); }
-                Panel {
-                    clip: true;
-                    VerticalLayout {
-                        for row[i] in Api.other-nodes: VerticalLayout {
-                            if i > 0: Line { }
-                            Other {
-                                data: row;
-                                make-global => { Api.node-global(row.dir); }
-                                folder => { Api.service-file(row.id, 0); }
-                                uninstall => { Api.local-uninstall(row.id); }
+                if Api.other-nodes.length > 0: VerticalLayout {
+                    padding-top: Api.nodes.length > 0 ? Theme.s2 : 0px;
+                    spacing: Theme.s1;
+                    Title { text: @tr("Node.js already on this computer"); }
+                    Panel {
+                        clip: true;
+                        VerticalLayout {
+                            for row[i] in Api.other-nodes: VerticalLayout {
+                                if i > 0: Line { }
+                                Other {
+                                    data: row;
+                                    make-global => { Api.node-global(row.dir); }
+                                    folder => { Api.service-file(row.id, 0); }
+                                    uninstall => { Api.local-uninstall(row.id); }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if Api.nodes.length > 0 || Api.other-nodes.length > 0 || Api.projects.length > 0: VerticalLayout {
-                spacing: 6px;
-                Title {
-                    text: @tr("Projects");
-                    VerticalLayout {
-                        alignment: center;
-                        Button { soft: true; text: @tr("Add project"); height: 28px; clicked => { Api.project-add(); } }
-                    }
-                }
-                Panel {
-                    clip: true;
-                    VerticalLayout {
-                        if Api.projects.length == 0: Empty {
-                            text: @tr("Add a project folder to give it a Node version of its own. Folders with a .nvmrc or .node-version file need no entry here.");
-                        }
-                        for row[i] in Api.projects: VerticalLayout {
-                            if i > 0: Line { }
-                            Project {
-                                data: row;
-                                label: @tr("Node version for {}", row.name);
-                                picked(v) => { Api.project-version(row.dir, v); }
-                                folder => { Api.project-folder(row.dir); }
-                                remove => { Api.project-remove(row.dir); }
-                            }
-                        }
+            if root.tab == 1: Projects {
+                rows: Api.projects;
+                enabled: Api.nodes.length > 0 || Api.other-nodes.length > 0;
+                empty: @tr("Add a project folder to give it a Node version of its own. Folders with a .nvmrc or .node-version file need no entry here.");
+                add => { Api.project-add(); }
+                for row[i] in Api.projects: VerticalLayout {
+                    if i > 0: Line { }
+                    Project {
+                        data: row;
+                        label: @tr("Node version for {}", row.name);
+                        picked(v) => { Api.project-version(row.dir, v); }
+                        folder => { Api.project-folder(row.dir); }
+                        remove => { Api.project-remove(row.dir); }
                     }
                 }
             }
+
         }
     }
 }

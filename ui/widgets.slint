@@ -71,45 +71,6 @@ export component BrandBadge inherits Rectangle {
     }
 }
 
-/// Compact semantic status pill with indicator dot.
-export component StatusPill inherits Rectangle {
-    in property <bool> running;
-    in property <bool> busy;
-    in property <string> text;
-
-    height: 26px;
-    border-radius: 13px;
-    horizontal-stretch: 0;
-    vertical-stretch: 0;
-    background: root.busy ? Theme.warn-bg : root.running ? Theme.good-bg : Theme.subtle;
-    border-width: root.running && !root.busy ? 1px : 0px;
-    border-color: Theme.good-line;
-    animate background { duration: 150ms; }
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 11px;
-        spacing: 6px;
-        alignment: center;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 6px;
-                height: 6px;
-                border-radius: 3px;
-                background: root.busy ? Theme.warn : root.running ? Theme.good : Theme.muted.with-alpha(0.5);
-            }
-        }
-        Text {
-            text: root.text;
-            font-size: 12.5px;
-            font-weight: 600;
-            color: root.busy ? Theme.warn : root.running ? Theme.good : Theme.muted;
-            vertical-alignment: center;
-        }
-    }
-}
-
 /// Monospace badge for ports, PHP versions, protocols, etc.
 export component TagPill inherits Rectangle {
     in property <string> text;
@@ -173,11 +134,9 @@ export component Button inherits Rectangle {
     border-width: keys.has-focus ? 1.5px : (root.primary || root.ghost || root.soft) ? 0px : 1px;
     border-color: keys.has-focus ? Theme.accent : Theme.line;
     background: root.primary && root.enabled
-        ? (touch.pressed
-            ? Theme.accent.darker(18%)
-            : touch.has-hover || keys.has-focus
-                ? @linear-gradient(180deg, Theme.accent.darker(4%) 0%, Theme.accent.darker(14%) 100%)
-                : @linear-gradient(180deg, Theme.accent.brighter(6%) 0%, Theme.accent.darker(6%) 100%))
+        ? (touch.pressed ? Theme.accent.darker(18%)
+            : touch.has-hover || keys.has-focus ? Theme.accent.darker(9%)
+            : Theme.accent)
         : root.primary
             ? Theme.subtle
         : root.danger && root.enabled && (touch.has-hover || touch.pressed)
@@ -187,9 +146,6 @@ export component Button inherits Rectangle {
         : root.soft
             ? (root.enabled && (touch.has-hover || touch.pressed) ? Theme.hover : Theme.subtle)
         : root.enabled && (touch.has-hover || touch.pressed) ? Theme.hover : Theme.panel;
-    drop-shadow-blur: root.primary && root.enabled ? 6px : 0px;
-    drop-shadow-offset-y: root.primary && root.enabled ? 2px : 0px;
-    drop-shadow-color: root.primary && root.enabled ? Theme.accent.with-alpha(Theme.dark ? 0.35 : 0.24) : transparent;
     animate background { duration: 120ms; }
     forward-focus: keys;
 
@@ -291,26 +247,26 @@ export component IconButton inherits Rectangle {
     }
 }
 
-/// Icon-only ghost button that opens a menu below itself (used for service Files menus).
-export component IconMenuButton inherits Rectangle {
-    in property <image> icon;
-    in property <string> label;
+/// What is needed less often, behind three dots at the end of a row. What removes something comes
+/// last, on its own.
+export component MoreButton inherits Rectangle {
+    in property <string> first;
     in property <[string]> items;
-    in property <bool> enabled: true;
-    in property <length> size: 30px;
+    in property <string> remove;
+    callback first-picked;
     callback picked(index: int);
+    callback remove-picked;
 
-    width: root.size;
-    height: root.size;
+    width: 30px;
+    height: 30px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
 
     IconButton {
         width: 100%;
         height: 100%;
-        icon: root.icon;
-        label: root.label;
-        enabled: root.enabled;
+        icon: @image-url("../assets/icons/more.svg");
+        label: @tr("More");
         clicked => { menu.show({ x: 0px, y: root.height + 2px }); }
     }
 
@@ -321,9 +277,18 @@ export component IconMenuButton inherits Rectangle {
         x: 0px;
         y: 0px;
         Menu {
+            if root.first != "": MenuItem {
+                title: root.first;
+                activated => { root.first-picked(); }
+            }
             for item[i] in root.items: MenuItem {
                 title: item;
                 activated => { root.picked(i); }
+            }
+            if root.remove != "" && root.items.length > 0: MenuSeparator { }
+            if root.remove != "": MenuItem {
+                title: root.remove;
+                activated => { root.remove-picked(); }
             }
         }
     }
@@ -719,6 +684,7 @@ export component Empty inherits VerticalLayout {
 /// Page heading with its actions on the right.
 export component Header inherits HorizontalLayout {
     in property <string> text;
+    in property <string> note;
     height: 36px;
     spacing: Theme.s2;
     Text {
@@ -727,10 +693,168 @@ export component Header inherits HorizontalLayout {
         font-size: Theme.title;
         font-weight: 700;
         vertical-alignment: center;
-        horizontal-stretch: 1;
+        horizontal-stretch: 0;
         accessible-role: AccessibleRole.text;
     }
+    Label {
+        text: root.note;
+        muted: true;
+        font-size: Theme.small;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+    }
     @children
+}
+
+export struct TabItem {
+    text: string,
+    // Shown beside the text; nothing for 0.
+    count: int,
+}
+
+/// The parts of a page, below its heading.
+export component Tabs inherits Rectangle {
+    in property <[TabItem]> items;
+    // Changed by whoever uses this, when one is picked.
+    in property <int> index;
+    callback picked(index: int);
+    height: 36px;
+    vertical-stretch: 0;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.s6;
+        for item[i] in root.items: part := Rectangle {
+            property <bool> current: i == root.index;
+            function pick() { root.picked(i); }
+            accessible-role: tab;
+            accessible-label: item.text;
+            accessible-item-selected: self.current;
+            accessible-action-default => { self.pick(); }
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: item.text;
+                    color: part.current || part-touch.has-hover ? Theme.text : Theme.muted;
+                    font-size: Theme.body;
+                    font-weight: part.current ? 600 : 500;
+                    vertical-alignment: center;
+                }
+                if item.count > 0: Text {
+                    text: item.count;
+                    color: Theme.muted;
+                    font-size: Theme.small;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: part.current || part-keys.has-focus ? Theme.accent : transparent;
+            }
+            part-keys := FocusScope {
+                focus-on-click: false;
+                key-pressed(e) => {
+                    if (e.text == " " || e.text == Key.Return) {
+                        part.pick();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            part-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { part.pick(); }
+            }
+        }
+    }
+}
+
+/// A line above a list, with what can be added to it on the right.
+export component Title inherits HorizontalLayout {
+    in property <string> text;
+    height: 28px;
+    Label { text: root.text; muted: true; font-size: Theme.small; font-weight: 500; horizontal-stretch: 1; }
+    @children
+}
+
+/// One line of a list.
+export component ListRow inherits Rectangle {
+    height: 48px;
+    background: row-touch.has-hover ? Theme.subtle.with-alpha(0.6) : transparent;
+    animate background { duration: 110ms; }
+    row-touch := TouchArea { }
+    HorizontalLayout {
+        padding-left: Theme.s4;
+        padding-right: Theme.s3;
+        spacing: Theme.s3;
+        @children
+    }
+}
+
+/// Whether a server runs.
+export component Dot inherits VerticalLayout {
+    in property <bool> running;
+    in property <bool> busy;
+    alignment: center;
+    horizontal-stretch: 0;
+    Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.busy ? Theme.warn : root.running ? Theme.good : Theme.muted.with-alpha(0.35);
+    }
+}
+
+/// One of several of which a single one counts, with its name.
+export component Pick inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback picked;
+    function pick() {
+        if (root.enabled && !root.checked) { root.picked(); }
+    }
+    horizontal-stretch: 0;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.pick(); }
+    HorizontalLayout {
+        spacing: Theme.s3;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: root.checked ? 5px : 1.5px;
+                border-color: root.checked || keys.has-focus || (root.enabled && touch.has-hover) ? Theme.accent : Theme.muted.with-alpha(0.5);
+                background: root.checked ? white : transparent;
+                opacity: root.enabled ? 1 : 0.4;
+            }
+        }
+        Label { text: root.text; font-weight: 600; horizontal-stretch: 1; min-width: 0px; }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.pick();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled && !root.checked;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { root.pick(); }
+    }
 }
 
 /// One labelled line of a form.

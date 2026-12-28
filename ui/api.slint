@@ -15,12 +15,6 @@ export struct ServiceRow {
     files: [string],
 }
 
-export struct ServicePair {
-    left: ServiceRow,
-    has-right: bool,
-    right: ServiceRow,
-}
-
 // A Node, Python or Java version that is installed, or being installed.
 export struct VersionRow {
     id: string,
@@ -239,14 +233,13 @@ export global Api {
 
     // ---- services ----
     in property <bool> loaded;
-    in property <[ServiceRow]> services;
-    in property <[ServicePair]> service-pairs;
+    in property <[ServiceRow]> running-services;
+    in property <[ServiceRow]> stopped-services;
     in property <int> running-count;
     in property <int> total-count;
     in property <bool> any-running;
     in property <bool> one-click-busy;
     in property <bool> has-localhost;
-    in property <string> localhost-port: "80";
     // The Windows service runs them, so they cannot be controlled one by one.
     in property <bool> by-windows;
     callback winservice-stop();
@@ -265,6 +258,8 @@ export global Api {
     in property <[OtherRow]> other-nodes;
     // Whether MServer decides about any Node.
     in property <bool> node-used;
+    // The version used everywhere; empty if none is.
+    in property <string> node-current;
     in property <[ReleaseRow]> releases;
     // For Python and Java too, as only one dialog is open at a time.
     in-out property <string> release-search;
@@ -289,6 +284,8 @@ export global Api {
     in property <[VersionRow]> pythons;
     // Whether `python` in MServer's folder follows the choices made here.
     in property <bool> python-used;
+    // The version or environment used everywhere; empty if none is.
+    in property <string> python-current;
     in property <string> python-in-front;
     in property <[ReleaseRow]> python-releases;
     in property <[ProjectRow]> python-projects;
@@ -342,6 +339,8 @@ export global Api {
     in property <[OtherRow]> other-javas;
     // Whether `java` in MServer's folder follows the choices made here.
     in property <bool> java-used;
+    // The version used everywhere; empty if none is.
+    in property <string> java-current;
     in property <string> java-in-front;
     // Where JAVA_HOME points to, if not to the global version.
     in property <string> java-home;
@@ -392,6 +391,8 @@ export global Api {
     // ---- software ----
     in-out property <int> store-filter: 1;
     in property <[AppRow]> apps;
+    // Those that are not installed yet.
+    in property <[AppRow]> apps-available;
     callback store-reload();
     callback app-install(name: string);
     callback app-upgrade(name: string);

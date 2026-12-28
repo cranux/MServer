@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Api, SiteRow, Dialog } from "api.slint";
 import {
-    Icon, IconButton, Label, Button, MenuButton, TagPill, Panel, Line,
+    Icon, IconButton, Label, Button, MenuButton, MoreButton, TagPill, Panel, Line,
     Header, Empty, Input, Field, Modal, Actions, Select, Switch, Segments, Editor, ScrollView
 } from "widgets.slint";
 
@@ -149,15 +149,11 @@ export component SitesPage inherits VerticalLayout {
                                             clicked => { Api.site-action(row.conf, 0); }
                                         }
                                         Button {
-                                            soft: true;
                                             height: 30px;
                                             text: @tr("Edit");
                                             clicked => { Api.site-open(row.conf); }
                                         }
-                                        MenuButton {
-                                            soft: true;
-                                            height: 30px;
-                                            text: @tr("More");
+                                        MoreButton {
                                             items: Api.site-menu;
                                             picked(i) => { Api.site-action(row.conf, i); }
                                         }

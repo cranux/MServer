@@ -231,9 +231,6 @@ msgstr "Recherche des logiciels installés…"
 msgid "Maintenance"
 msgstr "Maintenance"
 
-msgid "Make global"
-msgstr "Rendre globale"
-
 msgid "Minutes"
 msgstr "Minutes"
 
@@ -335,9 +332,6 @@ msgstr "Si un autre programme le démarre"
 
 msgid "Open"
 msgstr "Ouvrir"
-
-msgid "Open localhost"
-msgstr "Ouvrir localhost"
 
 msgid "Other domains"
 msgstr "Autres domaines"
@@ -603,9 +597,6 @@ msgstr "minutes"
 msgid "Run"
 msgstr "Exécution"
 
-msgid "Extend"
-msgstr "Extensions"
-
 msgid "Expand sidebar"
 msgstr "Déplier la barre"
 
@@ -614,15 +605,6 @@ msgstr "Replier la barre"
 
 msgid "No services"
 msgstr "Aucun service"
-
-msgid "Services running"
-msgstr "services actifs"
-
-msgid "All services stopped"
-msgstr "Tous les services sont arrêtés"
-
-msgid "Click Start all or start any service below"
-msgstr "Cliquez sur Tout démarrer ou lancez un service ci-dessous"
 
 msgid "Open in browser"
 msgstr "Ouvrir dans le navigateur"
@@ -761,3 +743,27 @@ msgstr "Connecter un agent"
 
 msgid "Copy configuration"
 msgstr "Copier la configuration"
+
+msgid "Available"
+msgstr "Disponibles"
+
+msgid "Each environment has a Python and packages of its own."
+msgstr "Chaque environnement a son Python et ses paquets."
+
+msgid "Each project can have a version of its own."
+msgstr "Chaque projet peut avoir sa propre version."
+
+msgid "Global: {}"
+msgstr "Globale : {}"
+
+msgid "Languages"
+msgstr "Langages"
+
+msgid "No global version yet"
+msgstr "Pas encore de version globale"
+
+msgid "The selected version is used everywhere. Projects can have their own."
+msgstr "La version choisie sert partout. Un projet peut avoir la sienne."
+
+msgid "uv commands"
+msgstr "Commandes uv"
