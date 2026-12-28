@@ -186,6 +186,9 @@ const PLACES: &[&str] = &[
     r"%APPDATA%\nvm\v*",
     r"%APPDATA%\fnm\node-versions\*\installation",
     r"%LOCALAPPDATA%\Volta\tools\image\node\*",
+    r"%VP_HOME%\js_runtime\node\*",
+    r"%LOCALAPPDATA%\vite-plus\data\js_runtime\node\*",
+    r"~\.vite-plus\js_runtime\node\*",
     r"%LOCALAPPDATA%\Programs\Python\Python*",
     r"%APPDATA%\uv\python\*",
     r"%ProgramFiles%\Python*",
@@ -253,6 +256,8 @@ const PLACES: &[&str] = &[
     "~/Library/Application Support/fnm/node-versions/*/installation/bin",
     "~/.local/share/fnm/node-versions/*/installation/bin",
     "~/.volta/tools/image/node/*/bin",
+    "~/.local/share/vite-plus/js_runtime/node/*/bin",
+    "~/.vite-plus/js_runtime/node/*/bin",
     "/Library/Frameworks/Python.framework/Versions/*/bin",
     "~/.pyenv/versions/*/bin",
     "~/.local/share/uv/python/*/bin",
@@ -298,10 +303,30 @@ pub(crate) fn glob(pattern: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The usual places there are on this computer.
+fn places(home: &str) -> Vec<PathBuf> {
+    let mut v = vec![];
+    for place in PLACES {
+        let place = place.replacen('~', home, 1);
+        #[cfg(windows)]
+        let places: Vec<PathBuf> = match place.strip_prefix("?:") {
+            Some(rest) => sys::fixed_drives()
+                .iter()
+                .map(|d| format!("{d}{rest}").into())
+                .collect(),
+            None => vec![sys::expand(&place).into()],
+        };
+        #[cfg(not(windows))]
+        let places = [PathBuf::from(place)];
+        v.extend(places.iter().filter(|p| p.is_absolute()).flat_map(|p| glob(p)));
+    }
+    v
+}
+
 fn folders() -> Vec<PathBuf> {
     let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
     let mut v: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
-    #[cfg(windows)]
+    // An app has fewer of them on its own PATH than a terminal, above all one opened from the Finder.
     v.extend(crate::envvar::search_path());
     // These hold stand-ins, whose real programs are found elsewhere. Apple's offer to install
     // something when they are run.
@@ -322,20 +347,7 @@ fn folders() -> Vec<PathBuf> {
                 }
             })
     });
-    for place in PLACES {
-        let place = place.replacen('~', &home, 1);
-        #[cfg(windows)]
-        let places: Vec<PathBuf> = match place.strip_prefix("?:") {
-            Some(rest) => sys::fixed_drives()
-                .iter()
-                .map(|d| format!("{d}{rest}").into())
-                .collect(),
-            None => vec![sys::expand(&place).into()],
-        };
-        #[cfg(not(windows))]
-        let places = [PathBuf::from(place)];
-        v.extend(places.iter().filter(|p| p.is_absolute()).flat_map(|p| glob(p)));
-    }
+    v.extend(places(&home));
     #[cfg(windows)]
     v.extend(registered_pythons());
     v
@@ -1475,6 +1487,34 @@ mod tests {
         assert_eq!(got, [dir.join("v18").join("bin"), dir.join("v20").join("bin")]);
         assert!(glob(&dir.join("none*")).is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn nodes_of_vite_plus() {
+        let home = std::env::temp_dir().join(format!("mserver-vite-plus-{}", std::process::id()));
+        // Its folder of old, and on a Mac the one it has now.
+        let roots: &[&str] = if cfg!(windows) {
+            &[".vite-plus"]
+        } else {
+            &[".vite-plus", ".local/share/vite-plus"]
+        };
+        let mut want = vec![];
+        for root in roots {
+            for version in ["22.24.0", "26.15.1"] {
+                let dir = home.join(root).join("js_runtime/node").join(version);
+                want.push(if cfg!(windows) { dir } else { dir.join("bin") });
+            }
+        }
+        want.iter().for_each(|d| std::fs::create_dir_all(d).unwrap());
+        // It keeps this one next to the versions.
+        std::fs::write(home.join(roots[0]).join("js_runtime/node/22.24.0.lock"), "").unwrap();
+        let got = places(&home.to_string_lossy());
+        let mut got: Vec<_> = got.into_iter().filter(|p| p.starts_with(&home)).collect();
+        got.sort();
+        want.sort();
+        std::fs::remove_dir_all(&home).unwrap();
+        let clean = |v: Vec<PathBuf>| -> Vec<PathBuf> { v.iter().map(|p| p.components().collect()).collect() };
+        assert_eq!(clean(got), clean(want));
     }
 
     #[test]

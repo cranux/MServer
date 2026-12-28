@@ -115,6 +115,18 @@ pub fn search_path() -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// The folders a new terminal searches, in order. Asks a shell, which can take a moment.
+#[cfg(not(windows))]
+pub fn search_path() -> Vec<PathBuf> {
+    search_path_of(&login_shell())
+}
+
+#[cfg(not(windows))]
+fn search_path_of(shell: &Path) -> Vec<PathBuf> {
+    let path = ask_shell(shell, "-ilc", "$PATH").unwrap_or_default();
+    std::env::split_paths(&path).filter(|p| p.is_absolute()).collect()
+}
+
 /// The folder with another program of this name that new terminals find before MServer's.
 #[cfg(windows)]
 pub fn in_front(paths: &Paths, names: &[&str]) -> Vec<Option<PathBuf>> {
@@ -559,5 +571,29 @@ mod tests {
         let second = std::time::Duration::from_secs(1);
         assert_eq!(ask_shell_timeout(sh, "-c", "$(sleep 30)", second), None);
         assert!(begun.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    /// An app opened from the Finder has only the system's own folders on its PATH.
+    #[test]
+    #[cfg(not(windows))]
+    fn folders_from_the_profile() {
+        use std::os::unix::fs::PermissionsExt;
+        let h = home("search");
+        let shell = |name: &str, script: &str| {
+            let file = h.join(name);
+            std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            file
+        };
+        // Does what is asked after a profile of its own.
+        let usual = shell(
+            "usual",
+            "echo Welcome\nPATH=\"/x/vite-plus/bin:rel:$PATH\"\neval \"$2\"",
+        );
+        let got = search_path_of(&usual);
+        let broken = search_path_of(&shell("broken", "exit 1"));
+        std::fs::remove_dir_all(&h).unwrap();
+        assert_eq!(got[..2], ["/x/vite-plus/bin", "/usr/bin"].map(PathBuf::from));
+        assert!(broken.is_empty());
     }
 }

@@ -74,7 +74,7 @@ Windows 上的 Swoole 扩展支持 PHP 8.2–8.5，更早的 PHP 没有官方的
 
 都没有时，使用电脑上原来的 Node。
 
-这些原有的 Node（官网安装包、Homebrew 等）也会列在「Node.js」页，同样可以设为全局版本或指定给项目；它们升级后，选择仍然有效。`.node-version`、`.nvmrc` 要求的版本先在 MServer 安装的里面找，没有再用它们。nvm 安装的不列出，仍由 nvm 自己切换。
+这些原有的 Node（官网安装包、Homebrew、Vite+ 等）也会列在「Node.js」页，同样可以设为全局版本或指定给项目；它们升级后，选择仍然有效。`.node-version`、`.nvmrc` 要求的版本先在 MServer 安装的里面找，没有再用它们。nvm 安装的不列出，仍由 nvm 自己切换。
 
 每个版本的全局 npm 包互相独立（自己改过 npm 的 `prefix` 时，仍然用你设置的位置）。
 
