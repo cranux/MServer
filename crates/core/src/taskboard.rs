@@ -126,6 +126,51 @@ pub fn page(paths: &Paths) -> Result<String> {
     ))
 }
 
+fn mcp_url_from(conf: Option<&serde_json::Value>) -> String {
+    let base = conf
+        .and_then(|c| c["publicUrl"].as_str())
+        .map(|s| s.trim().trim_end_matches('/'))
+        .filter(|s| !s.is_empty());
+    match base {
+        Some(url) => format!("{url}/mcp"),
+        None => format!("http://127.0.0.1:{}/mcp", port(conf)),
+    }
+}
+
+/// Where MCP clients reach TaskBoard.
+pub fn mcp_url(paths: &Paths) -> String {
+    mcp_url_from(conf(paths).as_ref())
+}
+
+/// The `mcpServers` JSON for connecting an AI agent to TaskBoard.
+pub fn mcp_config(paths: &Paths) -> Result<String> {
+    let conf = conf(paths).with_context(|| {
+        msg!(
+            "请先启动一次 TaskBoard，生成令牌后再复制",
+            "Start TaskBoard once first so it can create a token",
+            "Démarrez TaskBoard une première fois pour créer un jeton"
+        )
+    })?;
+    let token = ["mcpToken", "token"]
+        .into_iter()
+        .find_map(|k| conf[k].as_str().filter(|s| !s.is_empty()))
+        .with_context(|| {
+            msg!(
+                "config.json 里没有找到 MCP 令牌，请重启 TaskBoard 后再试",
+                "No MCP token was found in config.json; restart TaskBoard and try again",
+                "Aucun jeton MCP trouvé dans config.json ; redémarrez TaskBoard puis réessayez"
+            )
+        })?;
+    let url = mcp_url_from(Some(&conf));
+    Ok(serde_json::to_string_pretty(&serde_json::json!({
+        "mcpServers": { "taskboard": {
+            "type": "http",
+            "url": url,
+            "headers": { "Authorization": format!("Bearer {token}") },
+        } }
+    }))?)
+}
+
 /// Somebody may have chosen a token of their own.
 fn encoded(s: &str) -> String {
     s.bytes()
@@ -159,6 +204,47 @@ mod tests {
 
         std::fs::write(conf_path(&p), r#"{"token":"a&b=ü","port":"x"}"#).unwrap();
         assert_eq!(page(&p).unwrap(), "http://localhost:3777/?token=a%26b%3D%C3%BC");
+        std::fs::remove_dir_all(p.root()).unwrap();
+    }
+
+    #[test]
+    fn mcp_config_follows_its_settings() {
+        let p = place("mcp");
+        assert_eq!(mcp_url(&p), "http://127.0.0.1:3777/mcp");
+        assert!(mcp_config(&p).is_err(), "never started");
+
+        std::fs::write(
+            conf_path(&p),
+            r#"{"token":"web-tok","mcpToken":"mcp-tok","port":3999}"#,
+        )
+        .unwrap();
+        assert_eq!(mcp_url(&p), "http://127.0.0.1:3999/mcp");
+        let parsed: serde_json::Value = serde_json::from_str(&mcp_config(&p).unwrap()).unwrap();
+        assert_eq!(
+            parsed,
+            serde_json::json!({
+                "mcpServers": {
+                    "taskboard": {
+                        "type": "http",
+                        "url": "http://127.0.0.1:3999/mcp",
+                        "headers": { "Authorization": "Bearer mcp-tok" },
+                    }
+                }
+            })
+        );
+
+        std::fs::write(
+            conf_path(&p),
+            r#"{"token":"old-tok","publicUrl":" https://tb.example.com/// "}"#,
+        )
+        .unwrap();
+        assert_eq!(mcp_url(&p), "https://tb.example.com/mcp");
+        let parsed: serde_json::Value = serde_json::from_str(&mcp_config(&p).unwrap()).unwrap();
+        assert_eq!(parsed["mcpServers"]["taskboard"]["url"], "https://tb.example.com/mcp");
+        assert_eq!(
+            parsed["mcpServers"]["taskboard"]["headers"]["Authorization"],
+            "Bearer old-tok"
+        );
         std::fs::remove_dir_all(p.root()).unwrap();
     }
 

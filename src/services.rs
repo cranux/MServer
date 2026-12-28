@@ -19,6 +19,7 @@ struct Row {
     running: bool,
     busy: bool,
     has_page: bool,
+    mcp_url: String,
     files: Vec<String>,
 }
 
@@ -111,6 +112,22 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     // TaskBoard is the only one with a page of its own.
     api.on_service_page(move |_| work(&c, |ctx| sys::open(taskboard::page(&ctx.paths)?)));
+    let c = ctx.clone();
+    api.on_service_mcp(move |_| {
+        work(&c, |ctx| {
+            let text = taskboard::mcp_config(&ctx.paths)?;
+            sys::set_clipboard(&text)?;
+            app::toast(
+                ctx,
+                msg!(
+                    "已复制。粘贴到 AI 助手的 MCP 设置里，或者直接发给 AI 助手，让它自己添加",
+                    "Copied. Paste it into the agent's MCP settings, or send it to the agent to add itself",
+                    "Copié. Collez-le dans les réglages MCP de l'agent, ou envoyez-le à l'agent pour qu'il l'ajoute lui-même"
+                ),
+            );
+            Ok(())
+        });
+    });
     let c = ctx.clone();
     api.on_winservice_stop(move || {
         work(&c, |ctx| {
@@ -253,6 +270,9 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
                 running: *on,
                 busy: busy.contains(&s.name),
                 has_page: taskboard::is(s),
+                mcp_url: taskboard::is(s)
+                    .then(|| taskboard::mcp_url(&ctx.paths))
+                    .unwrap_or_default(),
                 files: std::iter::once(msg!("打开目录", "Open folder", "Ouvrir le dossier"))
                     .chain(s.files.iter().map(|f| f.0.clone()))
                     .collect(),
@@ -313,6 +333,7 @@ fn show(api: &Api, rows: Vec<Row>) {
             busy: r.busy,
             can_start: true,
             has_page: r.has_page,
+            mcp_url: r.mcp_url.into(),
             files: app::keep_strings(old.row_data(i).map(|o| o.files), r.files),
         })
         .collect();

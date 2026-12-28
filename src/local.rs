@@ -548,6 +548,7 @@ pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
                 busy: r.busy,
                 can_start: r.found.can_start(),
                 has_page: false,
+                mcp_url: Default::default(),
                 files: files(old.row_data(i).map(|o| o.files), r),
             }
         })

@@ -11,6 +11,8 @@ export struct ServiceRow {
     can-start: bool,
     // Whether it is used in the browser.
     has-page: bool,
+    // Non-empty when this service offers its own MCP endpoint.
+    mcp-url: string,
     // "Open folder", then its config and log files.
     files: [string],
 }
@@ -257,6 +259,7 @@ export global Api {
     callback open-data-dir();
     callback open-localhost();
     callback service-page(name: string);
+    callback service-mcp(name: string);
 
     // Servers that were on this computer before.
     in property <[ServiceRow]> local-services;

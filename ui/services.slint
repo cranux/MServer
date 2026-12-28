@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { Api, ServiceRow } from "api.slint";
 import { Label, Button, IconButton } from "widgets.slint";
 import {
-    Side, SideHead, SideFoot, SideList, SideTitle, Item, Detail, Hero, Note, Status, Acts, Gap, Rows, LinkRow
+    Side, SideHead, SideFoot, SideList, SideTitle, Item, Detail, Hero, Note, Status, Acts, Gap, Rows, LinkRow, ControlRow
 } from "split.slint";
 
 component Service inherits Item {
@@ -156,6 +156,18 @@ export component ServicesPage inherits HorizontalLayout {
             }
         }
         Gap { }
+        if root.current.mcp-url != "": Rows {
+            ControlRow {
+                first: true;
+                text: "MCP";
+                note: root.current.mcp-url;
+                one-line: true;
+                Button {
+                    text: @tr("Copy configuration");
+                    clicked => { Api.service-mcp(root.current.name); }
+                }
+            }
+        }
         Rows {
             for file[i] in root.current.files: LinkRow {
                 first: i == 0;

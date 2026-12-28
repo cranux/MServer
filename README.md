@@ -56,7 +56,7 @@ Windows 上的 Swoole 扩展支持 PHP 8.2–8.5，更早的 PHP 没有官方的
 
 在「软件」页安装，在「服务」页启动，然后点「打开」，会用浏览器打开看板并自动登录。它需要 Node.js 22 或更高版本：优先用全局版本，其次是 MServer 安装的最新版本，最后是电脑上原有的；都没有时，先到「Node.js」页安装一个。
 
-让编码 AI 接入时，在支持 MCP 的客户端里填 `http://127.0.0.1:3777/mcp`，请求头填 `Authorization: Bearer <mcpToken>`。`mcpToken` 在 `config.json` 里，在「服务」页选中 TaskBoard，右侧就能打开它。
+让编码 AI 接入时，在「服务」页选中 TaskBoard，点 MCP 一栏的「复制配置」即可复制标准的 `mcpServers` 配置（默认地址 `http://127.0.0.1:3777/mcp`，请求头 `Authorization: Bearer <mcpToken>`；`mcpToken` 保存在右侧可打开的 `config.json` 里）。
 
 - 任务、附件和配置都在数据目录的 `taskboard` 里，卸载时保留。备份或换电脑时复制这个目录即可。
 - 以前单独运行过 TaskBoard 的，先停掉它，把它的 `data` 目录里的内容复制到数据目录的 `taskboard`，再从 MServer 启动；token 和端口不变，浏览器和 AI 的设置都不用改。
