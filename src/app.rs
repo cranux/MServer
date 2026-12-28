@@ -266,7 +266,8 @@ pub fn fonts() -> (&'static str, &'static str) {
     if cfg!(windows) {
         ("Microsoft YaHei UI", "Consolas")
     } else {
-        ("", "SF Mono")
+        // SF Mono is only there for those who installed it.
+        ("", "Menlo")
     }
 }
 
