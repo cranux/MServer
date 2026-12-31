@@ -38,14 +38,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     api.on_java_releases_filter(move || filter(&c));
     let c = ctx.clone();
-    api.on_java_install(move |v| {
-        install(&c, v.to_string());
-        on_ui(&c, move |_, _, api| {
-            if let Some(i) = app::place(&listed(&api), &v) {
-                api.set_java_at(i);
-            }
-        });
-    });
+    api.on_java_install(move |v| install(&c, v.to_string()));
     let c = ctx.clone();
     api.on_java_cancel(move |v| crate::conda::cancel(&c, &job_name(&v)));
     let c = ctx.clone();
@@ -150,13 +143,6 @@ fn names(all: &[Java]) -> Vec<String> {
     .collect()
 }
 
-/// Every version in the list of the page.
-fn listed(api: &Api) -> app::Listed {
-    let (own, others) = (api.get_javas(), api.get_other_javas());
-    let own = own.iter().map(|v| (v.id, v.global));
-    own.chain(others.iter().map(|o| (o.dir, o.global))).collect()
-}
-
 pub fn show(ctx: &Ctx) {
     let Some(ui) = ctx.ui.upgrade() else { return };
     let api = ui.global::<Api>();
@@ -196,7 +182,6 @@ pub fn show(ctx: &Ctx) {
             .map(|v| row(v, None)),
     );
     rows.sort_by_key(|r| std::cmp::Reverse(choose::numbers(&r.version)));
-    let before = listed(&api);
     app::sync(api.get_javas(), rows, |m| api.set_javas(m));
 
     let busy = lock(&ctx.busy).clone();
@@ -221,7 +206,6 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(api.get_other_javas(), rows, |m| api.set_other_javas(m));
-    api.set_java_at(app::follow(&before, api.get_java_at(), &listed(&api)));
 
     let old = api.get_java_projects();
     let rows = config

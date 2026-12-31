@@ -3,9 +3,10 @@
 import { Theme } from "theme.slint";
 import { Api, VersionRow, OtherRow, ReleaseRow, ProjectRow, Dialog } from "api.slint";
 import {
-    Icon, Label, Button, MoreButton, TagPill, Panel, Line, Bar, Empty, Input, Modal, Select
+    Icon, Label, Button, MoreButton, TagPill, Dot, Panel, Line, Bar, Empty, Input, Modal, Select
 } from "widgets.slint";
-import { Item, Number, Note, Progress, Acts, Rows, LinkRow, RowLine } from "split.slint";
+import { Rows, LinkRow, RowLine } from "split.slint";
+import { Card, CardHead, CardButton, CardProgress } from "cards.slint";
 import { ListView } from "std-widgets.slint";
 
 /// What stands in the way of these versions, and what to do about it.
@@ -39,98 +40,114 @@ export component Notice inherits Rectangle {
     }
 }
 
-/// A version in the list.
-export component VersionItem inherits Item {
-    in property <VersionRow> data;
-    // Whether anything can be done with it.
+/// A version that can be the global one.
+export component VersionCard inherits Card {
+    in property <string> brand;
+    // Its number, or the name of an environment.
+    in property <string> name;
+    in property <string> note;
+    in property <bool> global;
     in property <bool> enabled: true;
-    on: root.data.global;
-    text: root.data.version;
-    note: root.data.busy ? root.data.status
-        : root.data.global ? @tr("Global version")
-        : root.data.tag != "" ? root.data.tag
-        : @tr("Installed");
-    good: root.data.global && !root.data.busy;
-    busy: root.data.busy;
-    progress: root.data.progress;
-    act: root.data.global || root.data.busy || !root.enabled ? "" : @tr("Make global");
-}
-
-/// One that MServer did not install.
-export component OtherItem inherits Item {
-    in property <OtherRow> data;
-    on: root.data.global;
-    text: root.data.version;
-    note: root.data.global ? @tr("Global version") : root.data.tag != "" ? root.data.tag : root.data.origin;
-    good: root.data.global;
-    act: root.data.global || root.data.busy ? "" : @tr("Make global");
-}
-
-/// A version, and what can be done with it.
-export component Version inherits Number {
-    in property <VersionRow> data;
-    in property <bool> enabled: true;
-    // Said of the global one where terminals follow it.
-    in property <string> reached;
+    in property <bool> busy;
+    // Only of what is being installed or removed.
+    in property <string> status;
+    in property <float> progress;
+    in property <bool> can-cancel;
+    // Empty if that is not to be done here.
+    in property <string> remove;
+    // Whether the ring is at this card.
+    in property <bool> near;
     callback cancel;
     callback make-global;
     callback folder;
     callback uninstall;
-    number: root.data.version;
+    label: root.name + (root.global ? ", " + @tr("Global version") : "");
 
-    if root.data.busy: Progress { text: root.data.status; value: root.data.progress; }
-    if !root.data.busy: Note {
-        text: root.data.global ? (root.reached == "" ? @tr("Global version") : root.reached)
-            : root.data.tag != "" ? root.data.tag
-            : @tr("Installed");
-    }
-    Acts {
-        if root.data.busy && root.data.can-cancel: Button { height: 36px; text: @tr("Cancel"); clicked => { root.cancel(); } }
-        if !root.data.busy && !root.data.global: Button {
-            primary: true;
-            height: 36px;
-            text: @tr("Make global");
-            enabled: root.enabled;
-            clicked => { root.make-global(); }
+    VerticalLayout {
+        padding: 13px;
+        padding-left: 14px;
+        padding-bottom: 12px;
+        alignment: space-between;
+        CardHead {
+            number: true;
+            brand: root.brand;
+            on: root.global;
+            name: root.name;
+            note: !root.busy ? root.note : root.status != "" ? root.status : @tr("Working…");
         }
-        if !root.data.busy: Button { height: 36px; text: @tr("Open folder"); clicked => { root.folder(); } }
-        if !root.data.busy && root.enabled: Button { danger: true; height: 36px; text: @tr("Uninstall"); clicked => { root.uninstall(); } }
+        if root.busy: CardProgress {
+            value: root.progress;
+            can-cancel: root.can-cancel;
+            by-tab: root.near;
+            cancel => { root.cancel(); }
+        }
+        if !root.busy: HorizontalLayout {
+            height: 30px;
+            spacing: 7px;
+            if root.global: Dot { running: true; }
+            if root.global: Label {
+                text: @tr("Global version");
+                color: Theme.good;
+                font-size: 13px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+            }
+            if !root.global: HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                CardButton {
+                    pale: true;
+                    text: @tr("Make global");
+                    icon: @image-url("../assets/icons/check.svg");
+                    enabled: root.enabled;
+                    by-tab: root.near;
+                    clicked => { root.make-global(); }
+                }
+            }
+            MoreButton {
+                items: [@tr("Open folder")];
+                remove: root.remove;
+                by-tab: root.near;
+                picked => { root.folder(); }
+                remove-picked => { root.uninstall(); }
+            }
+        }
     }
 }
 
-/// The same for one that MServer did not install.
-export component Other inherits Number {
-    in property <OtherRow> data;
-    in property <string> reached;
-    callback make-global;
-    callback folder;
-    callback uninstall;
-    number: root.data.version;
+/// One that MServer installed.
+export component OwnVersion inherits VersionCard {
+    in property <VersionRow> data;
+    name: root.data.version;
+    note: root.data.tag != "" ? root.data.tag : @tr("Installed");
+    global: root.data.global;
+    busy: root.data.busy;
+    status: root.data.status;
+    progress: root.data.progress;
+    can-cancel: root.data.can-cancel;
+    remove: root.enabled ? @tr("Uninstall") : "";
+}
 
-    Note {
-        text: root.data.global ? (root.reached == "" ? @tr("Global version") : root.reached)
-            : root.data.tag == "" || root.data.origin == "" || root.data.tag == root.data.origin ? root.data.tag + root.data.origin
-            : root.data.tag + " · " + root.data.origin;
-        visible: self.text != "";
-    }
-    Note { text: root.data.dir; font-size: 13px; wrap: no-wrap; }
-    Acts {
-        if !root.data.global: Button {
-            primary: true;
-            height: 36px;
-            text: @tr("Make global");
-            enabled: !root.data.busy;
-            clicked => { root.make-global(); }
-        }
-        Button { height: 36px; text: @tr("Open folder"); clicked => { root.folder(); } }
-        if root.data.can-remove: Button {
-            danger: true;
-            height: 36px;
-            text: @tr("Uninstall");
-            enabled: !root.data.busy;
-            clicked => { root.uninstall(); }
-        }
-    }
+/// One that MServer did not install.
+export component OtherVersion inherits VersionCard {
+    in property <OtherRow> data;
+    name: root.data.version;
+    note: root.data.tag == "" && root.data.origin == "" ? root.data.dir
+        : root.data.tag == "" || root.data.origin == "" || root.data.tag == root.data.origin ? (root.data.origin != "" ? root.data.origin : root.data.tag)
+        : root.data.tag + "  ·  " + root.data.origin;
+    global: root.data.global;
+    busy: root.data.busy;
+    // How far it is, nobody knows.
+    progress: -1;
+    remove: root.data.can-remove ? @tr("Uninstall") : "";
+}
+
+/// Sets what follows the cards off from them.
+export component Below inherits VerticalLayout {
+    padding-top: Theme.s5;
+    spacing: Theme.s4;
 }
 
 /// The program behind a page, as the last row of all.

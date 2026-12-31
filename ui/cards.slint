@@ -1,0 +1,320 @@
+// What nearly every page is made of: a title, and small cards beside each other. Nothing here knows
+// what is on them.
+
+import { Theme, Motion } from "theme.slint";
+import { Label, Button, Bar, Lamp, ScrollView } from "widgets.slint";
+
+/// What the keyboard went to, for the page to bring in sight.
+global Sight {
+    in-out property <length> y;
+    in-out property <length> height;
+    in-out property <int> asked;
+    // The part of the window the page has.
+    in-out property <length> from;
+    in-out property <length> tall: 5000px;
+    public function show(y: length, height: length) {
+        root.y = y;
+        root.height = height;
+        root.asked += 1;
+    }
+}
+
+/// Everything on a page, from top to bottom. It scrolls as a whole.
+export component Page inherits Rectangle {
+    // Told to what is on it: asking for the own width there would go round in circles.
+    out property <bool> roomy: root.width >= 780px;
+    // How high something in the middle of an otherwise empty page is.
+    out property <length> middle: max(260px, root.height - 190px);
+    property <length> head: max(14px, Theme.strip + 4px);
+
+    property <int> asked: Sight.asked;
+    changed asked => {
+        if (Sight.y - root.absolute-position.y - scroll.content-y < 180px) {
+            // The first cards come with what is above them.
+            scroll.content-y = 0px;
+        } else if (Sight.y < root.absolute-position.y + root.head) {
+            scroll.content-y = min(0px, scroll.content-y + root.absolute-position.y + root.head - Sight.y);
+        } else if (Sight.y + Sight.height > root.absolute-position.y + root.height - 16px) {
+            scroll.content-y -= Sight.y + Sight.height - root.absolute-position.y - root.height + 16px;
+        }
+    }
+
+    function measure() {
+        Sight.from = root.absolute-position.y;
+        Sight.tall = root.height;
+    }
+    init => { root.measure(); }
+    changed height => { root.measure(); }
+
+    scroll := ScrollView {
+        width: 100%;
+        height: 100%;
+        VerticalLayout {
+            padding-left: 14px;
+            padding-right: 24px;
+            padding-top: root.head;
+            padding-bottom: 16px;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+/// The name of the page, how much there is, and what can be done with all of it.
+export component PageHead inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> note;
+    height: 54px;
+    padding-bottom: 14px;
+    spacing: Theme.s2;
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: Theme.s3;
+        alignment: start;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            vertical-alignment: center;
+        }
+        if root.note != "": Label { text: root.note; muted: true; }
+    }
+    @children
+}
+
+/// A button beside the name of the page.
+export component HeadButton inherits VerticalLayout {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+    alignment: center;
+    horizontal-stretch: 0;
+    Button {
+        height: 34px;
+        text: root.text;
+        icon: root.icon;
+        primary: root.primary;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// The name of some of the cards, above them.
+export component PartHead inherits HorizontalLayout {
+    in property <string> text;
+    height: 44px;
+    padding-left: 2px;
+    padding-top: Theme.s2;
+    padding-bottom: Theme.s2;
+    Label { text: root.text; muted: true; font-size: 12.5px; font-weight: 600; horizontal-stretch: 1; }
+    @children
+}
+
+/// Cards of one size, as many beside each other as fit. All of them are one stop for the Tab key:
+/// the arrow keys move a ring, and Tab goes on to the buttons of the card that has it.
+export component Grid inherits Rectangle {
+    in property <int> count;
+    in property <length> card: 118px;
+    in property <length> least: 268px;
+    // Space or Return: the main button of the card with the ring.
+    callback act(index: int);
+    // The card the keys are at, seen or not.
+    out property <int> at;
+    // Nobody presses a button by surprise: a key does nothing but show the ring until it is there.
+    property <bool> seen;
+    property <length> gap: 12px;
+    property <int> across: max(1, floor((root.width + root.gap) / (root.least + root.gap)));
+    out property <length> wide: (root.width - (root.across - 1) * root.gap) / root.across;
+    pure public function left(i: int) -> length { mod(i, root.across) * (root.wide + root.gap) }
+    pure public function top(i: int) -> length { floor(i / root.across) * (root.card + root.gap) }
+
+    // Whether a card is within the window, or nearly. Where there may be hundreds, the others are not
+    // drawn: even beyond the edge each one costs time in every frame of scrolling. The one the keys
+    // are at stays, or it would lose them.
+    property <length> above: Sight.from - root.absolute-position.y;
+    pure public function shows(i: int) -> bool {
+        i == root.at || (root.top(i) + root.card > root.above - 200px && root.top(i) < root.above + Sight.tall + 200px)
+    }
+
+    height: max(0px, ceil(root.count / root.across) * (root.card + root.gap) - root.gap);
+    vertical-stretch: 0;
+    forward-focus: keys;
+
+    // After a click on a card the keys go on from there.
+    public function take(i: int) {
+        root.at = i;
+        keys.focus();
+    }
+
+    function show() {
+        root.seen = true;
+        Sight.show(root.absolute-position.y + root.top(root.at), root.card);
+    }
+
+    function go(to: int) {
+        if (root.seen) { root.at = to; }
+        root.show();
+    }
+
+    function down() -> int {
+        // The row below may be shorter than this one.
+        floor(root.at / root.across) < floor((root.count - 1) / root.across) ? min(root.at + root.across, root.count - 1) : root.at
+    }
+
+    // What the ring was around may be somewhere else now.
+    changed count => {
+        root.seen = false;
+        root.at = clamp(root.at, 0, max(0, root.count - 1));
+    }
+
+    keys := FocusScope {
+        enabled: root.count > 0;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow) { root.go(max(0, root.at - 1)); return accept; }
+            if (e.text == Key.RightArrow) { root.go(min(root.count - 1, root.at + 1)); return accept; }
+            if (e.text == Key.UpArrow) { root.go(root.at >= root.across ? root.at - root.across : root.at); return accept; }
+            if (e.text == Key.DownArrow) { root.go(root.down()); return accept; }
+            if (e.text == Key.Home) { root.go(0); return accept; }
+            if (e.text == Key.End) { root.go(root.count - 1); return accept; }
+            if (e.text == " " || e.text == Key.Return) {
+                if (root.seen) { root.act(root.at); } else { root.show(); }
+                return accept;
+            }
+            reject
+        }
+        focus-gained(reason) => { if (reason == FocusReason.tab-navigation) { root.show(); } }
+        focus-lost => { root.seen = false; }
+    }
+
+    @children
+
+    if root.seen && keys.has-focus: Rectangle {
+        x: root.left(root.at) - 3px;
+        y: root.top(root.at) - 3px;
+        width: root.wide + 6px;
+        height: root.card + 6px;
+        border-radius: 17px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        animate x, y { duration: 420ms; easing: Motion.settle; }
+    }
+}
+
+/// One card. Plain, whatever is on it: only its sign and its words say how it is doing.
+export component Card inherits Rectangle {
+    // For those who cannot see it.
+    in property <string> label;
+    callback touched;
+    accessible-role: groupbox;
+    accessible-label: root.label;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: area.has-hover ? Theme.line : Theme.hairline;
+    // White on white, told apart by a border and a soft shadow; in the dark a little lighter than
+    // the page.
+    background: Theme.dark ? Theme.page.mix(Theme.text, 0.955) : Theme.page;
+    drop-shadow-blur: Theme.dark ? 0px : area.has-hover ? 16px : 8px;
+    drop-shadow-offset-y: Theme.dark ? 0px : area.has-hover ? 4px : 2px;
+    drop-shadow-color: Theme.dark ? transparent : area.has-hover ? #0000001f : #0000000f;
+    animate border-color { duration: 120ms; }
+    area := TouchArea {
+        clicked => { root.touched(); }
+        @children
+    }
+}
+
+/// What a card has on top: the sign, the name, and a line about it.
+export component CardHead inherits HorizontalLayout {
+    in property <string> brand;
+    in property <bool> on;
+    in property <string> name;
+    in property <string> note;
+    in property <color> ink: Theme.muted;
+    // A version is its number, and larger than a name.
+    in property <bool> number;
+    // For more than a word or two.
+    in property <bool> wrapped;
+    spacing: 11px;
+    VerticalLayout {
+        alignment: root.wrapped ? start : center;
+        Lamp { size: 38px; brand: root.brand; on: root.on; name: root.name; }
+    }
+    VerticalLayout {
+        alignment: root.wrapped ? start : center;
+        spacing: root.number ? 0px : root.wrapped ? 2px : 1px;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        preferred-width: 0px;
+        Label {
+            text: root.name;
+            font-size: root.number ? 20px : 15px;
+            font-weight: 700;
+            letter-spacing: root.number ? -0.3px : 0px;
+        }
+        if root.note != "" && !root.wrapped: Label { text: root.note; font-size: 12.5px; color: root.ink; }
+        if root.note != "" && root.wrapped: Label {
+            text: root.note;
+            font-size: 12.5px;
+            color: root.ink;
+            wrap: word-wrap;
+            vertical-alignment: top;
+            max-height: 50px;
+        }
+    }
+}
+
+/// A button on a card. What starts, installs or opens something is `pale`; what stops it is not.
+export component CardButton inherits Button {
+    compact: true;
+    height: 30px;
+}
+
+/// How far something is, in place of the buttons.
+export component CardProgress inherits HorizontalLayout {
+    in property <float> value;
+    in property <bool> can-cancel;
+    in property <bool> by-tab: true;
+    callback cancel;
+    height: 30px;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Bar { value: root.value; }
+    }
+    if root.can-cancel: CardButton {
+        text: @tr("Cancel");
+        icon: @image-url("../assets/icons/close.svg");
+        by-tab: root.by-tab;
+        clicked => { root.cancel(); }
+    }
+}
+
+/// A page, or a part of one, with nothing on it yet.
+export component Blank inherits Rectangle {
+    in property <string> brand;
+    in property <string> text;
+    vertical-stretch: 0;
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.s4;
+        padding: Theme.s6;
+        HorizontalLayout { alignment: center; Lamp { size: 64px; brand: root.brand; } }
+        HorizontalLayout {
+            alignment: center;
+            Label {
+                max-width: 440px;
+                text: root.text;
+                muted: true;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        HorizontalLayout { alignment: center; @children }
+    }
+}

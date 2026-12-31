@@ -1,7 +1,8 @@
 import { Theme } from "theme.slint";
-import { Api, Dialog } from "api.slint";
-import { Label, Button, Input, Select, Switch, Segments, Chip } from "widgets.slint";
-import { Side, SideHead, SideList, Item, Detail, Gap, Rows, RowLine, ControlRow } from "split.slint";
+import { Api } from "api.slint";
+import { Label, Button, Input, Select, Switch, Segments, Chip, ScrollView } from "widgets.slint";
+import { PageHead } from "cards.slint";
+import { Rows, RowLine, ControlRow } from "split.slint";
 
 component Chips inherits RowLine {
     in property <bool> timer;
@@ -21,7 +22,68 @@ component Chips inherits RowLine {
     }
 }
 
-export component SettingsPage inherits HorizontalLayout {
+/// The parts of a page, of which one shows. Grey, as the sidebar beside it has what is chosen in
+/// colour.
+component Sections inherits Rectangle {
+    in property <[string]> names;
+    in-out property <int> at;
+    property <bool> by-keys;
+    width: 168px;
+    horizontal-stretch: 0;
+    forward-focus: keys;
+
+    function go(to: int) {
+        root.by-keys = true;
+        root.at = clamp(to, 0, root.names.length - 1);
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.UpArrow) { root.go(root.at - 1); return accept; }
+            if (e.text == Key.DownArrow) { root.go(root.at + 1); return accept; }
+            if (e.text == Key.Home) { root.go(0); return accept; }
+            if (e.text == Key.End) { root.go(root.names.length - 1); return accept; }
+            reject
+        }
+        focus-gained(reason) => { root.by-keys = reason == FocusReason.tab-navigation; }
+    }
+    VerticalLayout {
+        alignment: start;
+        spacing: 2px;
+        for name[i] in root.names: Rectangle {
+            property <bool> chosen: root.at == i;
+            accessible-role: list-item;
+            accessible-label: name;
+            accessible-item-selectable: true;
+            accessible-item-selected: self.chosen;
+            accessible-action-default => { root.at = i; }
+            height: 32px;
+            border-radius: Theme.radius;
+            border-width: self.chosen && root.by-keys && keys.has-focus ? 2px : 0px;
+            border-color: Theme.accent;
+            background: self.chosen ? Theme.subtle : touch.has-hover ? Theme.faint : transparent;
+            Label {
+                x: 10px;
+                width: parent.width - 20px;
+                height: 100%;
+                text: name;
+                font-size: 13.5px;
+                font-weight: 500;
+                muted: !parent.chosen;
+            }
+            touch := TouchArea {
+                clicked => {
+                    root.at = i;
+                    root.by-keys = false;
+                    keys.focus();
+                }
+            }
+        }
+    }
+}
+
+export component SettingsPage inherits VerticalLayout {
     property <int> at: 0;
     // Only Windows has the last one.
     property <[string]> sections: Api.windows ? [
@@ -30,213 +92,204 @@ export component SettingsPage inherits HorizontalLayout {
         @tr("Appearance"), @tr("Services"), @tr("Command line"), @tr("AI agents"), @tr("Files"), @tr("Maintenance")
     ];
 
-    Side {
-        SideHead { text: @tr("Settings"); }
-        list := SideList {
-            count: root.sections.length;
-            at: root.at;
-            mark-y: root.at * 38px;
-            mark-height: 38px;
-            choose(i) => { root.at = i; }
-            for section[i] in root.sections: Item {
-                text: section;
-                chosen: root.at == i;
-                clicked => { root.at = i; list.clicked(); }
-            }
-        }
-    }
-    Detail {
-        Text {
-            text: root.sections[root.at];
-            color: Theme.text;
-            font-size: 26px;
-            font-weight: 700;
-        }
-
-        if root.at == 0: Rows {
-            ControlRow {
-                first: true;
-                text: @tr("Colour");
-                note: @tr("For buttons and what is chosen");
-                for c[i] in Api.colors: Rectangle {
-                    property <bool> on: Api.prefs.color == i;
-                    width: 30px;
-                    height: 30px;
-                    border-radius: 15px;
-                    border-width: self.on || colour-keys.has-focus ? 2px : 0px;
-                    border-color: colour-keys.has-focus ? Theme.accent : Theme.text;
-                    accessible-role: radio-button;
-                    accessible-label: @tr("Colour") + " " + (i + 1);
-                    accessible-checkable: true;
-                    accessible-checked: self.on;
-                    accessible-action-default => { Api.prefs.color = i; Api.prefs-changed(); }
-                    Rectangle {
-                        width: 22px;
-                        height: 22px;
-                        border-radius: 11px;
-                        border-width: 1px;
-                        border-color: Theme.line;
-                        background: c;
-                    }
-                    colour-keys := FocusScope {
-                        focus-on-click: false;
-                        key-pressed(e) => {
-                            if (e.text == " " || e.text == Key.Return) {
-                                Api.prefs.color = i;
-                                Api.prefs-changed();
-                                return accept;
+    padding-left: 14px;
+    padding-right: 24px;
+    padding-top: max(14px, Theme.strip + 4px);
+    PageHead { text: @tr("Settings"); }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: Theme.s5;
+        Sections { names: root.sections; at <=> root.at; }
+        ScrollView {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                padding-bottom: 16px;
+                if root.at == 0: Rows {
+                    ControlRow {
+                        first: true;
+                        text: @tr("Colour");
+                        note: @tr("For buttons and what is chosen");
+                        for c[i] in Api.colors: Rectangle {
+                            property <bool> on: Api.prefs.color == i;
+                            width: 30px;
+                            height: 30px;
+                            border-radius: 15px;
+                            border-width: self.on || colour-keys.has-focus ? 2px : 0px;
+                            border-color: colour-keys.has-focus ? Theme.accent : Theme.text;
+                            accessible-role: radio-button;
+                            accessible-label: @tr("Colour") + " " + (i + 1);
+                            accessible-checkable: true;
+                            accessible-checked: self.on;
+                            accessible-action-default => { Api.prefs.color = i; Api.prefs-changed(); }
+                            Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 11px;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                background: c;
                             }
-                            reject
+                            colour-keys := FocusScope {
+                                focus-on-click: false;
+                                key-pressed(e) => {
+                                    if (e.text == " " || e.text == Key.Return) {
+                                        Api.prefs.color = i;
+                                        Api.prefs-changed();
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { Api.prefs.color = i; Api.prefs-changed(); } }
                         }
                     }
-                    TouchArea { mouse-cursor: pointer; clicked => { Api.prefs.color = i; Api.prefs-changed(); } }
+                    ControlRow {
+                        text: @tr("Theme");
+                        Segments {
+                            items: [@tr("Follow system"), @tr("Light"), @tr("Dark")];
+                            index <=> Api.prefs.theme-mode;
+                            picked => { Api.prefs-changed(); }
+                        }
+                    }
+                    ControlRow {
+                        text: @tr("Language");
+                        Select {
+                            label: @tr("Language");
+                            width: 150px;
+                            items: ["简体中文", "English", "Français"];
+                            index <=> Api.prefs.language;
+                            picked => { Api.prefs-changed(); }
+                        }
+                    }
+                }
+
+                if root.at == 1: Rows {
+                    Chips { first: true; text: @tr("Start all and Stop all act on"); }
+                    ControlRow {
+                        text: @tr("Apply changes at once");
+                        note: @tr("Reload Nginx after a website changes, restart PHP after an extension is added");
+                        Switch { label: @tr("Apply changes at once"); checked <=> Api.prefs.auto-restart; toggled => { Api.prefs-changed(); } }
+                    }
+                    ControlRow {
+                        text: @tr("Start services when MServer opens");
+                        Switch { label: @tr("Start services when MServer opens"); checked <=> Api.prefs.start-on-open; toggled => { Api.prefs-changed(); } }
+                    }
+                    ControlRow {
+                        text: @tr("Restart regularly");
+                        note: @tr("While MServer is open");
+                        Input {
+                            label: @tr("Minutes");
+                            width: 70px;
+                            horizontal-stretch: 0;
+                            enabled: Api.prefs.timer;
+                            text <=> Api.prefs.timer-minutes;
+                            edited => { Api.prefs-changed(); }
+                        }
+                        Label { text: @tr("minutes"); muted: true; }
+                        VerticalLayout { alignment: center; Switch { label: @tr("Restart regularly"); checked <=> Api.prefs.timer; toggled => { Api.prefs-changed(); } } }
+                    }
+                    if Api.prefs.timer: Chips { timer: true; }
+                }
+
+                if root.at == 2: Rows {
+                    ControlRow {
+                        first: true;
+                        text: @tr("Use php, composer, node, python and java in any terminal");
+                        note: @tr("Adds MServer's bin folder to your PATH");
+                        Switch { label: @tr("Use php, composer, node, python and java in any terminal"); checked <=> Api.prefs.env; toggled => { Api.env-changed(); } }
+                    }
+                    ControlRow {
+                        text: @tr("PHP version");
+                        Select { label: @tr("PHP version"); width: 150px; items: Api.cli-choices; index <=> Api.prefs.php; picked => { Api.env-changed(); } }
+                    }
+                    ControlRow {
+                        text: "Composer";
+                        Switch { label: "Composer"; enabled: Api.prefs.php > 0; checked <=> Api.prefs.composer; toggled => { Api.env-changed(); } }
+                    }
+                }
+
+                if root.at == 3: Rows {
+                    ControlRow {
+                        first: true;
+                        text: @tr("Let AI agents control MServer");
+                        note: @tr("Claude Code, Codex, Cursor and others can manage services, websites, software and settings through MCP; only this computer can connect");
+                        Switch { label: @tr("Let AI agents control MServer"); checked <=> Api.prefs.agent; toggled => { Api.agent-changed(); } }
+                    }
+                    if Api.prefs.agent: ControlRow {
+                        text: @tr("Connect an agent");
+                        note: Api.agent-command;
+                        one-line: true;
+                        Button { text: @tr("Copy configuration"); clicked => { Api.agent-copy(0); } }
+                    }
+                    if Api.prefs.agent: ControlRow {
+                        text: @tr("Address");
+                        note: Api.agent-problem != "" ? Api.agent-problem : Api.agent-url;
+                        Input {
+                            label: @tr("Port");
+                            width: 80px;
+                            horizontal-stretch: 0;
+                            text <=> Api.prefs.agent-port;
+                            edited => { Api.agent-changed(); }
+                        }
+                        Button { text: @tr("Copy with token"); clicked => { Api.agent-copy(1); } }
+                    }
+                    if Api.prefs.agent: ControlRow {
+                        text: @tr("Skill");
+                        note: @tr("Teaches agents how best to use MServer, also from the command line");
+                        Button { text: @tr("Add to Claude Code"); clicked => { Api.agent-skill(false); } }
+                        Button { ghost: true; text: @tr("Save to folder"); clicked => { Api.agent-skill(true); } }
+                    }
+                }
+
+                if root.at == 4: Rows {
+                    ControlRow {
+                        first: true;
+                        text: @tr("Text editor");
+                        note: Api.prefs.text-editor == "" ? @tr("MServer's own") : Api.prefs.text-editor;
+                        one-line: true;
+                        if Api.prefs.text-editor != "": Button { ghost: true; text: @tr("Default"); clicked => { Api.clear-editor(); } }
+                        Button { text: @tr("Browse"); clicked => { Api.pick-editor(); } }
+                    }
+                    ControlRow {
+                        text: @tr("Folder for new websites");
+                        note: Api.prefs.website-dir == "" ? Api.website-default : Api.prefs.website-dir;
+                        one-line: true;
+                        if Api.prefs.website-dir != "": Button { ghost: true; text: @tr("Default"); clicked => { Api.clear-website-dir(); } }
+                        Button { text: @tr("Browse"); clicked => { Api.pick-website-dir(); } }
+                    }
+                }
+
+                if root.at == 5: Rows {
+                    ControlRow {
+                        first: true;
+                        text: @tr("Reset configuration files");
+                        note: @tr("Restores the original settings of every installed program; websites and databases stay");
+                        Button { danger: true; text: @tr("Reset"); enabled: !Api.working; clicked => { Api.reset-configs(); } }
+                    }
+                    ControlRow {
+                        text: "MServer";
+                        note: @tr("Running services stay on when MServer exits");
+                        Button { text: @tr("Restart MServer"); clicked => { Api.restart-app(); } }
+                        Button { ghost: true; text: @tr("Exit"); clicked => { Api.exit-app(); } }
+                    }
+                }
+
+                if root.at == 6: Rows {
+                    ControlRow {
+                        first: true;
+                        text: Api.winservice == 2 ? @tr("Installed and running") : Api.winservice == 1 ? @tr("Installed") : @tr("Not installed");
+                        note: @tr("Starts the services above with Windows, before anyone signs in");
+                        Button { text: @tr("Windows services"); clicked => { Api.winservice-manage(); } }
+                        Button {
+                            text: Api.winservice > 0 ? @tr("Remove") : @tr("Install");
+                            danger: Api.winservice > 0;
+                            enabled: !Api.working;
+                            clicked => { Api.winservice-set(Api.winservice == 0); }
+                        }
+                    }
                 }
             }
-            ControlRow {
-                text: @tr("Theme");
-                Segments {
-                    items: [@tr("Follow system"), @tr("Light"), @tr("Dark")];
-                    index <=> Api.prefs.theme-mode;
-                    picked => { Api.prefs-changed(); }
-                }
-            }
-            ControlRow {
-                text: @tr("Language");
-                Select {
-                    label: @tr("Language");
-                    width: 150px;
-                    items: ["简体中文", "English", "Français"];
-                    index <=> Api.prefs.language;
-                    picked => { Api.prefs-changed(); }
-                }
-            }
         }
-
-        if root.at == 1: Rows {
-            Chips { first: true; text: @tr("Start all and Stop all act on"); }
-            ControlRow {
-                text: @tr("Apply changes at once");
-                note: @tr("Reload Nginx after a website changes, restart PHP after an extension is added");
-                Switch { label: @tr("Apply changes at once"); checked <=> Api.prefs.auto-restart; toggled => { Api.prefs-changed(); } }
-            }
-            ControlRow {
-                text: @tr("Start services when MServer opens");
-                Switch { label: @tr("Start services when MServer opens"); checked <=> Api.prefs.start-on-open; toggled => { Api.prefs-changed(); } }
-            }
-            ControlRow {
-                text: @tr("Restart regularly");
-                note: @tr("While MServer is open");
-                Input {
-                    label: @tr("Minutes");
-                    width: 70px;
-                    horizontal-stretch: 0;
-                    enabled: Api.prefs.timer;
-                    text <=> Api.prefs.timer-minutes;
-                    edited => { Api.prefs-changed(); }
-                }
-                Label { text: @tr("minutes"); muted: true; }
-                VerticalLayout { alignment: center; Switch { label: @tr("Restart regularly"); checked <=> Api.prefs.timer; toggled => { Api.prefs-changed(); } } }
-            }
-            if Api.prefs.timer: Chips { timer: true; }
-        }
-
-        if root.at == 2: Rows {
-            ControlRow {
-                first: true;
-                text: @tr("Use php, composer, node, python and java in any terminal");
-                note: @tr("Adds MServer's bin folder to your PATH");
-                Switch { label: @tr("Use php, composer, node, python and java in any terminal"); checked <=> Api.prefs.env; toggled => { Api.env-changed(); } }
-            }
-            ControlRow {
-                text: @tr("PHP version");
-                Select { label: @tr("PHP version"); width: 150px; items: Api.cli-choices; index <=> Api.prefs.php; picked => { Api.env-changed(); } }
-            }
-            ControlRow {
-                text: "Composer";
-                Switch { label: "Composer"; enabled: Api.prefs.php > 0; checked <=> Api.prefs.composer; toggled => { Api.env-changed(); } }
-            }
-        }
-
-        if root.at == 3: Rows {
-            ControlRow {
-                first: true;
-                text: @tr("Let AI agents control MServer");
-                note: @tr("Claude Code, Codex, Cursor and others can manage services, websites, software and settings through MCP; only this computer can connect");
-                Switch { label: @tr("Let AI agents control MServer"); checked <=> Api.prefs.agent; toggled => { Api.agent-changed(); } }
-            }
-            if Api.prefs.agent: ControlRow {
-                text: @tr("Connect an agent");
-                note: Api.agent-command;
-                one-line: true;
-                Button { text: @tr("Copy configuration"); clicked => { Api.agent-copy(0); } }
-            }
-            if Api.prefs.agent: ControlRow {
-                text: @tr("Address");
-                note: Api.agent-problem != "" ? Api.agent-problem : Api.agent-url;
-                Input {
-                    label: @tr("Port");
-                    width: 80px;
-                    horizontal-stretch: 0;
-                    text <=> Api.prefs.agent-port;
-                    edited => { Api.agent-changed(); }
-                }
-                Button { text: @tr("Copy with token"); clicked => { Api.agent-copy(1); } }
-            }
-            if Api.prefs.agent: ControlRow {
-                text: @tr("Skill");
-                note: @tr("Teaches agents how best to use MServer, also from the command line");
-                Button { text: @tr("Add to Claude Code"); clicked => { Api.agent-skill(false); } }
-                Button { ghost: true; text: @tr("Save to folder"); clicked => { Api.agent-skill(true); } }
-            }
-        }
-
-        if root.at == 4: Rows {
-            ControlRow {
-                first: true;
-                text: @tr("Text editor");
-                note: Api.prefs.text-editor == "" ? @tr("MServer's own") : Api.prefs.text-editor;
-                one-line: true;
-                if Api.prefs.text-editor != "": Button { ghost: true; text: @tr("Default"); clicked => { Api.clear-editor(); } }
-                Button { text: @tr("Browse"); clicked => { Api.pick-editor(); } }
-            }
-            ControlRow {
-                text: @tr("Folder for new websites");
-                note: Api.prefs.website-dir == "" ? Api.website-default : Api.prefs.website-dir;
-                one-line: true;
-                if Api.prefs.website-dir != "": Button { ghost: true; text: @tr("Default"); clicked => { Api.clear-website-dir(); } }
-                Button { text: @tr("Browse"); clicked => { Api.pick-website-dir(); } }
-            }
-        }
-
-        if root.at == 5: Rows {
-            ControlRow {
-                first: true;
-                text: @tr("Reset configuration files");
-                note: @tr("Restores the original settings of every installed program; websites and databases stay");
-                Button { danger: true; text: @tr("Reset"); enabled: !Api.working; clicked => { Api.reset-configs(); } }
-            }
-            ControlRow {
-                text: "MServer";
-                note: @tr("Running services stay on when MServer exits");
-                Button { text: @tr("Restart MServer"); clicked => { Api.restart-app(); } }
-                Button { ghost: true; text: @tr("Exit"); clicked => { Api.exit-app(); } }
-            }
-        }
-
-        if root.at == 6: Rows {
-            ControlRow {
-                first: true;
-                text: Api.winservice == 2 ? @tr("Installed and running") : Api.winservice == 1 ? @tr("Installed") : @tr("Not installed");
-                note: @tr("Starts the services above with Windows, before anyone signs in");
-                Button { text: @tr("Windows services"); clicked => { Api.winservice-manage(); } }
-                Button {
-                    text: Api.winservice > 0 ? @tr("Remove") : @tr("Install");
-                    danger: Api.winservice > 0;
-                    enabled: !Api.working;
-                    clicked => { Api.winservice-set(Api.winservice == 0); }
-                }
-            }
-        }
-        Gap { }
     }
 }

@@ -170,3 +170,29 @@ fn ports(ctx: &Ctx) {
         .collect();
     app::sync(api.get_ports(), rows, |m| api.set_ports(m));
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::frame::tests::{click, window, Said};
+    use crate::{Api, Dialog};
+    use slint::ComponentHandle;
+
+    #[test]
+    fn every_row_has_its_button() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        api.set_page(4);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_hosts_open(move || s.say("hosts".into()));
+        let s = said.clone();
+        api.on_mysql_open(move || s.say("mysql".into()));
+        let s = said.clone();
+        api.on_ports_reload(move || s.say("ports".into()));
+        for row in 0..3 {
+            click(&win, 960.0, 104.0 + 72.0 * row as f32);
+        }
+        assert_eq!(said.take(), ["hosts", "mysql", "ports"]);
+        assert_eq!(api.get_dialog(), Dialog::Ports);
+    }
+}

@@ -102,8 +102,6 @@ export struct LocalGroup {
     // How many can be upgraded; empty if none.
     upgrades: string,
     folded: bool,
-    // Where its rows begin among all of them.
-    first: int,
     rows: [LocalRow],
 }
 
@@ -210,7 +208,7 @@ export struct Prefs {
 // How far an update of MServer itself is.
 export enum UpdateStage { unknown, checking, latest, found, downloading, ready, installing }
 
-export enum Dialog { none, site-add, site-edit, hosts, mysql, ports, custom, extensions, releases, python-releases, java-releases, env }
+export enum Dialog { none, site-add, site-edit, hosts, mysql, ports, custom, extensions, releases, python-releases, java-releases, env, uv-commands }
 
 export global Api {
     in property <bool> windows: true;
@@ -240,9 +238,6 @@ export global Api {
     // ---- services ----
     in property <bool> loaded;
     in property <[ServiceRow]> services;
-    // What each page shows beside its list: a place in the list, over all of its parts. Negative
-    // while there was nothing to choose from.
-    in-out property <int> service-at: -1;
     in property <int> running-count;
     in property <int> total-count;
     // Of those that "Start all" and "Stop all" act on.
@@ -267,7 +262,6 @@ export global Api {
     // ---- Node ----
     in property <[VersionRow]> nodes;
     in property <[OtherRow]> other-nodes;
-    in-out property <int> node-at: -1;
     // Whether MServer decides about any Node.
     in property <bool> node-used;
     in property <[ReleaseRow]> releases;
@@ -292,8 +286,6 @@ export global Api {
 
     // ---- Python ----
     in property <[VersionRow]> pythons;
-    // Goes on with the environments.
-    in-out property <int> python-at: -1;
     // Whether `python` in MServer's folder follows the choices made here.
     in property <bool> python-used;
     in property <string> python-in-front;
@@ -347,7 +339,6 @@ export global Api {
     // ---- Java ----
     in property <[VersionRow]> javas;
     in property <[OtherRow]> other-javas;
-    in-out property <int> java-at: -1;
     // Whether `java` in MServer's folder follows the choices made here.
     in property <bool> java-used;
     in property <string> java-in-front;
@@ -372,16 +363,7 @@ export global Api {
     in property <bool> checking-updates;
     in property <[LocalGroup]> local-groups;
     // Over all groups, folded ones too.
-    in property <int> local-at: -1;
     in property <int> local-count;
-    in property <LocalRow> local-current;
-    // Its group is folded.
-    in property <bool> local-hidden;
-    // How many rows and titles are above it.
-    in property <int> local-above;
-    in property <int> local-titles;
-    // Goes on to the next one in sight if that one is not.
-    callback local-choose(index: int);
     callback local-fold(id: string);
     callback local-scan();
     callback local-updates();
@@ -390,7 +372,6 @@ export global Api {
 
     // ---- websites ----
     in property <[SiteRow]> sites;
-    in-out property <int> site-at: -1;
     in property <int> site-total;
     in property <[string]> php-choices;
     in property <[string]> rewrite-names;
@@ -413,7 +394,6 @@ export global Api {
     in property <[AppRow]> apps-servers;
     in property <[AppRow]> apps-php;
     in property <[AppRow]> apps-tools;
-    in-out property <int> app-at;
     callback app-install(name: string);
     callback app-upgrade(name: string);
     callback app-cancel(name: string);
@@ -431,7 +411,6 @@ export global Api {
 
     // ---- custom ----
     in property <[CustomRow]> customs;
-    in-out property <int> custom-at: -1;
     in-out property <CustomForm> custom;
     callback custom-new();
     callback custom-edit(name: string);

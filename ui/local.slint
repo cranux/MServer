@@ -1,9 +1,8 @@
 import { Theme } from "theme.slint";
 import { Api, LocalGroup, LocalRow } from "api.slint";
-import { Icon, Label, Button } from "widgets.slint";
-import {
-    Side, SideHead, SideFoot, SideList, Item, Detail, Hero, Note, Status, Acts, Gap, Rows, LinkRow
-} from "split.slint";
+import { Icon, Label, Lamp, MoreButton } from "widgets.slint";
+import { Page, PageHead, HeadButton, Grid, Card, CardButton, Blank } from "cards.slint";
+import { ServiceCard } from "services.slint";
 
 global LocalBrand {
     pure public function of(name: string) -> string {
@@ -28,25 +27,21 @@ component GroupTitle inherits Rectangle {
     accessible-expandable: true;
     accessible-expanded: !root.data.folded;
     accessible-action-default => { Api.local-fold(root.data.id); }
-    height: 38px;
+    height: 44px;
     Rectangle {
-        x: 8px;
-        y: 4px;
-        width: parent.width - 16px;
-        height: parent.height - 6px;
+        x: -6px;
+        y: 8px;
+        width: title.preferred-width;
+        height: parent.height - 16px;
         border-radius: Theme.radius;
         border-width: keys.has-focus ? 2px : 0px;
         border-color: Theme.accent;
         background: touch.has-hover ? Theme.faint : transparent;
         animate background { duration: 110ms; }
-        HorizontalLayout {
-            padding-left: 10px;
+        title := HorizontalLayout {
+            padding-left: 8px;
             padding-right: 10px;
-            spacing: 6px;
-            // A long title gives way, the numbers do not.
-            Label { text: root.data.title; muted: true; font-size: 12px; font-weight: 600; horizontal-stretch: 0; }
-            Label { text: root.data.rows.length; muted: true; font-size: 12px; min-width: self.preferred-width; horizontal-stretch: 1; }
-            Label { text: root.data.upgrades; color: Theme.text; font-size: 12px; font-weight: 600; min-width: self.preferred-width; horizontal-stretch: 0; }
+            spacing: 7px;
             VerticalLayout {
                 alignment: center;
                 Icon {
@@ -56,6 +51,9 @@ component GroupTitle inherits Rectangle {
                     tint: Theme.muted;
                 }
             }
+            Label { text: root.data.title; muted: true; font-size: 12.5px; font-weight: 600; }
+            Label { text: root.data.rows.length; muted: true; font-size: 12.5px; }
+            if root.data.upgrades != "": Label { text: root.data.upgrades; color: Theme.accent; font-size: 12.5px; font-weight: 600; }
         }
     }
     keys := FocusScope {
@@ -74,143 +72,161 @@ component GroupTitle inherits Rectangle {
     }
 }
 
-component Program inherits Item {
+/// A program has less to it than a server, and there are many more of them.
+component ProgramCard inherits Card {
     in property <LocalRow> data;
-    brand: LocalBrand.of(root.data.name);
-    // Only servers can be off.
-    on: root.data.running || !root.data.server;
-    text: root.data.name;
-    note: root.data.busy ? (root.data.status != "" ? root.data.status : @tr("Working…"))
-        : root.data.server ? (root.data.running ? @tr("Running") : @tr("Stopped"))
-        : root.data.latest != "" ? @tr("Upgrade to {}", root.data.latest)
-        : root.data.version != "" ? root.data.version : root.data.detail;
-    good: root.data.running && !root.data.busy;
-    value: root.data.server ? root.data.port : "";
-    act: !root.data.server || root.data.busy || !(root.data.running || root.data.can-start) ? ""
-        : root.data.running ? @tr("Stop") : @tr("Start");
-    acted => { Api.service(root.data.id, root.data.running ? "stop" : "start"); }
-}
-
-component ProgramDetail inherits Detail {
-    in property <LocalRow> data;
-    brand: LocalBrand.of(root.data.name);
-    lit: root.data.running || !root.data.server;
-    Hero {
-        brand: root.brand;
-        on: root.lit;
-        name: root.data.name;
-        if root.data.server: Status {
-            running: root.data.running;
-            busy: root.data.busy;
-            text: root.data.busy ? (root.data.status != "" ? root.data.status : @tr("Working…"))
-                : root.data.running ? @tr("Running") : @tr("Stopped");
-            address: root.data.port == "" ? "" : "localhost:" + root.data.port;
+    // Whether the ring is at this card.
+    in property <bool> near;
+    label: root.data.name + " " + root.data.version;
+    border-radius: 12px;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 11px;
+        VerticalLayout {
+            alignment: center;
+            Lamp { brand: LocalBrand.of(root.data.name); name: root.data.name; on: true; }
         }
-        if !root.data.server && root.data.busy: Note { text: root.data.status != "" ? root.data.status : @tr("Working…"); }
-        if root.data.version != "" || root.data.origin != "": Note {
-            text: root.data.version == "" || root.data.origin == "" ? root.data.version + root.data.origin
-                : root.data.version + "  ·  " + root.data.origin;
-        }
-        Note { text: root.data.detail; font-size: 13px; }
-        if root.data.server || root.data.latest != "": Acts {
-            if root.data.server && !root.data.running: Button {
-                primary: root.data.can-start;
-                height: 36px;
-                text: @tr("Start");
-                enabled: !root.data.busy && root.data.can-start;
-                clicked => { Api.service(root.data.id, "start"); }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: start;
+                // Its name keeps its room longer than its version does.
+                Label { text: root.data.name; font-weight: 600; min-width: min(self.preferred-width, 90px); }
+                Label { text: root.data.version; mono: true; muted: true; font-size: 12.5px; min-width: 0px; }
             }
-            if root.data.latest != "": Button {
-                primary: !root.data.server || root.data.running || !root.data.can-start;
-                height: 36px;
-                text: @tr("Upgrade to {}", root.data.latest);
-                enabled: !root.data.busy;
-                clicked => { Api.local-upgrade(root.data.id); }
-            }
-            if root.data.server && root.data.running: Button {
-                height: 36px;
-                text: @tr("Stop");
-                enabled: !root.data.busy;
-                clicked => { Api.service(root.data.id, "stop"); }
-            }
-            if root.data.server && root.data.running && root.data.can-start: Button {
-                height: 36px;
-                text: @tr("Restart");
-                enabled: !root.data.busy;
-                clicked => { Api.service(root.data.id, "restart"); }
+            Label {
+                text: !root.data.busy ? root.data.detail : root.data.status != "" ? root.data.status : @tr("Working…");
+                color: root.data.busy ? Theme.warn : Theme.muted;
+                font-size: 12.5px;
             }
         }
-    }
-    Gap { }
-    Rows {
-        for file[i] in root.data.files: LinkRow {
-            first: i == 0;
-            text: file;
-            icon: i == 0 ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/settings.svg");
-            note: i == 0 ? "" : @tr("Configuration");
-            clicked => { Api.service-file(root.data.id, i); }
-        }
-        LinkRow {
-            first: root.data.files.length == 0;
-            danger: true;
-            icon: @image-url("../assets/icons/close.svg");
-            text: @tr("Uninstall");
-            enabled: !root.data.busy;
-            clicked => { Api.local-uninstall(root.data.id); }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 2px;
+                if root.data.latest != "": CardButton {
+                    pale: true;
+                    text: root.data.latest;
+                    accessible-label: @tr("Upgrade to {}", root.data.latest);
+                    icon: @image-url("../assets/icons/store.svg");
+                    enabled: !root.data.busy;
+                    by-tab: root.near;
+                    clicked => { Api.local-upgrade(root.data.id); }
+                }
+                MoreButton {
+                    items: root.data.files;
+                    remove: root.data.busy ? "" : @tr("Uninstall");
+                    by-tab: root.near;
+                    picked(i) => { Api.service-file(root.data.id, i); }
+                    remove-picked => { Api.local-uninstall(root.data.id); }
+                }
+            }
         }
     }
 }
 
-export component LocalPage inherits HorizontalLayout {
-    property <int> at: Api.local-at;
+/// The same card as on the page for services, and what this page can do with a server as well.
+component ServerCard inherits Rectangle {
+    in property <LocalRow> program;
+    in property <bool> near;
+    callback touched;
+    ServiceCard {
+        width: 100%;
+        height: 100%;
+        found: true;
+        near: root.near;
+        data: {
+            name: root.program.id,
+            label: root.program.name,
+            subtitle: root.program.origin == "" || root.program.version == "" ? root.program.origin + root.program.version
+                : root.program.origin + "  ·  " + root.program.version,
+            brand: LocalBrand.of(root.program.name),
+            port: root.program.port,
+            running: root.program.running,
+            busy: root.program.busy,
+            can-start: root.program.can-start,
+            files: root.program.files,
+        };
+        status: root.program.status;
+        latest: root.program.latest;
+        removable: true;
+        touched => { root.touched(); }
+        upgrade => { Api.local-upgrade(root.program.id); }
+        uninstall => { Api.local-uninstall(root.program.id); }
+    }
+}
 
-    Side {
-        SideHead { text: @tr("This computer"); note: Api.local-count == 0 ? "" : Api.local-count; }
-        list := SideList {
-            count: Api.local-count;
-            at: root.at;
-            mark-y: Api.local-above * 52px + Api.local-titles * 38px;
-            hidden: Api.local-hidden;
-            choose(i) => { Api.local-choose(i); }
-            act => {
-                if (Api.local-current.server && !Api.local-current.busy && (Api.local-current.running || Api.local-current.can-start)) {
-                    Api.service(Api.local-current.id, Api.local-current.running ? "stop" : "start");
-                }
-            }
-            for group in Api.local-groups: VerticalLayout {
-                GroupTitle { data: group; }
-                if !group.folded: VerticalLayout {
-                    for row[i] in group.rows: Program {
-                        data: row;
-                        chosen: root.at == group.first + i;
-                        clicked => { Api.local-choose(group.first + i); list.clicked(); }
-                    }
-                }
+// A component of its own: within the page, the compiler of Slint 1.19 gives up on what it works out
+// from the rows.
+component Group inherits VerticalLayout {
+    in property <LocalGroup> data;
+    property <bool> servers: root.data.rows.length > 0 && root.data.rows[0].server;
+    GroupTitle { data: root.data; }
+    if !root.data.folded && root.servers: runs := Grid {
+        count: root.data.rows.length;
+        act(i) => {
+            if (!root.data.rows[i].busy && (root.data.rows[i].running || root.data.rows[i].can-start)) {
+                Api.service(root.data.rows[i].id, root.data.rows[i].running ? "stop" : "start");
             }
         }
-        SideFoot {
-            if Api.homebrew: Button {
-                horizontal-stretch: 1;
-                height: 36px;
-                text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
-                enabled: !Api.checking-updates && !Api.scanning;
-                clicked => { Api.local-updates(); }
-            }
-            Button {
-                horizontal-stretch: 1;
-                height: 36px;
-                text: Api.scanning ? @tr("Scanning…") : @tr("Scan again");
-                enabled: !Api.scanning;
-                clicked => { Api.local-scan(); }
-            }
+        for row[i] in root.data.rows: ServerCard {
+            x: runs.left(i);
+            y: runs.top(i);
+            width: runs.wide;
+            height: runs.card;
+            program: row;
+            near: runs.at == i;
+            touched => { runs.take(i); }
         }
     }
-    if Api.local-count == 0: Detail {
-        Hero {
-            brand: "computer";
-            name: @tr("This computer");
-            Note { text: Api.scanning ? @tr("Looking for installed software…") : @tr("Nothing found."); }
+    if !root.data.folded && !root.servers: rest := Grid {
+        least: 316px;
+        card: 64px;
+        count: root.data.rows.length;
+        act(i) => {
+            if (!root.data.rows[i].busy && root.data.rows[i].latest != "") { Api.local-upgrade(root.data.rows[i].id); }
+        }
+        for row[i] in root.data.rows: ProgramCard {
+            x: rest.left(i);
+            y: rest.top(i);
+            width: rest.wide;
+            height: rest.card;
+            data: row;
+            near: rest.at == i;
+            visible: rest.shows(i);
+            touched => { rest.take(i); }
         }
     }
-    if Api.local-count > 0: ProgramDetail { data: Api.local-current; }
+}
+
+export component LocalPage inherits Page {
+    PageHead {
+        // The title of the first group follows at once.
+        height: 44px;
+        padding-bottom: 4px;
+        text: @tr("This computer");
+        note: Api.local-count == 0 ? "" : Api.local-count;
+        if Api.homebrew: HeadButton {
+            text: Api.checking-updates ? @tr("Checking…") : @tr("Check for updates");
+            enabled: !Api.checking-updates && !Api.scanning;
+            clicked => { Api.local-updates(); }
+        }
+        HeadButton {
+            text: Api.scanning ? @tr("Scanning…") : @tr("Scan again");
+            enabled: !Api.scanning;
+            clicked => { Api.local-scan(); }
+        }
+    }
+    if Api.local-count == 0: Blank {
+        height: root.middle;
+        brand: "computer";
+        text: Api.scanning ? @tr("Looking for installed software…") : @tr("Nothing found.");
+    }
+    for group in Api.local-groups: Group { data: group; }
 }

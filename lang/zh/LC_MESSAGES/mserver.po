@@ -78,9 +78,6 @@ msgstr "命令行"
 msgid "Config file"
 msgstr "配置文件"
 
-msgid "Configuration"
-msgstr "配置"
-
 msgid "Control program"
 msgstr "控制程序"
 
@@ -168,9 +165,6 @@ msgstr "从 GitHub 的发布页获取"
 msgid "Global version"
 msgstr "全局版本"
 
-msgid "Global version. The command {} in terminals is this one."
-msgstr "全局版本，终端里的 {} 就是它"
-
 msgid "HTTPS port"
 msgstr "HTTPS 端口"
 
@@ -219,9 +213,6 @@ msgstr "把这个文件里列出的依赖装进 .venv"
 msgid "Keeps the project on one version, in its .python-version file; requires-python has to allow it"
 msgstr "给项目固定 Python 版本，写入 .python-version；必须符合 requires-python"
 
-msgid "Kind"
-msgstr "类型"
-
 msgid "Language"
 msgstr "语言"
 
@@ -233,9 +224,6 @@ msgstr "第 {} 行"
 
 msgid "Loading…"
 msgstr "正在加载…"
-
-msgid "Log"
-msgstr "日志"
 
 msgid "Looking for installed software…"
 msgstr "正在查找已安装的软件…"
@@ -314,9 +302,6 @@ msgstr "粘贴"
 
 msgid "Previous"
 msgstr "上一个"
-
-msgid "Program and data"
-msgstr "程序和数据"
 
 msgid "Programs"
 msgstr "程序"
@@ -633,12 +618,6 @@ msgstr "展开侧栏"
 msgid "Collapse sidebar"
 msgstr "收起侧栏"
 
-msgid "No services"
-msgstr "暂无服务"
-
-msgid "Open in browser"
-msgstr "打开网址"
-
 msgid "Wrap lines"
 msgstr "自动换行"
 
@@ -764,3 +743,18 @@ msgstr "语言"
 
 msgid "uv commands"
 msgstr "uv 命令"
+
+msgid "Services running"
+msgstr "服务运行中"
+
+msgid "All services stopped"
+msgstr "服务均已停止"
+
+msgid "Click Start all or start any service below"
+msgstr "点击「一键启动」或单独启动下方服务"
+
+msgid "Copy MCP configuration"
+msgstr "复制 MCP 配置"
+
+msgid "Process ID"
+msgstr "进程号"

@@ -119,12 +119,7 @@ pub fn show(ctx: &Ctx) {
             }
         })
         .collect();
-    let (before, at) = (crate::python::listed(&api), api.get_python_at());
     app::sync(api.get_envs(), rows, |m| api.set_envs(m));
-    // The versions come first; they may not be known yet.
-    if at >= 0 || lock(&ctx.python).looked {
-        api.set_python_at(app::follow(&before, at, &crate::python::listed(&api)));
-    }
 }
 
 /// Looks for conda and its environments, which may have changed in a terminal, and then shows
@@ -248,8 +243,7 @@ fn create(ctx: &Ctx) {
         return fail(ctx, &e);
     }
     api.set_dialog(Dialog::None);
-    create_env(ctx, name.clone(), version);
-    crate::python::choose_row(ctx, name);
+    create_env(ctx, name, version);
 }
 
 /// Makes an environment with this version of Python, and pip.

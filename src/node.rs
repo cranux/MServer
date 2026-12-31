@@ -25,14 +25,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     let c = ctx.clone();
     api.on_releases_filter(move || filter(&c));
     let c = ctx.clone();
-    api.on_node_install(move |v| {
-        install(&c, v.to_string());
-        on_ui(&c, move |_, _, api| {
-            if let Some(i) = app::place(&listed(&api), &v) {
-                api.set_node_at(i);
-            }
-        });
-    });
+    api.on_node_install(move |v| install(&c, v.to_string()));
     let c = ctx.clone();
     api.on_node_cancel(move |v| {
         if let Some(j) = lock(&c.jobs).get(&job_name(&v)) {
@@ -152,13 +145,6 @@ fn choices(installed: &[String], others: &[&Found]) -> Vec<(String, String)> {
     own.chain(others).collect()
 }
 
-/// Every version in the list of the page.
-fn listed(api: &Api) -> app::Listed {
-    let (own, others) = (api.get_nodes(), api.get_other_nodes());
-    let own = own.iter().map(|v| (v.id, v.global));
-    own.chain(others.iter().map(|o| (o.dir, o.global))).collect()
-}
-
 pub fn show(ctx: &Ctx) {
     let Some(ui) = ctx.ui.upgrade() else { return };
     let api = ui.global::<Api>();
@@ -188,7 +174,6 @@ pub fn show(ctx: &Ctx) {
             }
         })
         .collect();
-    let before = listed(&api);
     app::sync(api.get_nodes(), rows, |m| api.set_nodes(m));
 
     let found = lock(&ctx.local).clone();
@@ -215,7 +200,6 @@ pub fn show(ctx: &Ctx) {
         })
         .collect();
     app::sync(api.get_other_nodes(), rows, |m| api.set_other_nodes(m));
-    api.set_node_at(app::follow(&before, api.get_node_at(), &listed(&api)));
 
     let old = api.get_projects();
     let all = choices(&installed, &others);
@@ -474,4 +458,124 @@ pub fn terminal_enabled(ctx: &Ctx) {
             "Les nouveaux terminaux utilisent ces réglages"
         ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::frame::tests::{choose, press, ring, rows, tab, window, Said};
+    use crate::{Api, EnvRow, OtherRow, VersionRow};
+    use slint::platform::Key;
+    use slint::ComponentHandle;
+
+    fn version(id: &str, global: bool) -> VersionRow {
+        VersionRow {
+            id: id.into(),
+            version: id.into(),
+            global,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_card_makes_its_version_the_global_one() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        api.set_nodes(rows([version("22", true), version("20", false)]));
+        let found = OtherRow {
+            id: "brew:node".into(),
+            dir: "/opt/node".into(),
+            can_remove: true,
+            ..Default::default()
+        };
+        api.set_other_nodes(rows([found]));
+        api.set_page(super::PAGE);
+        let said = Said::default();
+        macro_rules! hear {
+            ($($on:ident $what:literal),*) => {$(
+                let s = said.clone();
+                api.$on(move |id| s.say(format!("{} {id}", $what)));
+            )*};
+        }
+        hear!(on_node_global "global", on_node_folder "folder of", on_node_uninstall "uninstall", on_local_uninstall "remove");
+        let s = said.clone();
+        api.on_service_file(move |id, i| s.say(format!("file {i} of {id}")));
+
+        ring(&win);
+        press(&win, " ");
+        assert!(said.take().is_empty(), "it is already");
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert_eq!(said.take(), ["global 20"]);
+        // "Make global", then "More".
+        tab(&win, 2);
+        choose(&win, 1);
+        press(&win, " ");
+        choose(&win, 2);
+        assert_eq!(said.take(), ["folder of 20", "uninstall 20"]);
+
+        // One that MServer did not install.
+        press(&win, Key::Tab);
+        press(&win, " ");
+        assert_eq!(said.take(), ["global /opt/node"]);
+        tab(&win, 2);
+        choose(&win, 1);
+        press(&win, " ");
+        choose(&win, 2);
+        assert_eq!(said.take(), ["file 0 of brew:node", "remove brew:node"]);
+    }
+
+    #[test]
+    fn python_needs_uv_and_environments_need_conda() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        api.set_pythons(rows([version("3.12", false)]));
+        let env = EnvRow {
+            name: "lab".into(),
+            dir: "/envs/lab".into(),
+            can_remove: true,
+            ..Default::default()
+        };
+        api.set_envs(rows([env]));
+        api.set_page(crate::python::PAGE);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_python_global(move |id| s.say(format!("global {id}")));
+        let s = said.clone();
+        api.on_env_global(move |dir| s.say(format!("global {dir}")));
+        let s = said.clone();
+        api.on_env_remove(move |dir| s.say(format!("delete {dir}")));
+
+        ring(&win);
+        press(&win, " ");
+        assert!(said.take().is_empty());
+        api.set_uv_path("/bin/uv".into());
+        api.set_conda_path("/bin/conda".into());
+        slint::platform::update_timers_and_animations();
+        press(&win, " ");
+        assert_eq!(said.take(), ["global 3.12"]);
+        // Past its two buttons and "New environment".
+        for _ in 0..4 {
+            press(&win, Key::Tab);
+        }
+        press(&win, " ");
+        assert_eq!(said.take(), ["global /envs/lab"]);
+        tab(&win, 2);
+        choose(&win, 2);
+        assert_eq!(said.take(), ["delete /envs/lab"]);
+    }
+
+    #[test]
+    fn java_has_the_same_cards() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        api.set_javas(rows([version("21", true), version("17", false)]));
+        api.set_page(crate::java::PAGE);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_java_global(move |id| s.say(format!("global {id}")));
+        ring(&win);
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert_eq!(said.take(), ["global 17"]);
+    }
 }

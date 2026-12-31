@@ -1,85 +1,68 @@
-import { Api, VersionRow, OtherRow } from "api.slint";
-import { Label, Button, IconButton } from "widgets.slint";
-import { Side, SideHead, SideList, SideTitle, Detail, Hero, Note, Acts, Gap, Rows } from "split.slint";
-import { Notice, VersionItem, OtherItem, Version, Other, Projects, Releases } from "versions.slint";
+import { Api } from "api.slint";
+import { Label, Button } from "widgets.slint";
+import { Page, PageHead, HeadButton, PartHead, Grid, Blank } from "cards.slint";
+import { Rows } from "split.slint";
+import { Notice, OwnVersion, OtherVersion, Below, Projects, Releases } from "versions.slint";
 import { CondaTool } from "conda.slint";
 
-export component JavaPage inherits HorizontalLayout {
-    property <int> own: Api.javas.length;
+export component JavaPage inherits Page {
+    property <int> count: Api.javas.length + Api.other-javas.length;
     // Conda is asked once, which takes a moment.
     property <bool> looking: Api.conda-path == "" && !Api.conda-missing;
-    property <int> count: root.own + Api.other-javas.length;
-    property <int> at: Api.java-at;
-    property <bool> other: root.at >= root.own;
-    property <VersionRow> version: Api.javas[root.at];
-    property <OtherRow> found: Api.other-javas[root.at - root.own];
-    property <bool> global: root.other ? root.found.global : root.version.global;
-    property <string> reached: Api.java-used && Api.prefs.env && Api.java-in-front == ""
-        ? @tr("Global version. The command {} in terminals is this one.", "java") : "";
-
-    Side {
-        SideHead {
-            text: "Java";
-            IconButton {
-                filled: true;
-                icon: @image-url("../assets/icons/plus.svg");
-                label: @tr("Install a version");
-                enabled: Api.conda-path != "";
-                clicked => { Api.java-releases-open(); }
-            }
-        }
-        list := SideList {
-            count: root.count;
-            at: root.at;
-            mark-y: root.at * 52px + (root.other ? 32px : 0px);
-            choose(i) => { Api.java-at = i; }
-            for row[i] in Api.javas: VersionItem {
-                brand: "java";
-                data: row;
-                chosen: root.at == i;
-                clicked => { Api.java-at = i; list.clicked(); }
-                acted => { Api.java-global(row.id); }
-            }
-            if Api.other-javas.length > 0: SideTitle { text: @tr("Already on this computer"); }
-            for row[i] in Api.other-javas: OtherItem {
-                brand: "java";
-                data: row;
-                chosen: root.at == root.own + i;
-                clicked => { Api.java-at = root.own + i; list.clicked(); }
-                acted => { Api.java-global(row.dir); }
-            }
+    PageHead {
+        text: "Java";
+        if root.count > 0: HeadButton {
+            primary: true;
+            text: @tr("Install a version");
+            icon: @image-url("../assets/icons/plus.svg");
+            enabled: Api.conda-path != "";
+            clicked => { Api.java-releases-open(); }
         }
     }
-    Detail {
+    if root.count == 0: Blank {
+        height: 280px;
         brand: "java";
-        lit: root.count > 0 && root.global;
-        if root.count == 0: Hero {
+        text: root.looking ? @tr("Looking for installed software…")
+            : @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
+        if Api.conda-path != "": Button { primary: true; height: 36px; text: @tr("Install a version"); clicked => { Api.java-releases-open(); } }
+    }
+    own := Grid {
+        count: Api.javas.length;
+        act(i) => { if (!Api.javas[i].busy && !Api.javas[i].global) { Api.java-global(Api.javas[i].id); } }
+        for row[i] in Api.javas: OwnVersion {
+            x: own.left(i);
+            y: own.top(i);
+            width: own.wide;
+            height: own.card;
             brand: "java";
-            name: "Java";
-            Note {
-                text: root.looking ? @tr("Looking for installed software…")
-                    : @tr("Install as many versions as you need. One is used everywhere, and any project can have another.");
-            }
-            if Api.conda-path != "": Acts { Button { primary: true; height: 36px; text: @tr("Install a version"); clicked => { Api.java-releases-open(); } } }
+            data: row;
+            near: own.at == i;
+            touched => { own.take(i); }
+            cancel => { Api.java-cancel(row.id); }
+            make-global => { Api.java-global(row.id); }
+            folder => { Api.project-folder(row.id); }
+            uninstall => { Api.java-uninstall(row.id); }
         }
-        if root.count > 0 && !root.other: Version {
-            name: "Java";
-            data: root.version;
-            reached: root.reached;
-            cancel => { Api.java-cancel(root.version.id); }
-            make-global => { Api.java-global(root.version.id); }
-            folder => { Api.project-folder(root.version.id); }
-            uninstall => { Api.java-uninstall(root.version.id); }
+    }
+    if Api.other-javas.length > 0: PartHead { text: @tr("Already on this computer"); }
+    other := Grid {
+        count: Api.other-javas.length;
+        act(i) => { if (!Api.other-javas[i].busy && !Api.other-javas[i].global) { Api.java-global(Api.other-javas[i].dir); } }
+        for row[i] in Api.other-javas: OtherVersion {
+            x: other.left(i);
+            y: other.top(i);
+            width: other.wide;
+            height: other.card;
+            brand: "java";
+            data: row;
+            near: other.at == i;
+            touched => { other.take(i); }
+            make-global => { Api.java-global(row.dir); }
+            folder => { Api.project-folder(row.dir); }
+            uninstall => { Api.local-uninstall(row.id); }
         }
-        if root.count > 0 && root.other: Other {
-            name: "Java";
-            data: root.found;
-            reached: root.reached;
-            make-global => { Api.java-global(root.found.dir); }
-            folder => { Api.project-folder(root.found.dir); }
-            uninstall => { Api.local-uninstall(root.found.id); }
-        }
-        Gap { }
+    }
+    Below {
         if Api.conda-missing: Notice {
             text: @tr("Java versions are installed by conda, which is not on this computer yet. MServer can install a small one, micromamba.");
             action: @tr("Install conda");

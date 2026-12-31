@@ -14,7 +14,7 @@ import { ToolsPage, HostsDialog, MysqlDialog, PortsDialog } from "tools.slint";
 import { SettingsPage } from "settings.slint";
 import { AboutPage } from "about.slint";
 import { NodePage, NodeReleases } from "node.slint";
-import { PythonPage, PythonReleases } from "python.slint";
+import { PythonPage, PythonReleases, UvCommands } from "python.slint";
 import { JavaPage, JavaReleases } from "java.slint";
 import { NewEnvironment } from "conda.slint";
 import { LocalPage } from "local.slint";
@@ -246,6 +246,7 @@ export component MainWindow inherits Window {
     if Api.dialog == Dialog.python-releases: PythonReleases { width: 100%; height: 100%; }
     if Api.dialog == Dialog.java-releases: JavaReleases { width: 100%; height: 100%; }
     if Api.dialog == Dialog.env: NewEnvironment { width: 100%; height: 100%; }
+    if Api.dialog == Dialog.uv-commands: UvCommands { width: 100%; height: 100%; }
 
     if Api.alert-open: Modal {
         width: 100%;
@@ -260,7 +261,7 @@ export component MainWindow inherits Window {
                 clicked => { Api.alert-open = false; Api.alert-answer(false); }
             }
             if Api.alert-ok != "": Button {
-                primary: !Api.alert-danger;
+                primary: true;
                 danger: Api.alert-danger;
                 text: Api.alert-ok;
                 clicked => { Api.alert-open = false; Api.alert-answer(true); }
@@ -268,12 +269,10 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Below what is chosen, clear of the list and its buttons. It rises from under the window and
-    // leaves downwards.
+    // Below the page. It rises from under the window and leaves downwards.
     if Api.toast != "": toast := Rectangle {
         property <bool> here;
         property <bool> leaving;
-        property <length> lead: nav.width + (Api.page == 6 ? 0px : 262px);
         property <length> drop: self.leaving ? 14px : self.here ? 0px : 84px;
         property <string> said: Api.toast;
         // Another message while this one shows gets its own time.
@@ -287,9 +286,9 @@ export component MainWindow inherits Window {
             duration: toast.leaving ? 260ms : 620ms;
             easing: toast.leaving ? cubic-bezier(0.4, 0, 0.6, 1) : cubic-bezier(0.3, 1.42, 0.52, 1);
         }
-        x: self.lead + (root.width - self.lead - self.width) / 2;
+        x: nav.width + (root.width - nav.width - self.width) / 2;
         y: root.height - self.height - Theme.s6 + self.drop;
-        width: min(toast-box.preferred-width, root.width - self.lead - 48px);
+        width: min(toast-box.preferred-width, root.width - nav.width - 48px);
         height: 38px;
         border-radius: 19px;
         background: Theme.text;

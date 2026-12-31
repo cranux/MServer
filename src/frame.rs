@@ -99,8 +99,9 @@ fn zoom<T: ComponentHandle>(win: &slint::Weak<T>) {
 pub mod tests {
     use super::*;
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    use slint::platform::{Platform, PointerEventButton::Left, WindowAdapter};
-    use slint::LogicalPosition;
+    use slint::platform::{Key, Platform, PointerEventButton::Left, WindowAdapter};
+    use slint::{LogicalPosition, ModelRc, VecModel};
+    use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Instant;
 
@@ -127,6 +128,50 @@ pub mod tests {
         let text = key.into();
         win.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
         win.dispatch_event(WindowEvent::KeyReleased { text });
+    }
+
+    /// What the buttons of a page asked for.
+    #[derive(Clone, Default)]
+    pub struct Said(Rc<RefCell<Vec<String>>>);
+
+    impl Said {
+        pub fn say(&self, what: String) {
+            self.0.borrow_mut().push(what);
+        }
+
+        /// All of it since the last time.
+        pub fn take(&self) -> Vec<String> {
+            self.0.take()
+        }
+    }
+
+    pub fn rows<T: Clone + 'static>(rows: impl Into<Vec<T>>) -> ModelRc<T> {
+        ModelRc::new(VecModel::from(rows.into()))
+    }
+
+    /// The first card of a page with a title, away from its buttons.
+    pub const CARD: (f32, f32) = (330.0, 120.0);
+
+    /// Puts the ring around the first card.
+    pub fn ring(win: &MinimalSoftwareWindow) {
+        click(win, CARD.0, CARD.1);
+        press(win, " ");
+    }
+
+    /// Goes to a button of that card with the Tab key, and presses it.
+    pub fn tab(win: &MinimalSoftwareWindow, times: usize) {
+        for _ in 0..times {
+            press(win, Key::Tab);
+        }
+        press(win, " ");
+    }
+
+    /// Chooses from the menu that is open, counted from one.
+    pub fn choose(win: &MinimalSoftwareWindow, entry: usize) {
+        for _ in 0..entry {
+            press(win, Key::DownArrow);
+        }
+        press(win, Key::Return);
     }
 
     impl Platform for Screen {

@@ -31,11 +31,9 @@ export component Lamp inherits Rectangle {
     in property <string> name;
     in property <bool> on;
     in property <length> size: 32px;
-    property <bool> large: root.size > 64px;
     property <string> letters: root.brand == "postgres" ? "Pg" : Brand.lettered(root.brand) ? Brand.letters(root.name) : "";
     property <color> tint: Brand.tint(root.brand);
-    property <color> plain: !root.large ? Theme.muted : Theme.dark ? root.tint.mix(white, 0.62) : root.tint.mix(black, 0.48);
-    property <color> ink: root.plain.mix(white, 1 - root.lit);
+    property <color> ink: Theme.muted.mix(white, 1 - root.lit);
     property <float> lit: root.on ? 1 : 0;
     animate lit { duration: 280ms; easing: ease-out; }
 
@@ -44,20 +42,11 @@ export component Lamp inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
 
-    if root.large && root.lit > 0: Image {
-        x: -root.size * 0.6;
-        y: -root.size * 0.6;
-        width: root.size * 2.2;
-        height: root.size * 2.2;
-        source: @image-url("../assets/glow.png");
-        colorize: root.tint;
-        opacity: root.lit;
-    }
     Rectangle {
         border-radius: root.size * 0.26;
         border-width: 1px;
-        border-color: root.large ? root.tint.mix(Theme.page, 0.72) : Theme.hairline;
-        background: root.large ? root.tint.mix(Theme.page, 0.32) : Theme.subtle;
+        border-color: Theme.hairline;
+        background: Theme.subtle;
         opacity: 1 - root.lit;
     }
     if root.lit > 0: Rectangle {
@@ -123,16 +112,24 @@ export component Button inherits Rectangle {
     in property <image> trailing;
     // What most people come for. At most one in sight.
     in property <bool> primary;
+    // The same for one of many, such as a card: only a breath of the colour.
+    in property <bool> pale;
     in property <bool> ghost;
     in property <bool> danger;
+    in property <bool> compact;
     in property <bool> enabled: true;
+    // Whether the Tab key stops here.
+    in property <bool> by-tab: true;
     callback clicked;
 
     property <bool> has-icon: root.icon.width > 0;
     property <color> ink: !root.enabled ? Theme.muted.with-alpha(0.6)
+        : root.primary && root.danger ? Theme.page
         : root.primary ? Theme.on-accent
         : root.danger ? Theme.bad
+        : root.pale ? Theme.accent
         : Theme.text;
+    property <color> fill: root.danger ? Theme.bad : Theme.accent;
 
     accessible-role: button;
     accessible-label: root.text;
@@ -161,9 +158,11 @@ export component Button inherits Rectangle {
         border-width: keys.has-focus ? 2px : 0px;
         border-color: root.primary ? Theme.text : Theme.accent;
         background: root.primary && root.enabled
-            ? (touch.pressed ? Theme.accent.mix(Theme.page, 0.74)
-                : touch.has-hover ? Theme.accent.mix(Theme.page, 0.88)
-                : Theme.accent)
+            ? (touch.pressed ? root.fill.mix(Theme.page, 0.74)
+                : touch.has-hover ? root.fill.mix(Theme.page, 0.88)
+                : root.fill)
+            : root.pale
+                ? (!root.enabled ? Theme.faint : touch.has-hover || touch.pressed ? Theme.accent.with-alpha(0.28) : Theme.picked)
             : root.danger && root.enabled && (touch.has-hover || touch.pressed)
                 ? Theme.bad-bg
             : root.enabled && (touch.has-hover || touch.pressed)
@@ -173,19 +172,19 @@ export component Button inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: root.text == "" ? 8px : 14px;
-        padding-right: root.text == "" ? 8px : 14px;
-        spacing: 7px;
+        padding-left: root.text == "" ? 8px : root.compact ? 10px : 14px;
+        padding-right: root.text == "" ? 8px : root.compact ? 12px : 14px;
+        spacing: root.compact ? 6px : 7px;
         alignment: center;
         if root.has-icon: VerticalLayout {
             alignment: center;
-            Icon { source: root.icon; tint: root.ink; width: 15px; height: 15px; }
+            Icon { source: root.icon; tint: root.ink; width: root.compact ? 13px : 15px; height: self.width; }
         }
         if root.text != "": Text {
             text: root.text;
             color: root.ink;
-            font-size: Theme.body;
-            font-weight: root.primary ? 600 : 500;
+            font-size: root.compact ? 13.5px : Theme.body;
+            font-weight: root.primary || root.compact ? 600 : 500;
             vertical-alignment: center;
         }
         if root.trailing.width > 0: VerticalLayout {
@@ -197,6 +196,7 @@ export component Button inherits Rectangle {
     keys := FocusScope {
         enabled: root.enabled;
         focus-on-click: false;
+        focus-on-tab-navigation: root.by-tab;
         key-pressed(e) => {
             if (e.text == " " || e.text == Key.Return) {
                 root.clicked();
@@ -220,6 +220,7 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> danger;
     in property <bool> filled;
+    in property <bool> by-tab: true;
     in property <length> size: 30px;
     callback clicked;
 
@@ -267,6 +268,7 @@ export component IconButton inherits Rectangle {
     keys := FocusScope {
         enabled: root.enabled;
         focus-on-click: false;
+        focus-on-tab-navigation: root.by-tab;
         key-pressed(e) => {
             if (e.text == " " || e.text == Key.Return) {
                 root.clicked();
@@ -289,6 +291,7 @@ export component MoreButton inherits Rectangle {
     in property <string> first;
     in property <[string]> items;
     in property <string> remove;
+    in property <bool> by-tab: true;
     callback first-picked;
     callback picked(index: int);
     callback remove-picked;
@@ -303,6 +306,7 @@ export component MoreButton inherits Rectangle {
         height: 100%;
         icon: @image-url("../assets/icons/more.svg");
         label: @tr("More");
+        by-tab: root.by-tab;
         clicked => { menu.show({ x: 0px, y: root.height + 2px }); }
     }
 
@@ -517,9 +521,10 @@ export component Input inherits Rectangle {
     vertical-stretch: 0;
     horizontal-stretch: 1;
     border-radius: Theme.radius;
-    border-width: input.has-focus ? 1.5px : 1px;
+    // Grey without a border is what cannot be changed.
+    border-width: input.has-focus ? 1.5px : root.read-only || !root.enabled ? 0px : 1px;
     border-color: input.has-focus ? Theme.accent : Theme.line;
-    background: root.enabled && !root.read-only ? Theme.faint : transparent;
+    background: root.enabled && !root.read-only ? Theme.page : Theme.faint;
     forward-focus: input;
 
     HorizontalLayout {
@@ -630,7 +635,7 @@ export component Segments inherits Rectangle {
     in property <[string]> items;
     in-out property <int> index;
     callback picked(index: int);
-    height: 36px;
+    height: 32px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Theme.radius + 2px;
@@ -906,9 +911,9 @@ export component Editor inherits Rectangle {
     horizontal-stretch: 1;
     min-height: 90px;
     border-radius: Theme.radius;
-    border-width: input.has-focus ? 1.5px : 1px;
+    border-width: input.has-focus ? 1.5px : root.read-only ? 0px : 1px;
     border-color: input.has-focus ? Theme.accent : Theme.line;
-    background: Theme.faint;
+    background: root.read-only ? Theme.faint : Theme.page;
     clip: true;
     forward-focus: input;
 

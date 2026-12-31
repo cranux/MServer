@@ -1,184 +1,300 @@
 import { Theme } from "theme.slint";
 import { Api, ServiceRow } from "api.slint";
-import { Label, Button, IconButton } from "widgets.slint";
-import {
-    Side, SideHead, SideFoot, SideList, SideTitle, Item, Detail, Hero, Note, Status, Acts, Gap, Rows, LinkRow, ControlRow
-} from "split.slint";
+import { Label, Icon, Button, IconButton, MoreButton } from "widgets.slint";
+import { Page, PartHead, Grid, Card, CardHead, CardButton, Blank } from "cards.slint";
+import { Notice } from "versions.slint";
 
-component Service inherits Item {
-    in property <ServiceRow> data;
-    in property <bool> locked;
-    brand: root.data.brand;
-    on: root.data.running;
-    text: root.data.label;
-    note: root.data.busy ? @tr("Working…") : root.data.running ? @tr("Running") : @tr("Stopped");
-    good: root.data.running && !root.data.busy;
-    value: root.data.port;
-    act: root.data.running ? @tr("Stop") : @tr("Start");
-    act-enabled: !root.data.busy && !root.locked && (root.data.running || root.data.can-start);
-    acted => { Api.service(root.data.name, root.data.running ? "stop" : "start"); }
+export global Server {
+    // Whether its main button does anything. The Windows service keeps MServer's own to itself.
+    pure public function ready(row: ServiceRow, locked: bool) -> bool {
+        !row.busy && !locked && (row.running || row.can-start)
+    }
+    public function toggle(row: ServiceRow, locked: bool) {
+        if (root.ready(row, locked)) { Api.service(row.name, row.running ? "stop" : "start"); }
+    }
 }
 
-export component ServicesPage inherits HorizontalLayout {
-    property <int> own: Api.services.length;
-    property <int> count: root.own + Api.local-services.length;
-    property <int> at: Api.service-at;
-    property <bool> other: root.at >= root.own;
-    property <ServiceRow> current: root.other ? Api.local-services[root.at - root.own] : Api.services[root.at];
-    property <bool> locked: Api.by-windows && !root.other;
-    property <bool> free: !root.current.busy && !root.locked;
-    property <bool> localhost: root.current.brand == "nginx" && Api.has-localhost && !root.other;
+export component ServiceCard inherits Card {
+    in property <ServiceRow> data;
+    // It was on this computer before.
+    in property <bool> found;
+    in property <bool> locked;
+    // Whether the ring is at this card.
+    in property <bool> near;
+    // Said while something is done with it, if more is known than that.
+    in property <string> status;
+    // What "This computer" can do with it as well.
+    in property <string> latest;
+    in property <bool> removable;
+    callback upgrade;
+    callback uninstall;
+    property <bool> localhost: root.data.brand == "nginx" && Api.has-localhost && !root.found;
+    property <string> state: root.data.busy ? (root.status != "" ? root.status : @tr("Working…"))
+        : root.data.running ? @tr("Running") : @tr("Stopped");
+    label: root.data.label + ", " + root.state;
 
-    Side {
-        SideHead {
-            text: @tr("Services");
-            IconButton {
-                filled: true;
-                icon: @image-url("../assets/icons/folder.svg");
-                label: @tr("Data folder");
-                clicked => { Api.open-data-dir(); }
+    VerticalLayout {
+        padding: 13px;
+        padding-left: 14px;
+        padding-bottom: 12px;
+        alignment: space-between;
+        CardHead {
+            brand: root.data.brand;
+            on: root.data.running;
+            name: root.data.label;
+            note: root.state + (root.found && root.data.subtitle != "" ? "  ·  " + root.data.subtitle : "");
+            ink: root.data.busy ? Theme.warn : root.data.running ? Theme.good : Theme.muted;
+        }
+        HorizontalLayout {
+            height: 30px;
+            spacing: 2px;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 2px;
+                Label {
+                    text: root.data.port == "" ? "" : ":" + root.data.port;
+                    mono: true;
+                    muted: !root.data.running;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+                if root.data.running && (root.data.has-page || root.localhost): VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        size: 28px;
+                        icon: @image-url("../assets/icons/external.svg");
+                        label: @tr("Open");
+                        enabled: !root.data.busy;
+                        by-tab: root.near;
+                        clicked => {
+                            if (root.data.has-page) { Api.service-page(root.data.name); } else { Api.open-localhost(); }
+                        }
+                    }
+                }
+            }
+            CardButton {
+                pale: !root.data.running;
+                text: root.data.running ? @tr("Stop") : @tr("Start");
+                icon: root.data.running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
+                enabled: Server.ready(root.data, root.locked);
+                by-tab: root.near;
+                clicked => { Server.toggle(root.data, root.locked); }
+            }
+            if root.data.running && root.data.can-start: IconButton {
+                icon: @image-url("../assets/icons/restart.svg");
+                label: @tr("Restart");
+                enabled: !root.data.busy && !root.locked;
+                by-tab: root.near;
+                clicked => { Api.service(root.data.name, "restart"); }
+            }
+            MoreButton {
+                first: root.data.mcp-url != "" ? @tr("Copy MCP configuration")
+                    : root.latest != "" && !root.data.busy ? @tr("Upgrade to {}", root.latest) : "";
+                items: root.data.files;
+                remove: root.removable && !root.data.busy ? @tr("Uninstall") : "";
+                by-tab: root.near;
+                first-picked => {
+                    if (root.data.mcp-url != "") { Api.service-mcp(root.data.name); } else { root.upgrade(); }
+                }
+                picked(i) => { Api.service-file(root.data.name, i); }
+                remove-picked => { root.uninstall(); }
             }
         }
-        if Api.by-windows: VerticalLayout {
-            padding-left: 14px;
-            padding-right: 14px;
-            Rectangle {
-                border-radius: Theme.card-radius;
-                background: Theme.warn-bg;
-                VerticalLayout {
-                    padding: Theme.s3;
+    }
+}
+
+component Port inherits Rectangle {
+    in property <string> port;
+    // Nginx's own page is there.
+    in property <bool> opens;
+    height: 26px;
+    border-radius: 6px;
+    background: Theme.dark ? Theme.text.with-alpha(0.06) : Theme.page;
+    border-width: 1px;
+    border-color: root.opens ? Theme.good.with-alpha(0.35) : Theme.hairline;
+    if root.opens: Rectangle {
+        accessible-role: button;
+        accessible-label: @tr("Open") + " :" + root.port;
+        accessible-action-default => { Api.open-localhost(); }
+        border-radius: 6px;
+        border-width: keys.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        background: touch.has-hover ? Theme.good-bg : transparent;
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(e) => {
+                if (e.text == " " || e.text == Key.Return) { Api.open-localhost(); return accept; }
+                reject
+            }
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { Api.open-localhost(); } }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        Label {
+            text: ":" + root.port;
+            mono: true;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: root.opens ? Theme.good : Theme.text;
+        }
+        if root.opens: VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("../assets/icons/external.svg"); tint: Theme.good; width: 11px; height: 11px; }
+        }
+    }
+}
+
+component PortOf inherits HorizontalLayout {
+    in property <ServiceRow> data;
+    in property <bool> found;
+    // Each brings its own gap, so that a stopped one leaves none behind.
+    if root.data.running && root.data.port != "": HorizontalLayout {
+        padding-right: 6px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        Port { port: root.data.port; opens: root.data.brand == "nginx" && Api.has-localhost && !root.found; }
+    }
+}
+
+component Ports inherits FlexboxLayout {
+    for row in Api.services: PortOf { data: row; }
+    for row in Api.local-services: PortOf { data: row; found: true; }
+}
+
+/// As high as one line of ports, so that the cards below stay where they are when the first one
+/// starts.
+component Hint inherits Label {
+    muted: true;
+    font-size: 13px;
+    height: 34px;
+    text: Api.total-count == 0 ? @tr("Nginx, PHP, MySQL and Redis on your own computer") : @tr("Click Start all or start any service below");
+}
+
+/// How everything is doing, and what can be done with all of it. The only surface with a colour of
+/// its own.
+component Summary inherits Rectangle {
+    in property <bool> roomy;
+    property <bool> up: Api.running-count > 0;
+    // The services chosen in the settings, which none of this does without.
+    property <bool> all: Api.services.length > 0 && !Api.by-windows;
+    vertical-stretch: 0;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: !root.up ? Theme.hairline : Theme.dark ? #1b4337 : #c6f6e5;
+    background: root.up
+        ? (Theme.dark ? @linear-gradient(108deg, #102a22 0%, #14201d 48%, Theme.page.mix(Theme.text, 0.955) 100%)
+            : @linear-gradient(108deg, #ecfdf5 0%, #f6fefb 36%, #f8fafc 100%))
+        : (Theme.dark ? @linear-gradient(108deg, Theme.page.mix(Theme.text, 0.93) 0%, Theme.page.mix(Theme.text, 0.955) 100%)
+            : @linear-gradient(108deg, #f6f6f7 0%, #ffffff 100%));
+    VerticalLayout {
+        padding: 14px;
+        padding-left: 18px;
+        padding-right: 16px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: Theme.s4;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                alignment: center;
+                spacing: 6px;
+                Label {
+                    font-size: 18.5px;
+                    font-weight: 700;
+                    text: Api.total-count == 0 ? @tr("Services")
+                        : root.up ? Api.running-count + "/" + Api.total-count + " " + @tr("Services running")
+                        : @tr("All services stopped");
+                }
+                if root.roomy && root.up: Ports { }
+                if root.roomy && !root.up: Hint { }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                HorizontalLayout {
                     spacing: Theme.s2;
-                    Label {
-                        text: @tr("The Windows service runs these programs. Stop it to control them here.");
-                        font-size: Theme.small;
-                        wrap: word-wrap;
+                    if root.roomy: Button {
+                        ghost: true;
+                        height: 34px;
+                        text: @tr("Data folder");
+                        icon: @image-url("../assets/icons/folder.svg");
+                        clicked => { Api.open-data-dir(); }
                     }
-                    Button { text: @tr("Stop the Windows service"); clicked => { Api.winservice-stop(); } }
+                    if !root.roomy: IconButton {
+                        size: 34px;
+                        icon: @image-url("../assets/icons/folder.svg");
+                        label: @tr("Data folder");
+                        clicked => { Api.open-data-dir(); }
+                    }
+                    if root.all && Api.any-running && Api.any-stopped: Button {
+                        height: 34px;
+                        text: @tr("Start all");
+                        icon: @image-url("../assets/icons/play.svg");
+                        enabled: !Api.one-click-busy;
+                        clicked => { Api.one-click(true); }
+                    }
+                    if root.all: Button {
+                        primary: true;
+                        height: 34px;
+                        text: Api.any-running ? @tr("Stop all") : @tr("Start all");
+                        icon: Api.any-running ? @image-url("../assets/icons/stop.svg") : @image-url("../assets/icons/play.svg");
+                        enabled: !Api.one-click-busy;
+                        clicked => { Api.one-click(!Api.any-running); }
+                    }
                 }
             }
         }
-        list := SideList {
-            count: root.count;
-            at: root.at;
-            mark-y: root.at * 52px + (root.other ? 32px : 0px);
-            choose(i) => { Api.service-at = i; }
-            act => {
-                if (root.free && (root.current.running || root.current.can-start)) {
-                    Api.service(root.current.name, root.current.running ? "stop" : "start");
-                }
-            }
-            for row[i] in Api.services: Service {
-                data: row;
-                locked: Api.by-windows;
-                chosen: root.at == i;
-                clicked => { Api.service-at = i; list.clicked(); }
-            }
-            if Api.local-services.length > 0: SideTitle { text: @tr("Already on this computer"); }
-            for row[i] in Api.local-services: Service {
-                data: row;
-                chosen: root.at == root.own + i;
-                clicked => { Api.service-at = root.own + i; list.clicked(); }
-            }
-        }
-        if root.own > 0 && !Api.by-windows: SideFoot {
-            if Api.any-stopped || !Api.any-running: Button {
-                horizontal-stretch: 1;
-                height: 36px;
-                text: @tr("Start all");
-                enabled: !Api.one-click-busy;
-                clicked => { Api.one-click(true); }
-            }
-            if Api.any-running: Button {
-                horizontal-stretch: 1;
-                height: 36px;
-                text: @tr("Stop all");
-                enabled: !Api.one-click-busy;
-                clicked => { Api.one-click(false); }
-            }
-        }
+        if !root.roomy && root.up: Ports { }
+        if !root.roomy && !root.up: Hint { }
     }
+}
 
-    if Api.loaded && root.count == 0: Detail {
-        Hero {
-            brand: "services";
-            name: @tr("No services");
-            Note { text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start."); }
-            Acts {
-                Button { primary: true; height: 36px; text: @tr("Choose software"); clicked => { Api.page = 2; } }
-            }
+export component ServicesPage inherits Page {
+    if Api.loaded: Summary { roomy: root.roomy; }
+    if Api.by-windows: Rectangle { height: 12px; }
+    if Api.by-windows: Notice {
+        text: @tr("The Windows service runs these programs. Stop it to control them here.");
+        action: @tr("Stop the Windows service");
+        clicked => { Api.winservice-stop(); }
+    }
+    Rectangle { height: 12px; }
+    if Api.loaded && Api.services.length + Api.local-services.length == 0: Blank {
+        height: root.middle;
+        brand: "services";
+        text: @tr("Nothing is installed yet. Nginx, PHP and MySQL make a good start.");
+        Button { primary: true; height: 36px; text: @tr("Choose software"); clicked => { Api.page = 2; } }
+    }
+    own := Grid {
+        count: Api.services.length;
+        act(i) => { Server.toggle(Api.services[i], Api.by-windows); }
+        for row[i] in Api.services: ServiceCard {
+            x: own.left(i);
+            y: own.top(i);
+            width: own.wide;
+            height: own.card;
+            data: row;
+            locked: Api.by-windows;
+            near: own.at == i;
+            touched => { own.take(i); }
         }
     }
-    if !Api.loaded: Rectangle { horizontal-stretch: 1; }
-    if root.count > 0: Detail {
-        brand: root.current.brand;
-        lit: root.current.running;
-        Hero {
-            brand: root.current.brand;
-            on: root.current.running;
-            name: root.current.label;
-            Status {
-                running: root.current.running;
-                busy: root.current.busy;
-                text: root.current.busy ? @tr("Working…") : root.current.running ? @tr("Running") : @tr("Stopped");
-                address: root.current.port == "" ? "" : "localhost:" + root.current.port;
-            }
-            if root.current.subtitle != "": Note { text: root.current.subtitle; font-size: 13px; }
-            Acts {
-                if root.current.running && (root.current.has-page || root.localhost): Button {
-                    primary: true;
-                    height: 36px;
-                    text: @tr("Open");
-                    trailing: @image-url("../assets/icons/external.svg");
-                    enabled: !root.current.busy;
-                    clicked => {
-                        if (root.current.has-page) { Api.service-page(root.current.name); } else { Api.open-localhost(); }
-                    }
-                }
-                if !root.current.running: Button {
-                    primary: true;
-                    height: 36px;
-                    min-width: 96px;
-                    text: @tr("Start");
-                    enabled: root.free && root.current.can-start;
-                    clicked => { Api.service(root.current.name, "start"); }
-                }
-                if root.current.running: Button {
-                    height: 36px;
-                    text: @tr("Stop");
-                    enabled: root.free;
-                    clicked => { Api.service(root.current.name, "stop"); }
-                }
-                if root.current.running && root.current.can-start: Button {
-                    height: 36px;
-                    text: @tr("Restart");
-                    enabled: root.free;
-                    clicked => { Api.service(root.current.name, "restart"); }
-                }
-            }
-        }
-        Gap { }
-        if root.current.mcp-url != "": Rows {
-            ControlRow {
-                first: true;
-                text: "MCP";
-                note: root.current.mcp-url;
-                one-line: true;
-                Button {
-                    text: @tr("Copy configuration");
-                    clicked => { Api.service-mcp(root.current.name); }
-                }
-            }
-        }
-        Rows {
-            for file[i] in root.current.files: LinkRow {
-                first: i == 0;
-                text: file;
-                icon: i == 0 ? @image-url("../assets/icons/folder.svg")
-                    : file.ends-with(".log") ? @image-url("../assets/icons/wrap.svg")
-                    : @image-url("../assets/icons/settings.svg");
-                note: i == 0 ? @tr("Program and data") : file.ends-with(".log") ? @tr("Log") : @tr("Configuration");
-                clicked => { Api.service-file(root.current.name, i); }
-            }
+    if Api.local-services.length > 0: PartHead { text: @tr("Already on this computer"); }
+    other := Grid {
+        count: Api.local-services.length;
+        act(i) => { Server.toggle(Api.local-services[i], false); }
+        for row[i] in Api.local-services: ServiceCard {
+            x: other.left(i);
+            y: other.top(i);
+            width: other.wide;
+            height: other.card;
+            data: row;
+            found: true;
+            near: other.at == i;
+            touched => { other.take(i); }
         }
     }
 }

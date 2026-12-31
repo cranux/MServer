@@ -2,53 +2,23 @@
 
 import { Api, EnvRow, Dialog } from "api.slint";
 import { Label, Button, Input, Select, Field, Modal, Actions } from "widgets.slint";
-import { Item, Hero, Note, Progress, Acts } from "split.slint";
-import { Tool } from "versions.slint";
+import { Tool, VersionCard } from "versions.slint";
 
-export component EnvironmentItem inherits Item {
+export component Environment inherits VersionCard {
     in property <EnvRow> data;
     brand: "conda";
-    on: root.data.global;
-    text: root.data.name;
-    note: root.data.busy ? root.data.status
-        : root.data.global ? @tr("Global version")
-        : root.data.version == "" ? "" : "Python " + root.data.version;
-    good: root.data.global && !root.data.busy;
-    busy: root.data.busy;
-    progress: root.data.progress;
-    act: root.data.global || root.data.busy ? "" : @tr("Make global");
-}
-
-export component Environment inherits Hero {
-    in property <EnvRow> data;
-    // Said of the global one where terminals follow it.
-    in property <string> reached;
-    brand: "conda";
-    on: root.data.global;
     name: root.data.name;
-    if root.data.busy: Progress { text: root.data.status; value: root.data.progress; }
-    if !root.data.busy && root.data.global: Note { text: root.reached == "" ? @tr("Global version") : root.reached; }
-    if !root.data.busy: Note {
-        text: (root.data.version == "" ? "" : "Python " + root.data.version + "  ·  ") + root.data.dir;
-        font-size: 13px;
-        wrap: no-wrap;
-    }
-    Acts {
-        if root.data.busy && root.data.can-cancel: Button { height: 36px; text: @tr("Cancel"); clicked => { Api.env-cancel(root.data.name); } }
-        if !root.data.busy && !root.data.global: Button {
-            primary: true;
-            height: 36px;
-            text: @tr("Make global");
-            clicked => { Api.env-global(root.data.dir); }
-        }
-        if !root.data.busy: Button { height: 36px; text: @tr("Open folder"); clicked => { Api.project-folder(root.data.dir); } }
-        if !root.data.busy && root.data.can-remove && Api.conda-path != "": Button {
-            height: 36px;
-            danger: true;
-            text: @tr("Delete");
-            clicked => { Api.env-remove(root.data.dir); }
-        }
-    }
+    note: root.data.version == "" ? root.data.dir : "Python " + root.data.version;
+    global: root.data.global;
+    busy: root.data.busy;
+    status: root.data.status;
+    progress: root.data.progress;
+    can-cancel: root.data.can-cancel;
+    remove: root.data.can-remove && Api.conda-path != "" ? @tr("Delete") : "";
+    cancel => { Api.env-cancel(root.data.name); }
+    make-global => { Api.env-global(root.data.dir); }
+    folder => { Api.project-folder(root.data.dir); }
+    uninstall => { Api.env-remove(root.data.dir); }
 }
 
 export component CondaTool inherits Tool {

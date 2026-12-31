@@ -5,7 +5,7 @@ use crate::{Api, CustomForm, CustomRow, Dialog, MainWindow};
 use anyhow::Context;
 use mserver_core::custom::{self, Custom};
 use mserver_core::{msg, mysql, sys, Kind};
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 
 const KINDS: [Kind; 3] = [Kind::Server, Kind::Php, Kind::Tool];
 
@@ -75,12 +75,7 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
                 desc: f.desc.trim().into(),
             };
             custom::put(&ctx.paths, (!f.old.is_empty()).then_some(f.old.as_str()), &item)?;
-            app::on_ui(ctx, move |ctx, _, api| {
-                changed(ctx);
-                if let Some(i) = app::place(&listed(&api), &item.name) {
-                    api.set_custom_at(i);
-                }
-            });
+            app::on_ui(ctx, |ctx, _, _| changed(ctx));
             Ok(())
         });
     });
@@ -121,13 +116,7 @@ pub fn reload(ctx: &Ctx) {
             desc: c.desc.into(),
         })
         .collect();
-    let before = listed(&api);
     app::sync(api.get_customs(), rows, |m| api.set_customs(m));
-    api.set_custom_at(app::follow(&before, api.get_custom_at(), &listed(&api)));
-}
-
-fn listed(api: &Api) -> app::Listed {
-    api.get_customs().iter().map(|c| (c.name, false)).collect()
 }
 
 fn open(ctx: &Ctx, f: CustomForm) {
@@ -213,5 +202,44 @@ fn template(i: i32) -> CustomForm {
             port: "3000".into(),
             ..Default::default()
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::frame::tests::{choose, press, ring, rows, tab, window, Said};
+    use crate::{Api, CustomRow};
+    use slint::platform::Key;
+    use slint::ComponentHandle;
+
+    #[test]
+    fn a_card_opens_a_tool_and_edits_the_rest() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        let row = |name: &str, kind| CustomRow {
+            name: name.into(),
+            label: name.into(),
+            kind,
+            ..Default::default()
+        };
+        api.set_customs(rows([row("server", 0), row("tool", 2)]));
+        api.set_page(3);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_custom_open(move |name| s.say(format!("open {name}")));
+        let s = said.clone();
+        api.on_custom_edit(move |name| s.say(format!("edit {name}")));
+        let s = said.clone();
+        api.on_custom_delete(move |name| s.say(format!("remove {name}")));
+
+        ring(&win);
+        press(&win, " ");
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert_eq!(said.take(), ["edit server", "open tool"]);
+        tab(&win, 2);
+        tab(&win, 1);
+        choose(&win, 1);
+        assert_eq!(said.take(), ["edit tool", "remove tool"]);
     }
 }

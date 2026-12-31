@@ -1,77 +1,90 @@
 import { Theme } from "theme.slint";
 import { Api, CustomRow, Dialog } from "api.slint";
-import { Label, Button, IconButton, MenuButton, Input, Field, Modal, Actions, Segments, ScrollView } from "widgets.slint";
-import { Side, SideHead, SideList, Item, Detail, Hero, Note, Acts, Gap, Rows, LinkRow, FactRow } from "split.slint";
+import { Label, Button, IconButton, MoreButton, MenuButton, Input, Field, Modal, Actions, Segments, ScrollView } from "widgets.slint";
+import { Page, PageHead, HeadButton, Grid, Card, CardHead, CardButton, Blank } from "cards.slint";
 
-export component CustomPage inherits HorizontalLayout {
-    property <int> at: Api.custom-at;
-    property <CustomRow> current: Api.customs[root.at];
-    property <string> kind: root.current.kind == 0 ? @tr("Server") : root.current.kind == 1 ? "PHP" : @tr("Tool");
+component CustomCard inherits Card {
+    in property <CustomRow> data;
+    // Whether the ring is at this card.
+    in property <bool> near;
+    property <string> kind: root.data.kind == 0 ? @tr("Server") : root.data.kind == 1 ? "PHP" : @tr("Tool");
+    label: root.data.label + ", " + root.kind;
 
-    Side {
-        SideHead {
-            text: @tr("Custom programs");
-            IconButton {
-                filled: true;
-                icon: @image-url("../assets/icons/plus.svg");
-                label: @tr("Add program");
-                clicked => { Api.custom-new(); }
-            }
-        }
-        list := SideList {
-            count: Api.customs.length;
-            at: root.at;
-            mark-y: root.at * 52px;
-            choose(i) => { Api.custom-at = i; }
-            act => { if (Api.customs.length > 0) { Api.custom-edit(root.current.name); } }
-            for row[i] in Api.customs: Item {
-                brand: row.kind == 1 ? "php" : row.kind == 2 ? "tool" : "other";
-                on: true;
-                text: row.label;
-                note: row.desc != "" ? row.desc : row.kind == 0 ? @tr("Server") : row.kind == 1 ? "PHP" : @tr("Tool");
-                act: row.kind == 2 ? @tr("Open") : "";
-                chosen: root.at == i;
-                clicked => { Api.custom-at = i; list.clicked(); }
-                acted => { Api.custom-open(row.name); }
-            }
-        }
-    }
-    if Api.customs.length == 0: Detail {
-        Hero {
-            brand: "custom";
-            name: @tr("Custom programs");
-            Note { text: @tr("Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here."); }
-            Acts { Button { primary: true; height: 36px; text: @tr("Add program"); clicked => { Api.custom-new(); } } }
-        }
-    }
-    if Api.customs.length > 0: Detail {
-        brand: root.current.kind == 1 ? "php" : root.current.kind == 2 ? "tool" : "other";
-        lit: true;
-        Hero {
-            brand: root.current.kind == 1 ? "php" : root.current.kind == 2 ? "tool" : "other";
+    VerticalLayout {
+        padding: 13px;
+        padding-left: 14px;
+        padding-bottom: 12px;
+        alignment: space-between;
+        CardHead {
+            brand: root.data.kind == 1 ? "php" : root.data.kind == 2 ? "tool" : "other";
             on: true;
-            name: root.current.label;
-            if root.current.desc != "": Note { text: root.current.desc; }
-            Acts {
-                if root.current.kind == 2: Button {
-                    primary: true;
-                    height: 36px;
-                    text: @tr("Open");
-                    clicked => { Api.custom-open(root.current.name); }
-                }
-                Button { primary: root.current.kind != 2; height: 36px; text: @tr("Edit"); clicked => { Api.custom-edit(root.current.name); } }
+            name: root.data.label;
+            note: root.kind + (root.data.desc != "" ? "  ·  " + root.data.desc : "");
+        }
+        HorizontalLayout {
+            height: 30px;
+            spacing: 2px;
+            Label {
+                text: root.data.exe;
+                mono: true;
+                muted: true;
+                font-size: 12px;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+            }
+            Rectangle { width: 6px; }
+            if root.data.kind == 2: CardButton {
+                pale: true;
+                text: @tr("Open");
+                icon: @image-url("../assets/icons/external.svg");
+                by-tab: root.near;
+                clicked => { Api.custom-open(root.data.name); }
+            }
+            IconButton {
+                icon: @image-url("../assets/icons/settings.svg");
+                label: @tr("Edit");
+                by-tab: root.near;
+                clicked => { Api.custom-edit(root.data.name); }
+            }
+            MoreButton {
+                remove: @tr("Remove");
+                by-tab: root.near;
+                remove-picked => { Api.custom-delete(root.data.name); }
             }
         }
-        Gap { }
-        Rows {
-            FactRow { first: true; text: @tr("Kind"); value: root.kind; }
-            FactRow { text: @tr("Program"); value: root.current.exe; mono: true; }
-            LinkRow {
-                danger: true;
-                icon: @image-url("../assets/icons/close.svg");
-                text: @tr("Remove");
-                clicked => { Api.custom-delete(root.current.name); }
-            }
+    }
+}
+
+export component CustomPage inherits Page {
+    PageHead {
+        text: @tr("Custom programs");
+        if Api.customs.length > 0: HeadButton {
+            primary: true;
+            text: @tr("Add program");
+            icon: @image-url("../assets/icons/plus.svg");
+            clicked => { Api.custom-new(); }
+        }
+    }
+    if Api.customs.length == 0: Blank {
+        height: root.middle;
+        brand: "custom";
+        text: @tr("Add any program you already have. Servers and PHP versions then appear under Services, tools can be opened here.");
+        Button { primary: true; height: 36px; text: @tr("Add program"); clicked => { Api.custom-new(); } }
+    }
+    all := Grid {
+        count: Api.customs.length;
+        act(i) => {
+            if (Api.customs[i].kind == 2) { Api.custom-open(Api.customs[i].name); } else { Api.custom-edit(Api.customs[i].name); }
+        }
+        for row[i] in Api.customs: CustomCard {
+            x: all.left(i);
+            y: all.top(i);
+            width: all.wide;
+            height: all.card;
+            data: row;
+            near: all.at == i;
+            touched => { all.take(i); }
         }
     }
 }

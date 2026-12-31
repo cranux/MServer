@@ -37,13 +37,6 @@ pub fn connect(ctx: &Ctx, ui: &MainWindow) {
     api.on_local_upgrade(move |id| upgrade(&c, &id));
     let c = ctx.clone();
     api.on_local_fold(move |id| fold(&c, &id));
-    let ui_weak = ui.as_weak();
-    api.on_local_choose(move |to| {
-        if let Some(ui) = ui_weak.upgrade() {
-            let api = ui.global::<Api>();
-            mark(&api, step(&folds(&api), api.get_local_at(), to));
-        }
-    });
     let c = ctx.clone();
     api.on_local_uninstall(move |id| ask_uninstall(&c, &id));
 }
@@ -56,7 +49,6 @@ fn fold(ctx: &Ctx, id: &str) {
         if let Some((i, mut g)) = groups.iter().enumerate().find(|(_, g)| g.id == id) {
             g.folded = !g.folded;
             groups.set_row_data(i, g);
-            mark(&api, api.get_local_at());
         }
     }
     app::change_settings(ctx, |s| match s.local_folds.iter().position(|x| x == id) {
@@ -338,94 +330,6 @@ pub fn rows(ctx: &Ctx, list: &[Found], states: &[State], busy: &HashSet<String>)
         .collect()
 }
 
-/// Everything in the list of the page, also what is in folded groups.
-fn listed(api: &Api) -> app::Listed {
-    local_rows(api).into_iter().map(|r| (r.id, false)).collect()
-}
-
-fn local_rows(api: &Api) -> Vec<LocalRow> {
-    let groups = api.get_local_groups();
-    groups.iter().flat_map(|g| g.rows.iter().collect::<Vec<_>>()).collect()
-}
-
-/// Whether each group is folded, and how many rows it has.
-fn folds(api: &Api) -> Vec<(bool, i32)> {
-    let groups = api.get_local_groups();
-    groups.iter().map(|g| (g.folded, g.rows.row_count() as i32)).collect()
-}
-
-/// Shows this row beside the list.
-fn mark(api: &Api, at: i32) {
-    let folds = folds(api);
-    let spot = spot(&folds, at);
-    let current = usize::try_from(at)
-        .ok()
-        .and_then(|at| local_rows(api).into_iter().nth(at));
-    api.set_local_current(current.unwrap_or_default());
-    api.set_local_count(folds.iter().map(|g| g.1).sum());
-    api.set_local_hidden(spot.hidden);
-    api.set_local_above(spot.above);
-    api.set_local_titles(spot.titles);
-    api.set_local_at(at);
-}
-
-/// Where a row is in the list.
-#[derive(Debug, Default, PartialEq)]
-struct Spot {
-    /// Its group is folded.
-    hidden: bool,
-    /// How many rows are above it that are not.
-    above: i32,
-    titles: i32,
-}
-
-fn spot(folds: &[(bool, i32)], at: i32) -> Spot {
-    let mut spot = Spot::default();
-    let mut first = 0;
-    for (folded, rows) in folds {
-        spot.titles += 1;
-        if at < first + rows {
-            spot.hidden = *folded;
-            spot.above += at - first;
-            break;
-        }
-        if !folded {
-            spot.above += rows;
-        }
-        first += rows;
-    }
-    spot
-}
-
-/// The row to go to from `from` when `to` was asked for: what is folded is passed over. Stays
-/// where it is if there is nothing more that way.
-fn step(folds: &[(bool, i32)], from: i32, to: i32) -> i32 {
-    let count: i32 = folds.iter().map(|g| g.1).sum();
-    let seen = |at: &i32| !spot(folds, *at).hidden;
-    let found = if to >= from {
-        // Back again from the end, for the last one of all.
-        (to..count)
-            .find(seen)
-            .or_else(|| (from + 1..to.min(count)).rev().find(seen))
-    } else {
-        let below = to.min(count - 1);
-        (0..=below)
-            .rev()
-            .find(seen)
-            .or_else(|| (below.max(0)..from.min(count)).find(seen))
-    };
-    found.unwrap_or(from.max(if count > 0 { 0 } else { -1 }))
-}
-
-/// Where the choice is after the list changed: with what it showed, or else on the nearest row in
-/// sight.
-fn after(before: &app::Listed, at: i32, now: &app::Listed, folds: &[(bool, i32)]) -> i32 {
-    let shown = usize::try_from(at).ok().and_then(|at| before.get(at));
-    shown
-        .and_then(|(id, _)| app::place(now, id))
-        .unwrap_or_else(|| step(folds, -1, at.max(0)))
-}
-
 /// `folds` are the groups that are not as they are at first.
 pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
     let port = |r: &Row| r.state.port.map(|p| p.to_string()).unwrap_or_default();
@@ -435,8 +339,6 @@ pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
     };
     let brewed = |r: &Row| matches!(r.found.origin, Origin::Brew { .. });
     let groups = api.get_local_groups();
-    let before = listed(api);
-    let mut first = 0;
     let mut new_groups = vec![];
     for category in Category::ALL {
         let mine: Vec<&Row> = rows.iter().filter(|r| r.found.category == category).collect();
@@ -488,13 +390,11 @@ pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
                 msg!("{} 个可升级", "{} to upgrade", "{} à mettre à jour", newer).into()
             },
             folded: category.folded() != folds.iter().any(|f| f == category.id()),
-            first,
             rows: model,
         });
-        first += mine.len() as i32;
     }
     app::sync(groups, new_groups, |m| api.set_local_groups(m));
-    mark(api, after(&before, api.get_local_at(), &listed(api), &self::folds(api)));
+    api.set_local_count(rows.len() as i32);
 
     // Some are on the pages for Node and Java too.
     for list in [api.get_other_nodes(), api.get_other_javas()] {
@@ -559,74 +459,102 @@ pub fn show(api: &Api, rows: &[Row], folds: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Two rows, three folded ones, one more, and a folded one at the end.
-    const FOLDS: [(bool, i32); 4] = [(false, 2), (true, 3), (false, 1), (true, 1)];
+    use crate::frame::tests::{choose, click, press, ring, rows, tab, window, Said};
+    use slint::platform::Key;
 
     #[test]
-    fn the_choice_does_not_fall_into_a_folded_group() {
-        let list = |v: &[&str]| -> app::Listed { v.iter().map(|s| ((*s).into(), false)).collect() };
-        let before = list(&["a", "b", "x", "y", "c"]);
-        // "b" was the last one of its group, and the next one is folded.
-        let folds = [(false, 1), (true, 2), (false, 1)];
-        assert_eq!(after(&before, 1, &list(&["a", "x", "y", "c"]), &folds), 3);
-        let folds = [(false, 1), (true, 2)];
-        assert_eq!(after(&before, 1, &list(&["a", "x", "y"]), &folds), 0);
-        // Folding its group is no reason to leave it.
-        let folds = [(true, 2), (true, 2), (false, 1)];
-        assert_eq!(after(&before, 1, &before, &folds), 1);
-        assert_eq!(after(&list(&[]), -1, &before, &folds), 4);
+    fn a_card_has_what_can_be_done_with_it() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        let row = |id: &str, server: bool, latest: &str| LocalRow {
+            id: id.into(),
+            name: id.into(),
+            server,
+            latest: latest.into(),
+            files: rows(["Open folder".into(), "it.conf".into()]),
+            ..Default::default()
+        };
+        let group = |id: &str, folded: bool, list: Vec<LocalRow>| LocalGroup {
+            id: id.into(),
+            title: id.into(),
+            folded,
+            rows: rows(list),
+            ..Default::default()
+        };
+        let runs = LocalRow { running: true, can_start: true, ..row("pg", true, "17") };
+        api.set_local_groups(rows([
+            group("servers", false, vec![runs, row("stuck", true, "")]),
+            group("away", true, vec![row("hidden", false, "2")]),
+            group("tools", false, vec![row("git", false, "3"), row("jq", false, "")]),
+        ]));
+        api.set_local_count(5);
+        api.set_page(PAGE);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_service(move |id, action| s.say(format!("{action} {id}")));
+        let s = said.clone();
+        api.on_service_file(move |id, i| s.say(format!("file {i} of {id}")));
+        let s = said.clone();
+        api.on_local_upgrade(move |id| s.say(format!("upgrade {id}")));
+        let s = said.clone();
+        api.on_local_uninstall(move |id| s.say(format!("uninstall {id}")));
+        let s = said.clone();
+        api.on_local_fold(move |id| s.say(format!("fold {id}")));
+
+        ring(&win);
+        press(&win, " ");
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert_eq!(said.take(), ["stop pg"], "the other one cannot start");
+        press(&win, Key::LeftArrow);
+        for (entry, what) in ["upgrade", "file 0 of", "file 1 of", "uninstall"].iter().enumerate() {
+            // Stop, Restart and then this one, where the keyboard stays.
+            tab(&win, if entry == 0 { 3 } else { 0 });
+            choose(&win, entry + 1);
+            assert_eq!(said.take(), [format!("{what} pg")]);
+        }
+        tab(&win, 1);
+        // Nothing of a folded group is in the way.
+        tab(&win, 1);
+        assert_eq!(said.take(), ["fold away", "fold tools"]);
+        tab(&win, 1);
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert_eq!(said.take(), ["upgrade git"], "nothing newer for the other one");
+        tab(&win, 1);
+        choose(&win, 3);
+        assert_eq!(said.take(), ["uninstall jq"]);
     }
 
     #[test]
-    fn a_row_is_below_what_is_in_sight() {
-        let spot = |at| super::spot(&FOLDS, at);
-        assert_eq!(
-            spot(0),
-            Spot {
-                hidden: false,
-                above: 0,
-                titles: 1
-            }
-        );
-        assert_eq!(
-            spot(1),
-            Spot {
-                hidden: false,
-                above: 1,
-                titles: 1
-            }
-        );
-        assert!(spot(3).hidden);
-        // Past two rows and the title of the folded group.
-        assert_eq!(
-            spot(5),
-            Spot {
-                hidden: false,
-                above: 2,
-                titles: 3
-            }
-        );
-    }
+    fn of_very_many_the_ones_far_down_work_as_well() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        let row = |i: usize| LocalRow { id: format!("{i}").into(), latest: "2".into(), ..Default::default() };
+        let group = LocalGroup { rows: rows((0..300).map(row).collect::<Vec<_>>()), ..Default::default() };
+        api.set_local_groups(rows([group]));
+        api.set_local_count(300);
+        api.set_page(PAGE);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_local_upgrade(move |id| s.say(id.to_string()));
 
-    #[test]
-    fn arrow_keys_pass_over_what_is_folded() {
-        assert_eq!(step(&FOLDS, 0, 1), 1);
-        assert_eq!(step(&FOLDS, 1, 2), 5);
-        assert_eq!(step(&FOLDS, 5, 4), 1);
-        // Nothing more that way.
-        assert_eq!(step(&FOLDS, 5, 6), 5);
-        assert_eq!(step(&FOLDS, 0, -1), 0);
-        // The last and the first one of all.
-        assert_eq!(step(&FOLDS, 0, 6), 5);
-        assert_eq!(step(&[(true, 2), (false, 3)], 4, 0), 2);
-    }
-
-    #[test]
-    fn the_first_choice_is_in_sight_if_anything_is() {
-        assert_eq!(step(&FOLDS, -1, 0), 0);
-        assert_eq!(step(&[(true, 3), (false, 1)], -1, 0), 3);
-        assert_eq!(step(&[(true, 3)], -1, 0), 0);
-        assert_eq!(step(&[], -1, 0), -1);
+        // Fifty rows of 76 further down, on the button for the newer version.
+        let there = slint::LogicalPosition::new(530.0, 210.0);
+        win.dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: there,
+            delta_x: 0.0,
+            delta_y: -76.0 * 50.0,
+        });
+        click(&win, there.x, there.y);
+        assert_eq!(said.take(), ["102"]);
+        // The keys go on from there, and the page follows them.
+        click(&win, 330.0, there.y);
+        for (key, id) in [(Key::Home, "0"), (Key::End, "299")] {
+            press(&win, key);
+            press(&win, key);
+            press(&win, " ");
+            assert_eq!(said.take(), [id]);
+        }
     }
 }

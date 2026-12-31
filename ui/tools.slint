@@ -1,82 +1,67 @@
 import { Theme } from "theme.slint";
-import { Api, PortRow, Dialog } from "api.slint";
+import { Api, Dialog } from "api.slint";
 import {
-    Label, Button, TagPill, Panel, Line, Empty, Input, Field, Modal, Actions, Select, Editor
+    Label, Button, Lamp, TagPill, Panel, Line, Empty, Input, Field, Modal, Actions, Select, Editor
 } from "widgets.slint";
-import { Side, SideHead, SideList, Item, Detail, Hero, Note, Acts } from "split.slint";
+import { Page, PageHead } from "cards.slint";
+import { Rows, RowLine } from "split.slint";
 import { ListView } from "std-widgets.slint";
 
-export component ToolsPage inherits HorizontalLayout {
-    property <int> at: 0;
-    property <[{brand: string, name: string, text: string, action: string}]> tools: [
-        {
-            brand: "hosts",
-            name: @tr("Hosts file"),
-            text: @tr("Point domain names at this computer"),
-            action: @tr("Edit"),
-        },
-        {
-            brand: "key",
-            name: @tr("MySQL password"),
-            text: @tr("Set a new password for root, without knowing the old one"),
-            action: @tr("Reset"),
-        },
-        {
-            brand: "ports",
-            name: @tr("Ports in use"),
-            text: @tr("See which program listens on a TCP port, and end it"),
-            action: @tr("Show"),
-        },
-    ];
-
-    function open(i: int) {
-        if (i == 0) {
-            Api.hosts-open();
-        } else if (i == 1) {
-            Api.mysql-open();
-        } else {
-            Api.port-search = "";
-            Api.ports-reload();
-            Api.dialog = Dialog.ports;
+component ToolRow inherits RowLine {
+    in property <string> brand;
+    in property <string> name;
+    in property <string> text;
+    in property <string> action;
+    callback clicked;
+    height: 72px;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 13px;
+        VerticalLayout { alignment: center; Lamp { size: 38px; brand: root.brand; on: true; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            Label { text: root.name; font-size: 15px; font-weight: 700; }
+            Label { text: root.text; muted: true; font-size: 13px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { min-width: 84px; text: root.action; clicked => { root.clicked(); } }
         }
     }
+}
 
-    Side {
-        SideHead { text: @tr("Tools"); }
-        list := SideList {
-            count: root.tools.length;
-            at: root.at;
-            mark-y: root.at * 52px;
-            choose(i) => { root.at = i; }
-            act => { root.open(root.at); }
-            for tool[i] in root.tools: Item {
-                brand: tool.brand;
-                on: true;
-                text: tool.name;
-                act: tool.action;
-                chosen: root.at == i;
-                clicked => { root.at = i; list.clicked(); }
-                acted => { root.at = i; root.open(i); }
-            }
+export component ToolsPage inherits Page {
+    PageHead { text: @tr("Tools"); }
+    Rows {
+        ToolRow {
+            first: true;
+            brand: "hosts";
+            name: @tr("Hosts file");
+            text: @tr("Point domain names at this computer");
+            action: @tr("Edit");
+            clicked => { Api.hosts-open(); }
         }
-    }
-    Detail {
-        lower: 90px;
-        brand: root.tools[root.at].brand;
-        lit: true;
-        Hero {
-            brand: root.tools[root.at].brand;
-            on: true;
-            name: root.tools[root.at].name;
-            Note { text: root.tools[root.at].text; }
-            Acts {
-                Button {
-                    primary: true;
-                    height: 36px;
-                    min-width: 96px;
-                    text: root.tools[root.at].action;
-                    clicked => { root.open(root.at); }
-                }
+        ToolRow {
+            brand: "key";
+            name: @tr("MySQL password");
+            text: @tr("Set a new password for root, without knowing the old one");
+            action: @tr("Reset");
+            clicked => { Api.mysql-open(); }
+        }
+        ToolRow {
+            brand: "ports";
+            name: @tr("Ports in use");
+            text: @tr("See which program listens on a TCP port, and end it");
+            action: @tr("Show");
+            clicked => {
+                Api.port-search = "";
+                Api.ports-reload();
+                Api.dialog = Dialog.ports;
             }
         }
     }
@@ -114,6 +99,12 @@ export component MysqlDialog inherits Modal {
     }
 }
 
+component Title inherits Label {
+    muted: true;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
 export component PortsDialog inherits Modal {
     title: @tr("Ports in use");
     panel-width: 820px;
@@ -134,42 +125,55 @@ export component PortsDialog inherits Modal {
         vertical-stretch: 1;
         clip: true;
         if Api.ports.length == 0: Empty { text: @tr("Nothing found."); }
-        if Api.ports.length > 0: ListView {
-            for row in Api.ports: Rectangle {
-                height: 52px;
-                HorizontalLayout {
-                    padding-left: Theme.s4;
-                    padding-right: Theme.s4;
-                    spacing: Theme.s3;
-                    VerticalLayout {
-                        alignment: center;
-                        width: 74px;
-                        HorizontalLayout {
-                            alignment: start;
-                            TagPill { text: ":" + row.port; mono: true; fg: Theme.text; bg: Theme.subtle; }
+        if Api.ports.length > 0: VerticalLayout {
+            HorizontalLayout {
+                height: 32px;
+                padding-left: Theme.s4;
+                padding-right: Theme.s4;
+                spacing: Theme.s3;
+                Title { text: @tr("Port"); width: 74px; }
+                Title { text: @tr("Address"); width: 120px; }
+                Title { text: @tr("Process ID"); width: 72px; }
+                Title { text: @tr("Program"); horizontal-stretch: 1; }
+            }
+            Line { }
+            ListView {
+                for row in Api.ports: Rectangle {
+                    height: 52px;
+                    HorizontalLayout {
+                        padding-left: Theme.s4;
+                        padding-right: Theme.s4;
+                        spacing: Theme.s3;
+                        VerticalLayout {
+                            alignment: center;
+                            width: 74px;
+                            HorizontalLayout {
+                                alignment: start;
+                                TagPill { text: ":" + row.port; mono: true; fg: Theme.text; bg: Theme.subtle; }
+                            }
+                        }
+                        Label { text: row.address; mono: true; muted: true; font-size: 13px; width: 120px; }
+                        Label { text: row.pid; mono: true; muted: true; font-size: 13px; width: 72px; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            preferred-width: 0px;
+                            spacing: 1px;
+                            Label { text: row.program == "" ? @tr("System") : row.program; font-weight: 600; muted: row.program == ""; }
+                            if row.path != "": Label { text: row.path; muted: true; font-size: 12.5px; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Button { height: 30px; text: @tr("Folder"); enabled: row.path != ""; clicked => { Api.port-folder(row.path); } }
+                                Button { ghost: true; danger: true; height: 30px; text: @tr("End"); enabled: row.path != ""; clicked => { Api.port-kill(row.pid); } }
+                            }
                         }
                     }
-                    Label { text: row.address; mono: true; muted: true; font-size: 13px; width: 120px; }
-                    Label { text: row.pid; mono: true; muted: true; font-size: 13px; width: 60px; }
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        preferred-width: 0px;
-                        spacing: 1px;
-                        Label { text: row.program == "" ? @tr("System") : row.program; font-weight: 600; muted: row.program == ""; }
-                        if row.path != "": Label { text: row.path; muted: true; font-size: 12.5px; }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Button { height: 30px; text: @tr("Folder"); enabled: row.path != ""; clicked => { Api.port-folder(row.path); } }
-                            Button { ghost: true; danger: true; height: 30px; text: @tr("End"); enabled: row.path != ""; clicked => { Api.port-kill(row.pid); } }
-                        }
-                    }
+                    Line { y: parent.height - 1px; }
                 }
-                Line { y: parent.height - 1px; }
             }
         }
     }

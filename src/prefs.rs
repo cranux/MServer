@@ -416,3 +416,31 @@ pub fn website_default(p: &mserver_core::Paths) -> String {
     let dir: PathBuf = p.www();
     paths::slash(dir)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::frame::tests::{click, press, tab, window, Said};
+    use crate::Api;
+    use slint::platform::Key;
+    use slint::ComponentHandle;
+
+    #[test]
+    fn the_sections_follow_the_mouse_and_the_arrow_keys() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        api.set_page(5);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_pick_editor(move || s.say("editor".into()));
+        let s = said.clone();
+        api.on_reset_configs(move || s.say("reset".into()));
+        // "Files", the fifth one.
+        click(&win, 250.0, 68.0 + 34.0 * 4.0 + 16.0);
+        tab(&win, 1);
+        assert_eq!(said.take(), ["editor"]);
+        click(&win, 250.0, 68.0 + 34.0 * 4.0 + 16.0);
+        press(&win, Key::DownArrow);
+        tab(&win, 1);
+        assert_eq!(said.take(), ["reset"]);
+    }
+}

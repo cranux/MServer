@@ -516,3 +516,75 @@ fn show_extensions(ctx: &Ctx, api: &Api) {
         .collect();
     app::sync(api.get_exts(), rows, |m| api.set_exts(m));
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::frame::tests::{choose, press, ring, rows, tab, window, Said};
+    use crate::{Api, AppRow};
+    use slint::platform::Key;
+    use slint::ComponentHandle;
+
+    fn app(name: &str, installed: bool, latest: &str) -> AppRow {
+        AppRow {
+            name: name.into(),
+            installed,
+            latest: latest.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_card_installs_upgrades_or_opens_its_program() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        let busy = AppRow {
+            busy: true,
+            can_cancel: true,
+            ..app("busy", false, "")
+        };
+        api.set_apps_servers(rows([
+            app("new", false, ""),
+            app("old", true, "2.0"),
+            app("there", true, ""),
+            busy,
+        ]));
+        api.set_apps_php(rows([app("PHP-8.3", true, "")]));
+        api.set_apps_tools(rows([AppRow {
+            has_program: true,
+            ..app("editor", true, "")
+        }]));
+        api.set_page(2);
+        let said = Said::default();
+        macro_rules! hear {
+            ($($on:ident $what:literal),*) => {$(
+                let s = said.clone();
+                api.$on(move |name| s.say(format!("{} {name}", $what)));
+            )*};
+        }
+        hear!(on_app_install "install", on_app_upgrade "upgrade", on_app_run "run", on_app_cancel "cancel");
+        hear!(on_app_folder "folder of", on_app_uninstall "uninstall", on_ext_open "extensions of");
+
+        ring(&win);
+        let mut told = vec![];
+        for _ in 0..4 {
+            press(&win, " ");
+            told.push(said.take().concat());
+            press(&win, Key::RightArrow);
+        }
+        assert_eq!(told, ["install new", "upgrade old", "", ""]);
+        // On the one at work, whose only button is this one.
+        tab(&win, 1);
+        assert_eq!(said.take(), ["cancel busy"]);
+
+        // The next group of cards.
+        press(&win, Key::Tab);
+        for (entry, what) in ["extensions of", "folder of", "uninstall"].iter().enumerate() {
+            tab(&win, if entry == 0 { 1 } else { 0 });
+            choose(&win, entry + 1);
+            assert_eq!(said.take(), [format!("{what} PHP-8.3")]);
+        }
+        press(&win, Key::Tab);
+        press(&win, " ");
+        assert_eq!(said.take(), ["run editor"]);
+    }
+}

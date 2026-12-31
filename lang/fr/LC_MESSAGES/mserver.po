@@ -78,9 +78,6 @@ msgstr "Ligne de commande"
 msgid "Config file"
 msgstr "Fichier de configuration"
 
-msgid "Configuration"
-msgstr "Configuration"
-
 msgid "Control program"
 msgstr "Programme de contrôle"
 
@@ -168,9 +165,6 @@ msgstr "Depuis les versions publiées sur GitHub"
 msgid "Global version"
 msgstr "Version globale"
 
-msgid "Global version. The command {} in terminals is this one."
-msgstr "Version globale : dans un terminal, {} est celle-ci."
-
 msgid "HTTPS port"
 msgstr "Port HTTPS"
 
@@ -219,9 +213,6 @@ msgstr "Installe dans .venv les paquets listés dans ce fichier"
 msgid "Keeps the project on one version, in its .python-version file; requires-python has to allow it"
 msgstr "Fixe la version du projet dans son fichier .python-version ; requires-python doit l'autoriser"
 
-msgid "Kind"
-msgstr "Type"
-
 msgid "Language"
 msgstr "Langue"
 
@@ -233,9 +224,6 @@ msgstr "Ligne {}"
 
 msgid "Loading…"
 msgstr "Chargement…"
-
-msgid "Log"
-msgstr "Journal"
 
 msgid "Looking for installed software…"
 msgstr "Recherche des logiciels installés…"
@@ -314,9 +302,6 @@ msgstr "Coller"
 
 msgid "Previous"
 msgstr "Précédent"
-
-msgid "Program and data"
-msgstr "Programme et données"
 
 msgid "Programs"
 msgstr "Programmes"
@@ -633,12 +618,6 @@ msgstr "Déplier la barre"
 msgid "Collapse sidebar"
 msgstr "Replier la barre"
 
-msgid "No services"
-msgstr "Aucun service"
-
-msgid "Open in browser"
-msgstr "Ouvrir dans le navigateur"
-
 msgid "Wrap lines"
 msgstr "Retour à la ligne"
 
@@ -764,3 +743,18 @@ msgstr "Langages"
 
 msgid "uv commands"
 msgstr "Commandes uv"
+
+msgid "Services running"
+msgstr "services actifs"
+
+msgid "All services stopped"
+msgstr "Tous les services sont arrêtés"
+
+msgid "Click Start all or start any service below"
+msgstr "Cliquez sur Tout démarrer ou lancez un service ci-dessous"
+
+msgid "Copy MCP configuration"
+msgstr "Copier la configuration MCP"
+
+msgid "Process ID"
+msgstr "PID"

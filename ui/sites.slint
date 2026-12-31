@@ -1,31 +1,74 @@
 import { Theme } from "theme.slint";
 import { Api, SiteRow, Dialog } from "api.slint";
 import {
-    Label, Button, IconButton, MenuButton, Input, Field, Modal, Actions, Select, Switch, Segments, Editor
+    Label, Button, IconButton, MoreButton, MenuButton, Input, Field, Modal, Actions, Select, Switch, Segments, Editor
 } from "widgets.slint";
-import {
-    Side, SideHead, SideList, Item, Detail, Hero, Note, Acts, Gap, Rows, LinkRow
-} from "split.slint";
+import { Page, PageHead, HeadButton, Grid, Card, CardHead, CardButton, Blank } from "cards.slint";
 
-export component SitesPage inherits HorizontalLayout {
-    property <int> at: Api.site-at;
-    property <SiteRow> current: Api.sites[root.at];
+component SiteCard inherits Card {
+    in property <SiteRow> data;
+    // Whether the ring is at this card.
+    in property <bool> near;
+    property <string> php: root.data.php == "" ? @tr("Static") : "PHP " + root.data.php;
+    label: root.data.name + ", " + root.php;
 
-    Side {
-        SideHead {
-            text: @tr("Websites");
-            note: Api.site-total == 0 ? "" : Api.site-total;
+    VerticalLayout {
+        padding: 13px;
+        padding-left: 14px;
+        padding-bottom: 12px;
+        alignment: space-between;
+        CardHead {
+            brand: root.data.ssl ? "lock" : "site";
+            on: true;
+            name: root.data.name;
+            note: root.data.note != "" ? root.data.note
+                : root.data.aliases != "" ? root.data.aliases
+                : root.data.ssl ? "HTTPS" : "HTTP";
+        }
+        HorizontalLayout {
+            height: 30px;
+            spacing: 2px;
+            Label {
+                text: ":" + root.data.port + "  " + root.php;
+                muted: true;
+                font-size: 13px;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+            }
+            CardButton {
+                pale: true;
+                text: @tr("Open");
+                icon: @image-url("../assets/icons/external.svg");
+                by-tab: root.near;
+                clicked => { Api.site-action(root.data.conf, 0); }
+            }
             IconButton {
-                filled: true;
-                icon: @image-url("../assets/icons/plus.svg");
-                label: @tr("Add website");
-                clicked => { Api.site-new(); }
+                icon: @image-url("../assets/icons/settings.svg");
+                label: @tr("Edit");
+                by-tab: root.near;
+                clicked => { Api.site-open(root.data.conf); }
+            }
+            MoreButton {
+                items: Api.site-menu;
+                remove: @tr("Delete");
+                by-tab: root.near;
+                // Opening it is number 0, and comes before what is in the menu.
+                picked(i) => { Api.site-action(root.data.conf, i + 1); }
+                remove-picked => { Api.site-action(root.data.conf, Api.site-menu.length + 1); }
             }
         }
-        if Api.site-total > 0: HorizontalLayout {
-            padding-left: 8px;
-            padding-right: 8px;
+    }
+}
+
+export component SitesPage inherits Page {
+    PageHead {
+        text: @tr("Websites");
+        note: Api.site-total == 0 ? "" : Api.site-total;
+        if Api.site-total > 0: VerticalLayout {
+            alignment: center;
             Input {
+                width: 220px;
                 icon: @image-url("../assets/icons/search.svg");
                 placeholder: @tr("Domain, port or note");
                 label: @tr("Search");
@@ -33,79 +76,31 @@ export component SitesPage inherits HorizontalLayout {
                 edited => { Api.sites-reload(); }
             }
         }
-        list := SideList {
-            count: Api.sites.length;
-            at: root.at;
-            mark-y: root.at * 52px;
-            choose(i) => { Api.site-at = i; }
-            act => { if (Api.sites.length > 0) { Api.site-open(root.current.conf); } }
-            for row[i] in Api.sites: Item {
-                brand: row.ssl ? "lock" : "site";
-                on: true;
-                text: row.name;
-                note: row.note != "" ? row.note : row.php == "" ? @tr("Static") : "PHP " + row.php;
-                value: row.port;
-                act: @tr("Open");
-                chosen: root.at == i;
-                clicked => { Api.site-at = i; list.clicked(); }
-                acted => { Api.site-action(row.conf, 0); }
-            }
+        if Api.site-total > 0: HeadButton {
+            primary: true;
+            text: @tr("Add website");
+            icon: @image-url("../assets/icons/plus.svg");
+            clicked => { Api.site-new(); }
         }
     }
-    if Api.sites.length == 0: Detail {
-        Hero {
-            brand: "site";
-            name: @tr("Websites");
-            Note { text: Api.site-total == 0 ? @tr("No websites yet. Install Nginx, then add the first one.") : @tr("No website matches the search."); }
-            if Api.site-total == 0: Acts {
-                Button { primary: true; height: 36px; text: @tr("Add website"); clicked => { Api.site-new(); } }
-            }
-        }
+    if Api.sites.length == 0: Blank {
+        height: root.middle;
+        brand: "site";
+        text: Api.site-total == 0 ? @tr("No websites yet. Install Nginx, then add the first one.") : @tr("No website matches the search.");
+        if Api.site-total == 0: Button { primary: true; height: 36px; text: @tr("Add website"); clicked => { Api.site-new(); } }
     }
-    if Api.sites.length > 0: Detail {
-        brand: root.current.ssl ? "lock" : "site";
-        lit: true;
-        Hero {
-            brand: root.current.ssl ? "lock" : "site";
-            on: true;
-            name: root.current.name;
-            // What it is and its other names are one thing; the note is another.
-            VerticalLayout {
-                spacing: Theme.s1;
-                Note {
-                    text: @tr("Port") + " " + root.current.port + "  ·  "
-                        + (root.current.php == "" ? @tr("Static") : "PHP " + root.current.php)
-                        + (root.current.ssl ? "  ·  HTTPS" : "");
-                }
-                if root.current.aliases != "": Note { text: root.current.aliases; font-size: Theme.small; }
-            }
-            if root.current.note != "": Note { text: root.current.note; }
-            Acts {
-                Button {
-                    primary: true;
-                    height: 36px;
-                    text: @tr("Open in browser");
-                    trailing: @image-url("../assets/icons/external.svg");
-                    clicked => { Api.site-action(root.current.conf, 0); }
-                }
-                Button { height: 36px; text: @tr("Edit"); clicked => { Api.site-open(root.current.conf); } }
-            }
-        }
-        Gap { }
-        Rows {
-            // The first one is the button above, the last one deletes.
-            for item[i] in Api.site-menu: VerticalLayout {
-                if i > 0: LinkRow {
-                    first: i == 1;
-                    danger: i == Api.site-menu.length - 1;
-                    text: item;
-                    icon: i == 1 ? @image-url("../assets/icons/folder.svg")
-                        : i == 2 || i == 3 ? @image-url("../assets/icons/settings.svg")
-                        : i == Api.site-menu.length - 1 ? @image-url("../assets/icons/close.svg")
-                        : @image-url("../assets/icons/wrap.svg");
-                    clicked => { Api.site-action(root.current.conf, i); }
-                }
-            }
+    all := Grid {
+        count: Api.sites.length;
+        act(i) => { Api.site-action(Api.sites[i].conf, 0); }
+        for row[i] in Api.sites: SiteCard {
+            x: all.left(i);
+            y: all.top(i);
+            width: all.wide;
+            height: all.card;
+            data: row;
+            near: all.at == i;
+            visible: all.shows(i);
+            touched => { all.take(i); }
         }
     }
 }

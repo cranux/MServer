@@ -5,7 +5,7 @@ use crate::{Api, Dialog, MainWindow, SiteForm, SiteRow};
 use anyhow::{Context, Result};
 use mserver_core::nginx::{self, Site, Ssl};
 use mserver_core::{hosts, msg, service, sys};
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -106,25 +106,18 @@ pub fn reload(ctx: &Ctx) {
             note: s.note.into(),
         })
         .collect();
-    let before = listed(&api);
     app::sync(api.get_sites(), rows, |m| api.set_sites(m));
-    api.set_site_at(app::follow(&before, api.get_site_at(), &listed(&api)));
 }
 
-fn listed(api: &Api) -> app::Listed {
-    api.get_sites().iter().map(|s| (s.conf, false)).collect()
-}
-
-/// Labels of the "More" menu, in the order `action` expects.
+/// Labels of the "More" menu, in the order `action` expects. It counts them from 1, as opening the
+/// website is number 0.
 pub fn menu() -> Vec<String> {
     vec![
-        msg!("打开网址", "Open in browser", "Ouvrir dans le navigateur"),
         msg!("打开网站目录", "Open website folder", "Ouvrir le dossier du site"),
         msg!("Nginx 配置文件", "Nginx configuration", "Configuration Nginx"),
         msg!("URL 重写配置文件", "Rewrite rules file", "Fichier de réécriture"),
         msg!("访问日志", "Access log", "Journal d'accès"),
         msg!("错误日志", "Error log", "Journal d'erreurs"),
-        msg!("删除", "Delete", "Supprimer"),
     ]
 }
 
@@ -154,8 +147,11 @@ pub fn url(site: &Site, ssl: &Ssl) -> String {
     format!("{scheme}://{}{port}/", site.name)
 }
 
+/// What comes after the last entry of `menu`.
+const DELETE: i32 = 6;
+
 fn action(ctx: &Ctx, conf: String, i: i32) {
-    if i == 6 {
+    if i == DELETE {
         let text = msg!(
             "删除网站 {}？网站目录里的文件会保留。",
             "Delete the website {}? The files in its folder stay.",
@@ -321,12 +317,7 @@ fn save(ctx: &Ctx) {
             }
         };
         // The window has told about a PHP that does not start.
-        let (site, _) = save_site(ctx, SiteInput { site, rewrite, ssl })?;
-        app::on_ui(ctx, move |_, _, api| {
-            if let Some(i) = app::place(&listed(&api), &site.conf) {
-                api.set_site_at(i);
-            }
-        });
+        save_site(ctx, SiteInput { site, rewrite, ssl })?;
         Ok(())
     });
 }
@@ -391,4 +382,48 @@ fn start_php(ctx: &Ctx, version: &str) -> Option<String> {
         service::start(&ctx.paths, s).inspect_err(|e| *lock(&error) = Some(format!("{e:#}")))
     });
     error.into_inner().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::frame::tests::{choose, press, ring, rows, tab, window, Said};
+    use crate::{app, Api, SiteRow};
+    use slint::platform::Key;
+    use slint::ComponentHandle;
+
+    #[test]
+    fn a_card_opens_edits_and_deletes_its_website() {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        let site = |name: &str| SiteRow {
+            conf: name.into(),
+            name: name.into(),
+            ..Default::default()
+        };
+        api.set_sites(rows([site("a.test"), site("b.test")]));
+        api.set_site_total(2);
+        api.set_site_menu(app::strings(super::menu()));
+        api.set_page(1);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_site_action(move |conf, i| s.say(format!("{i} {conf}")));
+        let s = said.clone();
+        api.on_site_open(move |conf| s.say(format!("edit {conf}")));
+
+        ring(&win);
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert_eq!(said.take(), ["0 b.test"], "the browser");
+        tab(&win, 1);
+        assert_eq!(said.take(), ["0 b.test"]);
+        tab(&win, 1);
+        assert_eq!(said.take(), ["edit b.test"]);
+        tab(&win, 1);
+        choose(&win, 1);
+        assert_eq!(said.take(), ["1 b.test"], "its folder");
+        // The last one, below a line.
+        press(&win, " ");
+        choose(&win, super::menu().len() + 1);
+        assert_eq!(said.take(), [format!("{} b.test", super::DELETE)]);
+    }
 }

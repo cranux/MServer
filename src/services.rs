@@ -13,7 +13,6 @@ use std::time::Duration;
 struct Row {
     name: String,
     label: String,
-    subtitle: String,
     brand: String,
     port: String,
     running: bool,
@@ -43,35 +42,6 @@ pub fn brand_of(name: &str) -> &'static str {
         "taskboard"
     } else {
         "other"
-    }
-}
-
-fn subtitle_of(s: &Service) -> String {
-    if s.custom {
-        return msg!("自定义服务", "Custom service", "Service personnalisé");
-    }
-    match brand_of(&s.name) {
-        "nginx" => {
-            if cfg!(windows) {
-                "HTTP / HTTPS".into()
-            } else {
-                "Homebrew · HTTP / HTTPS".into()
-            }
-        }
-        "php" => msg!(
-            "FastCGI · 网站运行环境",
-            "FastCGI · PHP runtime",
-            "FastCGI · Moteur PHP"
-        ),
-        "mysql" => msg!("关系型数据库 · InnoDB", "Database · InnoDB", "Base de données · InnoDB"),
-        "redis" | "memcached" => msg!("内存缓存", "In-memory cache", "Cache en mémoire"),
-        "mongodb" => msg!("文档数据库", "Document database", "Base de données de documents"),
-        "taskboard" => msg!(
-            "AI 任务看板 · 浏览器打开",
-            "Tasks for AI · in the browser",
-            "Tâches pour l'IA · navigateur"
-        ),
-        _ => String::new(),
     }
 }
 
@@ -264,7 +234,6 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             .map(|(s, on)| Row {
                 name: s.name.clone(),
                 label: s.label.clone(),
-                subtitle: subtitle_of(s),
                 brand: brand_of(&s.name).into(),
                 port: s.port.map(|p| p.to_string()).unwrap_or_default(),
                 running: *on,
@@ -290,12 +259,7 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             let settings = ctx.settings();
             let one_click = service::one_click(&ctx.paths, &settings);
             let (rows, busy, localhost, by_windows, found) = now;
-            let before = listed(&api);
             crate::local::show(&api, &found, &settings.local_folds);
-            let running_count = rows.iter().filter(|r| r.running).count() as i32;
-            let total_count = rows.len() as i32;
-            api.set_running_count(running_count);
-            api.set_total_count(total_count);
             let any = |running| {
                 rows.iter()
                     .any(|r| r.running == running && one_click.iter().any(|s| s.name == r.name))
@@ -303,7 +267,7 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
             api.set_any_running(any(true));
             api.set_any_stopped(any(false));
             show(&api, rows);
-            api.set_service_at(app::follow(&before, api.get_service_at(), &listed(&api)));
+            count(&api);
             api.set_one_click_busy(busy);
             api.set_has_localhost(localhost);
             api.set_by_windows(by_windows);
@@ -312,10 +276,12 @@ pub fn refresher(ctx: Ctx, wake: Receiver<()>) {
     }
 }
 
-/// Everything in the list of the services page. None of them counts more than others.
-fn listed(api: &Api) -> app::Listed {
+/// How many servers the page shows, and how many of them run. The sidebar says so too.
+fn count(api: &Api) {
     let (own, others) = (api.get_services(), api.get_local_services());
-    own.iter().chain(others.iter()).map(|s| (s.name, false)).collect()
+    let all = || own.iter().chain(others.iter());
+    api.set_total_count(all().count() as i32);
+    api.set_running_count(all().filter(|s| s.running).count() as i32);
 }
 
 fn show(api: &Api, rows: Vec<Row>) {
@@ -326,7 +292,7 @@ fn show(api: &Api, rows: Vec<Row>) {
         .map(|(i, r)| ServiceRow {
             name: r.name.into(),
             label: r.label.into(),
-            subtitle: r.subtitle.into(),
+            subtitle: Default::default(),
             brand: r.brand.into(),
             port: r.port.into(),
             running: r.running,
@@ -367,45 +333,222 @@ pub fn timer(ctx: Ctx, changed: Receiver<()>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::frame::tests::{click, press, window};
-    use crate::{Api, ServiceRow};
+    use crate::frame::tests::{choose, click, press, rows, tab, window, Said};
+    use crate::{Api, MainWindow, ServiceRow};
+    use slint::platform::software_renderer::MinimalSoftwareWindow;
     use slint::platform::Key;
-    use slint::{ComponentHandle, ModelRc, VecModel};
-    use std::cell::RefCell;
+    use slint::ComponentHandle;
     use std::rc::Rc;
 
-    /// The keys belong to the list after a click too, but nobody has seen that yet.
-    #[test]
-    fn a_key_after_a_click_does_not_stop_a_service() {
-        let (win, ui) = window();
-        let api = ui.global::<Api>();
-        let row = |name: &str| ServiceRow {
+    fn row(name: &str, running: bool) -> ServiceRow {
+        ServiceRow {
             name: name.into(),
             label: name.into(),
             brand: name.into(),
-            running: true,
+            port: "80".into(),
+            running,
+            can_start: true,
             ..Default::default()
-        };
-        api.set_services(ModelRc::new(VecModel::from(vec![
-            row("nginx"),
-            row("mysql"),
-            row("redis"),
-        ])));
-        api.set_loaded(true);
-        api.set_service_at(0);
-        let done = Rc::new(RefCell::new(vec![]));
-        let list = done.clone();
-        api.on_service(move |name, action| list.borrow_mut().push(format!("{action} {name}")));
+        }
+    }
 
-        click(&win, 300.0, 132.0);
-        assert_eq!(api.get_service_at(), 1);
+    /// The services page, and what its buttons asked for. Three cards stand beside each other.
+    fn page(own: Vec<ServiceRow>, found: Vec<ServiceRow>) -> (Rc<MinimalSoftwareWindow>, MainWindow, Said) {
+        let (win, ui) = window();
+        let api = ui.global::<Api>();
+        api.set_services(rows(own));
+        api.set_local_services(rows(found));
+        super::count(&api);
+        api.set_loaded(true);
+        let said = Said::default();
+        let s = said.clone();
+        api.on_service(move |name, action| s.say(format!("{action} {name}")));
+        let s = said.clone();
+        api.on_one_click(move |start| s.say(format!("all {start}")));
+        let s = said.clone();
+        api.on_service_file(move |name, i| s.say(format!("file {i} of {name}")));
+        let s = said.clone();
+        api.on_service_mcp(move |name| s.say(format!("mcp of {name}")));
+        (win, ui, said)
+    }
+
+    const FIRST: (f32, f32) = (330.0, 140.0);
+    const SECOND: (f32, f32) = (610.0, 140.0);
+
+    #[test]
+    fn a_key_does_nothing_until_the_ring_is_seen() {
+        let (win, _ui, all) = page(vec![row("nginx", true), row("mysql", true), row("redis", true)], vec![]);
+        click(&win, SECOND.0, SECOND.1);
         press(&win, " ");
-        assert_eq!(*done.borrow(), Vec::<String>::new());
-        // It only showed where the keyboard is.
+        assert!(all.take().is_empty(), "it only shows where the keyboard is");
         press(&win, " ");
-        assert_eq!(*done.borrow(), ["stop mysql"]);
-        press(&win, Key::DownArrow);
+        assert_eq!(all.take(), ["stop mysql"]);
+        press(&win, Key::RightArrow);
         press(&win, Key::Return);
-        assert_eq!(*done.borrow(), ["stop mysql", "stop redis"]);
+        assert_eq!(all.take(), ["stop redis"]);
+    }
+
+    #[test]
+    fn the_arrows_stay_within_the_cards() {
+        let names = ["a", "b", "c", "d", "e"];
+        let (win, _ui, all) = page(names.iter().map(|n| row(n, false)).collect(), vec![]);
+        click(&win, FIRST.0, FIRST.1);
+        press(&win, Key::RightArrow);
+        let go = |key: Key| {
+            press(&win, key);
+            press(&win, " ");
+            all.take().concat()
+        };
+        assert_eq!(go(Key::LeftArrow), "start a", "the first key only showed the ring");
+        assert_eq!(go(Key::UpArrow), "start a");
+        assert_eq!(go(Key::DownArrow), "start d");
+        assert_eq!(go(Key::UpArrow), "start a");
+        assert_eq!(go(Key::End), "start e");
+        assert_eq!(go(Key::RightArrow), "start e");
+        assert_eq!(go(Key::DownArrow), "start e");
+        assert_eq!(go(Key::Home), "start a");
+        assert_eq!(go(Key::RightArrow), "start b");
+        assert_eq!(go(Key::RightArrow), "start c");
+        // There is none right below the third one, but there is a row.
+        assert_eq!(go(Key::DownArrow), "start e");
+    }
+
+    #[test]
+    fn tab_passes_over_the_buttons_of_other_cards() {
+        let own = vec![row("nginx", true), row("mysql", true), row("redis", true)];
+        let (win, _ui, all) = page(own, vec![row("found", false), row("other", false)]);
+        click(&win, SECOND.0, SECOND.1);
+        press(&win, " ");
+        press(&win, Key::Tab);
+        press(&win, " ");
+        assert_eq!(all.take(), ["stop mysql"]);
+        press(&win, Key::Tab);
+        press(&win, " ");
+        assert_eq!(all.take(), ["restart mysql"]);
+        // Past "More" to the next group of cards.
+        press(&win, Key::Tab);
+        press(&win, Key::Tab);
+        press(&win, " ");
+        assert_eq!(all.take(), ["start found"]);
+    }
+
+    #[test]
+    fn keys_leave_a_card_alone_whose_button_is_off() {
+        let busy = ServiceRow {
+            busy: true,
+            ..row("busy", true)
+        };
+        let stuck = ServiceRow {
+            can_start: false,
+            ..row("stuck", false)
+        };
+        let (win, ui, all) = page(vec![busy, stuck, row("redis", true)], vec![]);
+        click(&win, FIRST.0, FIRST.1);
+        press(&win, " ");
+        press(&win, " ");
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert!(all.take().is_empty());
+        // The Windows service has them.
+        ui.global::<Api>().set_by_windows(true);
+        press(&win, Key::RightArrow);
+        press(&win, " ");
+        assert!(all.take().is_empty());
+    }
+
+    #[test]
+    fn the_ring_goes_when_there_are_more_or_fewer_cards() {
+        let (win, ui, all) = page(vec![row("nginx", true), row("mysql", true)], vec![]);
+        click(&win, FIRST.0, FIRST.1);
+        press(&win, " ");
+        let more = vec![row("apache", true), row("nginx", true), row("mysql", true)];
+        ui.global::<Api>().set_services(rows(more));
+        slint::platform::update_timers_and_animations();
+        press(&win, " ");
+        assert!(all.take().is_empty(), "another card is there now");
+        press(&win, " ");
+        assert_eq!(all.take(), ["stop apache"]);
+    }
+
+    #[test]
+    fn the_page_scrolls_along_with_the_ring() {
+        let (win, _ui, all) = page((0..30).map(|i| row(&i.to_string(), false)).collect(), vec![]);
+        click(&win, FIRST.0, FIRST.1);
+        press(&win, " ");
+        press(&win, Key::End);
+        slint::platform::update_timers_and_animations();
+        // Its button, at the end of the last line.
+        click(&win, 935.0, 647.0);
+        assert_eq!(all.take(), ["start 29"]);
+        // The card on top comes back with the first line.
+        press(&win, Key::Home);
+        slint::platform::update_timers_and_animations();
+        click(&win, 960.0, 58.0);
+        assert_eq!(all.take(), ["all true"]);
+    }
+
+    #[test]
+    fn the_menu_of_a_card_has_its_files() {
+        let files = rows(["Open folder".into(), "nginx.conf".into()]);
+        let mcp = ServiceRow {
+            files,
+            mcp_url: "http://localhost/mcp".into(),
+            ..row("taskboard", true)
+        };
+        let (win, _ui, all) = page(vec![mcp], vec![]);
+        click(&win, FIRST.0, FIRST.1);
+        press(&win, " ");
+        for (entry, what) in [
+            (1, "mcp of taskboard"),
+            (2, "file 0 of taskboard"),
+            (3, "file 1 of taskboard"),
+        ] {
+            // Stop, Restart and then this one, where the keyboard stays.
+            tab(&win, if entry == 1 { 3 } else { 0 });
+            choose(&win, entry);
+            assert_eq!(all.take(), [what]);
+        }
+    }
+
+    #[test]
+    fn servers_from_elsewhere_count_too() {
+        let own = vec![row("nginx", true), row("mysql", false)];
+        let (_win, ui, _) = page(own, vec![row("found", true), row("other", false)]);
+        let api = ui.global::<Api>();
+        assert_eq!((api.get_running_count(), api.get_total_count()), (2, 4));
+    }
+
+    /// The last button is the one for all of them, and the one before it only stands there while
+    /// some run and others do not.
+    #[test]
+    fn the_card_on_top_starts_and_stops_all() {
+        let (win, ui, all) = page(vec![row("nginx", true), row("mysql", true)], vec![]);
+        let api = ui.global::<Api>();
+        let press_both = |running: bool, stopped: bool| {
+            api.set_services(rows(vec![row("nginx", running), row("mysql", !stopped)]));
+            super::count(&api);
+            api.set_any_running(running);
+            api.set_any_stopped(stopped);
+            slint::platform::update_timers_and_animations();
+            click(&win, 960.0, 58.0);
+            click(&win, 845.0, 58.0);
+            all.take()
+        };
+        assert_eq!(press_both(true, false), ["all false"]);
+        assert_eq!(press_both(true, true), ["all false", "all true"]);
+        assert_eq!(press_both(false, true), ["all true"]);
+        // The Windows service has them all.
+        api.set_by_windows(true);
+        assert!(press_both(true, true).is_empty());
+    }
+
+    #[test]
+    fn without_a_service_there_is_nothing_to_start() {
+        let (win, ui, all) = page(vec![], vec![]);
+        click(&win, 960.0, 58.0);
+        assert!(all.take().is_empty());
+        // "Choose software" in the middle of the page.
+        click(&win, 601.0, 423.0);
+        assert_eq!(ui.global::<Api>().get_page(), 2);
     }
 }
