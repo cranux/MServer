@@ -44,6 +44,7 @@ export component Environment inherits Hero {
         if !root.data.busy: Button { height: 36px; text: @tr("Open folder"); clicked => { Api.project-folder(root.data.dir); } }
         if !root.data.busy && root.data.can-remove && Api.conda-path != "": Button {
             height: 36px;
+            danger: true;
             text: @tr("Delete");
             clicked => { Api.env-remove(root.data.dir); }
         }

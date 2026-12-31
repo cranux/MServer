@@ -33,6 +33,7 @@ export component ServicesPage inherits HorizontalLayout {
         SideHead {
             text: @tr("Services");
             IconButton {
+                filled: true;
                 icon: @image-url("../assets/icons/folder.svg");
                 label: @tr("Data folder");
                 clicked => { Api.open-data-dir(); }

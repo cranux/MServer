@@ -101,44 +101,49 @@ export component CustomEdit inherits Modal {
             picked(i) => { Api.custom-template(i); }
         }
     }
-    ScrollView {
+    // The fields end where the buttons end; the scroll bar has its room beside them.
+    Rectangle {
         vertical-stretch: 1;
-        VerticalLayout {
-            alignment: start;
-            spacing: Theme.s3;
-            padding-right: Theme.s3;
-            Field {
-                label: @tr("Name");
-                Input { label: @tr("Name"); placeholder: Api.custom.kind == 1 ? "PHP-8.4-test" : "Node"; text <=> Api.custom.name; }
-                if Api.custom.kind == 1: Label { text: @tr("Start with PHP- to offer it to websites"); muted: true; font-size: Theme.small; }
-            }
-            Field { label: @tr("Display name"); Input { label: @tr("Display name"); placeholder: @tr("Same as the name"); text <=> Api.custom.label; } }
-            Field { label: @tr("Program"); Browse { label: @tr("Program"); field: 0; text <=> Api.custom.exe; } }
-            if Api.custom.kind != 2: Field {
-                label: @tr("Arguments");
-                Input { label: @tr("Arguments"); text <=> Api.custom.start-args; }
-            }
-            if Api.custom.kind != 2: Field {
-                label: @tr("Port");
-                HorizontalLayout {
-                    spacing: Theme.s3;
-                    Input { label: @tr("Port"); width: 90px; horizontal-stretch: 0; text <=> Api.custom.port; }
-                    Label { text: @tr("Needed when several entries share a program"); muted: true; font-size: Theme.small; horizontal-stretch: 1; }
+        ScrollView {
+            x: 0px;
+            width: parent.width + Theme.s3;
+            VerticalLayout {
+                alignment: start;
+                spacing: Theme.s3;
+                padding-right: Theme.s3;
+                Field {
+                    label: @tr("Name");
+                    Input { label: @tr("Name"); placeholder: Api.custom.kind == 1 ? "PHP-8.4-test" : "Node"; text <=> Api.custom.name; }
+                    if Api.custom.kind == 1: Label { text: @tr("Start with PHP- to offer it to websites"); muted: true; font-size: Theme.small; }
                 }
+                Field { label: @tr("Display name"); Input { label: @tr("Display name"); placeholder: @tr("Same as the name"); text <=> Api.custom.label; } }
+                Field { label: @tr("Program"); Browse { label: @tr("Program"); field: 0; text <=> Api.custom.exe; } }
+                if Api.custom.kind != 2: Field {
+                    label: @tr("Arguments");
+                    Input { label: @tr("Arguments"); text <=> Api.custom.start-args; }
+                }
+                if Api.custom.kind != 2: Field {
+                    label: @tr("Port");
+                    HorizontalLayout {
+                        spacing: Theme.s3;
+                        Input { label: @tr("Port"); width: 90px; horizontal-stretch: 0; text <=> Api.custom.port; }
+                        Label { text: @tr("Needed when several entries share a program"); muted: true; font-size: Theme.small; horizontal-stretch: 1; }
+                    }
+                }
+                if Api.custom.kind == 0: Field {
+                    label: @tr("Control program");
+                    Browse { label: @tr("Control program"); placeholder: @tr("Only if another program starts it"); field: 1; text <=> Api.custom.control; }
+                }
+                if Api.custom.kind == 0: Field {
+                    label: @tr("Stop arguments");
+                    Input { label: @tr("Stop arguments"); placeholder: @tr("Empty: end the process"); text <=> Api.custom.stop-args; }
+                }
+                if Api.custom.kind != 2: Field {
+                    label: @tr("Config file");
+                    Browse { label: @tr("Config file"); field: 2; text <=> Api.custom.conf; }
+                }
+                Field { label: @tr("Note"); Input { label: @tr("Note"); text <=> Api.custom.desc; } }
             }
-            if Api.custom.kind == 0: Field {
-                label: @tr("Control program");
-                Browse { label: @tr("Control program"); placeholder: @tr("Only if another program starts it"); field: 1; text <=> Api.custom.control; }
-            }
-            if Api.custom.kind == 0: Field {
-                label: @tr("Stop arguments");
-                Input { label: @tr("Stop arguments"); placeholder: @tr("Empty: end the process"); text <=> Api.custom.stop-args; }
-            }
-            if Api.custom.kind != 2: Field {
-                label: @tr("Config file");
-                Browse { label: @tr("Config file"); field: 2; text <=> Api.custom.conf; }
-            }
-            Field { label: @tr("Note"); Input { label: @tr("Note"); text <=> Api.custom.desc; } }
         }
     }
     Actions {

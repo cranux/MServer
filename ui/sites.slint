@@ -69,12 +69,16 @@ export component SitesPage inherits HorizontalLayout {
             brand: root.current.ssl ? "lock" : "site";
             on: true;
             name: root.current.name;
-            Note {
-                text: @tr("Port") + " " + root.current.port + "  ·  "
-                    + (root.current.php == "" ? @tr("Static") : "PHP " + root.current.php)
-                    + (root.current.ssl ? "  ·  HTTPS" : "");
+            // What it is and its other names are one thing; the note is another.
+            VerticalLayout {
+                spacing: Theme.s1;
+                Note {
+                    text: @tr("Port") + " " + root.current.port + "  ·  "
+                        + (root.current.php == "" ? @tr("Static") : "PHP " + root.current.php)
+                        + (root.current.ssl ? "  ·  HTTPS" : "");
+                }
+                if root.current.aliases != "": Note { text: root.current.aliases; font-size: Theme.small; }
             }
-            if root.current.aliases != "": Note { text: root.current.aliases; font-size: 13px; }
             if root.current.note != "": Note { text: root.current.note; }
             Acts {
                 Button {

@@ -1,4 +1,9 @@
-import { Theme, Brand } from "theme.slint";
+// How some of these move comes from Lucian UX/UI Prompt, each named where it is used:
+// Lucian UX/UI Prompt #433 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#433
+// Lucian UX/UI Prompt #416 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#416
+// Lucian UX/UI Prompt #436 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#436
+
+import { Theme, Brand, Motion } from "theme.slint";
 import { Api } from "api.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -137,21 +142,35 @@ export component Button inherits Rectangle {
     height: 32px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    border-radius: Theme.radius;
-    // Apart from the accent, as the main button has that colour itself.
-    border-width: keys.has-focus ? 2px : 0px;
-    border-color: root.primary ? Theme.text : Theme.accent;
-    background: root.primary && root.enabled
-        ? (touch.pressed ? Theme.accent.mix(Theme.page, 0.74)
-            : touch.has-hover ? Theme.accent.mix(Theme.page, 0.88)
-            : Theme.accent)
-        : root.danger && root.enabled && (touch.has-hover || touch.pressed)
-            ? Theme.bad-bg
-        : root.enabled && (touch.has-hover || touch.pressed)
-            ? Theme.hover
-        : root.ghost ? transparent : Theme.subtle;
-    animate background { duration: 120ms; }
     forward-focus: keys;
+
+    // The face gives a little while it is held down and springs back, as the buttons of #436 do.
+    // Those shrink as a whole; here only the face does, as nothing can be drawn at another scale.
+    property <length> give: touch.pressed ? 1px : 0px;
+    animate give {
+        duration: touch.pressed ? 100ms : 450ms;
+        easing: touch.pressed ? Motion.settle : cubic-bezier(0.34, 1.7, 0.5, 1);
+    }
+    Rectangle {
+        x: root.give * 2;
+        y: root.give;
+        width: parent.width - root.give * 4;
+        height: parent.height - root.give * 2;
+        border-radius: Theme.radius;
+        // Apart from the accent, as the main button has that colour itself.
+        border-width: keys.has-focus ? 2px : 0px;
+        border-color: root.primary ? Theme.text : Theme.accent;
+        background: root.primary && root.enabled
+            ? (touch.pressed ? Theme.accent.mix(Theme.page, 0.74)
+                : touch.has-hover ? Theme.accent.mix(Theme.page, 0.88)
+                : Theme.accent)
+            : root.danger && root.enabled && (touch.has-hover || touch.pressed)
+                ? Theme.bad-bg
+            : root.enabled && (touch.has-hover || touch.pressed)
+                ? Theme.hover
+            : root.ghost ? transparent : Theme.subtle;
+        animate background { duration: 120ms; }
+    }
 
     HorizontalLayout {
         padding-left: root.text == "" ? 8px : 14px;
@@ -213,15 +232,28 @@ export component IconButton inherits Rectangle {
     height: root.size;
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    border-radius: Theme.radius;
-    border-width: keys.has-focus ? 1.5px : 0px;
-    border-color: Theme.accent;
-    background: !root.enabled ? transparent
-        : root.danger && (touch.has-hover || touch.pressed) ? Theme.bad-bg
-        : touch.has-hover || touch.pressed ? Theme.hover
-        : root.filled ? Theme.subtle : transparent;
-    animate background { duration: 120ms; }
     forward-focus: keys;
+
+    // Gives while it is held down, as a button with words does.
+    property <length> give: touch.pressed ? 1.5px : 0px;
+    animate give {
+        duration: touch.pressed ? 100ms : 450ms;
+        easing: touch.pressed ? Motion.settle : cubic-bezier(0.34, 1.7, 0.5, 1);
+    }
+    Rectangle {
+        x: root.give;
+        y: root.give;
+        width: parent.width - root.give * 2;
+        height: parent.height - root.give * 2;
+        border-radius: Theme.radius;
+        border-width: keys.has-focus ? 1.5px : 0px;
+        border-color: Theme.accent;
+        background: !root.enabled ? transparent
+            : root.danger && (touch.has-hover || touch.pressed) ? Theme.bad-bg
+            : touch.has-hover || touch.pressed ? Theme.hover
+            : root.filled ? Theme.subtle : transparent;
+        animate background { duration: 120ms; }
+    }
 
     Icon {
         source: root.icon;
@@ -429,16 +461,19 @@ export component Switch inherits Rectangle {
     border-color: Theme.text;
     opacity: root.enabled ? 1 : 0.45;
     background: root.checked ? Theme.accent : Theme.text.with-alpha(0.24);
-    animate background { duration: 140ms; }
+    animate background { duration: 300ms; }
 
+    // The knob grows longer while it is held down and lands on the other side with a spring: #433.
     Rectangle {
-        x: root.checked ? root.width - self.width - 3px : 3px;
+        property <length> long: touch.pressed ? 20px : 16px;
+        x: root.checked ? root.width - self.long - 3px : 3px;
         y: 3px;
-        width: 16px;
+        width: self.long;
         height: 16px;
         border-radius: 8px;
         background: root.checked ? Theme.on-accent : Theme.dark ? Theme.text : Theme.page;
-        animate x { duration: 140ms; easing: ease-out; }
+        animate x { duration: 550ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+        animate width { duration: 300ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
     }
 
     keys := FocusScope {
@@ -453,7 +488,7 @@ export component Switch inherits Rectangle {
         }
     }
 
-    TouchArea {
+    touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.flip(); }
@@ -553,16 +588,25 @@ export component Chip inherits Rectangle {
     background: root.on ? Theme.accent : touch.has-hover ? Theme.hover : transparent;
     opacity: root.enabled ? 1 : 0.5;
     animate background { duration: 120ms; }
+    // As wide as the name is when it is on, so that switching one moves none of the others.
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
         Text {
             text: root.text;
-            color: root.on ? Theme.on-accent : Theme.text;
             font-size: Theme.body;
-            font-weight: root.on ? 600 : 400;
-            vertical-alignment: center;
+            font-weight: 600;
+            opacity: 0;
+            accessible-role: none;
         }
+    }
+    Text {
+        text: root.text;
+        color: root.on ? Theme.on-accent : Theme.text;
+        font-size: Theme.body;
+        font-weight: root.on ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
     keys := FocusScope {
         enabled: root.enabled;
@@ -591,6 +635,32 @@ export component Segments inherits Rectangle {
     vertical-stretch: 0;
     border-radius: Theme.radius + 2px;
     background: Theme.subtle;
+
+    // One surface goes to the chosen one, as the tabs of #416 do: the edge in front sets off faster
+    // and the one behind catches up. Each of them says where it is when it is the chosen one.
+    property <length> near;
+    property <length> far;
+    property <bool> forth;
+    property <bool> placed;
+    function place(x: length, width: length) {
+        root.forth = x > root.near;
+        root.near = x;
+        root.far = x + width;
+    }
+    animate near { enabled: root.placed; duration: root.forth ? 620ms : 380ms; easing: cubic-bezier(0.3, 1.25, 0.45, 1); }
+    animate far { enabled: root.placed; duration: root.forth ? 380ms : 620ms; easing: cubic-bezier(0.3, 1.25, 0.45, 1); }
+    // It is where it belongs from the start, and moves only after that.
+    Timer { interval: 80ms; running: !root.placed; triggered => { root.placed = true; } }
+    // However far it has to go, the spring ends at the edge of the track.
+    Rectangle {
+        x: max(3px, root.near);
+        y: 3px;
+        width: max(0px, min(root.width - 3px, root.far) - self.x);
+        height: parent.height - 6px;
+        border-radius: Theme.radius - 1px;
+        background: Theme.accent;
+    }
+
     HorizontalLayout {
         padding: 3px;
         spacing: 2px;
@@ -604,19 +674,34 @@ export component Segments inherits Rectangle {
             border-radius: Theme.radius - 1px;
             border-width: seg-keys.has-focus ? 2px : 0px;
             border-color: self.current ? Theme.text : Theme.accent;
-            background: self.current ? Theme.accent : seg-touch.has-hover ? Theme.subtle : transparent;
+            background: seg-touch.has-hover && !self.current ? Theme.subtle : transparent;
             animate background { duration: 120ms; }
+            init => { if (self.current) { root.place(self.x, self.width); } }
+            changed current => { if (self.current) { root.place(self.x, self.width); } }
+            changed x => { if (self.current) { root.place(self.x, self.width); } }
+            changed width => { if (self.current) { root.place(self.x, self.width); } }
+            // As wide as the name is when chosen, so that choosing one moves none of them.
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
                 Text {
                     text: item;
-                    color: seg.current ? Theme.on-accent : Theme.text;
                     font-size: Theme.body;
-                    font-weight: seg.current ? 600 : 500;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                    font-weight: 600;
+                    opacity: 0;
+                    accessible-role: none;
                 }
+            }
+            // The one that is left is dark at once; the one chosen turns light as the surface
+            // reaches it. Slower than that, and a name is light on light on the way.
+            Text {
+                text: item;
+                color: seg.current ? Theme.on-accent : Theme.text;
+                animate color { delay: seg.current ? 60ms : 0ms; duration: 80ms; }
+                font-size: Theme.body;
+                font-weight: seg.current ? 600 : 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
             seg-keys := FocusScope {
                 focus-on-click: false;
@@ -729,6 +814,13 @@ export component Modal inherits Rectangle {
     background: Theme.page.darker(60%).with-alpha(0.62);
     TouchArea { }
 
+    // The panel rises into place as the dialog of #436 does. Only the panel: the dimmed window
+    // would have to be drawn anew for every step.
+    property <bool> here;
+    property <length> rise: root.here ? 0px : 14px;
+    animate rise { duration: 550ms; easing: Motion.spring; }
+    Timer { interval: 16ms; running: !root.here; triggered => { root.here = true; } }
+
     keys := FocusScope {
         init => { self.focus(); }
         key-pressed(e) => {
@@ -743,10 +835,13 @@ export component Modal inherits Rectangle {
         panel := Rectangle {
             accessible-role: groupbox;
             accessible-label: root.title;
+            y: (parent.height - self.height) / 2 + root.rise;
             width: min(root.panel-width, root.width - 32px);
             height: root.panel-height > 0px
                 ? min(root.panel-height, root.height - 32px)
                 : min(content.preferred-height, root.height - 32px);
+            opacity: root.here ? 1 : 0;
+            animate opacity { duration: 300ms; easing: Motion.settle; }
             background: Theme.page;
             border-radius: Theme.sheet-radius;
             border-width: 1px;

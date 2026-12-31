@@ -1,4 +1,9 @@
-import { Theme, Tones, Brand } from "theme.slint";
+// How the surface of the chosen page goes to it: Lucian UX/UI Prompt #417
+// · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#417
+// How the message at the bottom comes and goes: Lucian UX/UI Prompt #435
+// · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#435
+
+import { Theme, Tones, Brand, Motion } from "theme.slint";
 import { Api, Dialog } from "api.slint";
 import { Icon, IconButton, Label, Button, Modal, Actions, Dot, DragStrip } from "widgets.slint";
 import { ServicesPage } from "services.slint";
@@ -38,7 +43,8 @@ component NavItem inherits Rectangle {
 
     height: 32px;
     border-radius: Theme.radius;
-    background: root.current ? Theme.picked : touch.has-hover ? Theme.faint : transparent;
+    // The surface of the chosen one lies behind all of them and goes from one to the next.
+    background: touch.has-hover && !root.current ? Theme.faint : transparent;
     border-width: keys.has-focus ? 2px : 0px;
     border-color: Theme.accent;
     animate background { duration: 130ms; }
@@ -59,8 +65,10 @@ component NavItem inherits Rectangle {
         if !root.collapsed: Label {
             text: root.text;
             font-size: 13.5px;
-            font-weight: root.current ? 600 : 500;
+            // One weight: a name is as wide chosen as not, and none loses its end.
+            font-weight: 500;
             color: root.current ? Theme.text : Theme.muted;
+            animate color { duration: 130ms; }
             horizontal-stretch: 1;
         }
     }
@@ -99,68 +107,90 @@ export component MainWindow inherits Window {
 
     // Nothing divides the columns: all of them lie on the window's one background.
     HorizontalLayout {
-        VerticalLayout {
+        nav := Rectangle {
             width: Api.sidebar-collapsed ? 62px : 172px;
+            horizontal-stretch: 0;
+            clip: true;
             animate width { duration: 180ms; easing: ease-out; }
-            padding: 10px;
-            padding-top: Theme.top;
-            padding-bottom: Theme.s3;
-            spacing: 2px;
 
-            NavItem { index: 0; text: @tr("Services"); icon: @image-url("../assets/icons/services.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(0); } }
-            NavItem { index: 1; text: @tr("Websites"); icon: @image-url("../assets/icons/sites.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(1); } }
-
-            NavGroupLabel { text: @tr("Languages"); collapsed: Api.sidebar-collapsed; }
-            NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(7); } }
-            NavItem { index: 9; text: "Python"; icon: @image-url("../assets/icons/python.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(9); } }
-            NavItem { index: 10; text: "Java"; icon: @image-url("../assets/icons/java.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(10); } }
-
-            NavGroupLabel { text: @tr("Programs"); collapsed: Api.sidebar-collapsed; }
-            NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(2); } }
-            NavItem { index: 8; text: @tr("This computer"); icon: @image-url("../assets/icons/computer.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(8); } }
-            NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(3); } }
-
-            NavGroupLabel { text: @tr("System"); collapsed: Api.sidebar-collapsed; }
-            NavItem { index: 4; text: @tr("Tools"); icon: @image-url("../assets/icons/tools.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(4); } }
-            NavItem { index: 5; text: @tr("Settings"); icon: @image-url("../assets/icons/settings.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(5); } }
-            NavItem { index: 6; text: @tr("About"); icon: @image-url("../assets/icons/about.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(6); } }
-
-            Rectangle { vertical-stretch: 1; }
-
-            // How many servers run, on every page.
-            if Api.sidebar-collapsed && Api.total-count > 0: Rectangle {
-                height: 30px;
-                accessible-role: button;
-                accessible-label: @tr("{} running", Api.running-count);
-                accessible-action-default => { root.show-page(0); }
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-                    Dot { running: Api.running-count > 0; }
-                    Label { text: Api.running-count; muted: true; font-size: 13px; }
-                }
-                TouchArea { mouse-cursor: pointer; clicked => { root.show-page(0); } }
+            Rectangle {
+                x: 10px;
+                // Its spring ends at the first and the last item, not above or below them.
+                y: clamp(root.nav-at, n0.y, n6.y);
+                width: parent.width - 20px;
+                height: 32px;
+                border-radius: Theme.radius;
+                background: Theme.picked;
             }
-            HorizontalLayout {
-                height: 30px;
-                alignment: Api.sidebar-collapsed ? center : Api.total-count > 0 ? space-between : end;
-                if !Api.sidebar-collapsed && Api.total-count > 0: Rectangle {
-                    width: count.preferred-width;
+
+            VerticalLayout {
+                // As wide as it will be at once: opening uncovers the names instead of cutting them short.
+                x: 0px;
+                width: Api.sidebar-collapsed ? 62px : 172px;
+                padding: 10px;
+                padding-top: Theme.top;
+                padding-bottom: Theme.s3;
+                spacing: 2px;
+
+                n0 := NavItem { index: 0; text: @tr("Services"); icon: @image-url("../assets/icons/services.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(0); } }
+                n1 := NavItem { index: 1; text: @tr("Websites"); icon: @image-url("../assets/icons/sites.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(1); } }
+
+                NavGroupLabel { text: @tr("Languages"); collapsed: Api.sidebar-collapsed; }
+                n7 := NavItem { index: 7; text: "Node.js"; icon: @image-url("../assets/icons/node.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(7); } }
+                n9 := NavItem { index: 9; text: "Python"; icon: @image-url("../assets/icons/python.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(9); } }
+                n10 := NavItem { index: 10; text: "Java"; icon: @image-url("../assets/icons/java.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(10); } }
+
+                NavGroupLabel { text: @tr("Programs"); collapsed: Api.sidebar-collapsed; }
+                n2 := NavItem { index: 2; text: @tr("Software"); icon: @image-url("../assets/icons/store.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(2); } }
+                n8 := NavItem { index: 8; text: @tr("This computer"); icon: @image-url("../assets/icons/computer.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(8); } }
+                n3 := NavItem { index: 3; text: @tr("Custom programs"); icon: @image-url("../assets/icons/custom.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(3); } }
+
+                NavGroupLabel { text: @tr("System"); collapsed: Api.sidebar-collapsed; }
+                n4 := NavItem { index: 4; text: @tr("Tools"); icon: @image-url("../assets/icons/tools.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(4); } }
+                n5 := NavItem { index: 5; text: @tr("Settings"); icon: @image-url("../assets/icons/settings.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(5); } }
+                n6 := NavItem { index: 6; text: @tr("About"); icon: @image-url("../assets/icons/about.svg"); collapsed: Api.sidebar-collapsed; open => { root.show-page(6); } }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // How many servers run, on every page.
+                if Api.sidebar-collapsed && Api.total-count > 0: Rectangle {
+                    height: 30px;
                     accessible-role: button;
-                    accessible-label: running.text;
+                    accessible-label: @tr("{} running", Api.running-count);
                     accessible-action-default => { root.show-page(0); }
-                    count := HorizontalLayout {
-                        padding-left: 14px;
-                        spacing: 12px;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
                         Dot { running: Api.running-count > 0; }
-                        running := Label { text: @tr("{} running", Api.running-count); muted: true; font-size: 13px; }
+                        Label { text: Api.running-count; muted: true; font-size: 13px; }
                     }
                     TouchArea { mouse-cursor: pointer; clicked => { root.show-page(0); } }
                 }
-                IconButton {
-                    icon: @image-url("../assets/icons/sidebar.svg");
-                    label: Api.sidebar-collapsed ? @tr("Expand sidebar") : @tr("Collapse sidebar");
-                    clicked => { Api.sidebar-collapsed = !Api.sidebar-collapsed; }
+                // As high as the buttons below a list, so that both stand on one line.
+                HorizontalLayout {
+                    height: 36px;
+                    alignment: Api.sidebar-collapsed ? center : Api.total-count > 0 ? space-between : end;
+                    if !Api.sidebar-collapsed && Api.total-count > 0: Rectangle {
+                        width: count.preferred-width;
+                        accessible-role: button;
+                        accessible-label: running.text;
+                        accessible-action-default => { root.show-page(0); }
+                        count := HorizontalLayout {
+                            padding-left: 14px;
+                            spacing: 12px;
+                            Dot { running: Api.running-count > 0; }
+                            running := Label { text: @tr("{} running", Api.running-count); muted: true; font-size: 13px; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.show-page(0); } }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: @image-url("../assets/icons/sidebar.svg");
+                            label: Api.sidebar-collapsed ? @tr("Expand sidebar") : @tr("Collapse sidebar");
+                            clicked => { Api.sidebar-collapsed = !Api.sidebar-collapsed; }
+                        }
+                    }
                 }
             }
         }
@@ -186,6 +216,20 @@ export component MainWindow inherits Window {
 
     function show-page(page: int) {
         Api.page = page;
+    }
+
+    // Where the chosen page stands in the sidebar.
+    property <length> nav-y: Api.page == 0 ? n0.y : Api.page == 1 ? n1.y : Api.page == 2 ? n2.y
+        : Api.page == 3 ? n3.y : Api.page == 4 ? n4.y : Api.page == 5 ? n5.y : Api.page == 6 ? n6.y
+        : Api.page == 7 ? n7.y : Api.page == 8 ? n8.y : Api.page == 9 ? n9.y : n10.y;
+    property <length> nav-at: root.nav-y;
+    animate nav-at { enabled: root.nav-folded == Api.sidebar-collapsed; duration: 550ms; easing: Motion.spring; }
+    // Folding the sidebar moves every item at once; the surface is to stay with its own, not follow.
+    property <bool> nav-folded;
+    Timer {
+        interval: 240ms;
+        running: root.nav-folded != Api.sidebar-collapsed;
+        triggered => { root.nav-folded = Api.sidebar-collapsed; }
     }
 
     changed page => { root.page-opened(root.page); }
@@ -224,13 +268,33 @@ export component MainWindow inherits Window {
         }
     }
 
-    if Api.toast != "": Rectangle {
-        x: (root.width - self.width) / 2;
-        y: root.height - self.height - Theme.s6;
-        width: min(toast-box.preferred-width, root.width - 48px);
+    // Below what is chosen, clear of the list and its buttons. It rises from under the window and
+    // leaves downwards.
+    if Api.toast != "": toast := Rectangle {
+        property <bool> here;
+        property <bool> leaving;
+        property <length> lead: nav.width + (Api.page == 6 ? 0px : 262px);
+        property <length> drop: self.leaving ? 14px : self.here ? 0px : 84px;
+        property <string> said: Api.toast;
+        // Another message while this one shows gets its own time.
+        changed said => {
+            if (self.said != "") {
+                self.leaving = false;
+                stay.restart();
+            }
+        }
+        animate drop {
+            duration: toast.leaving ? 260ms : 620ms;
+            easing: toast.leaving ? cubic-bezier(0.4, 0, 0.6, 1) : cubic-bezier(0.3, 1.42, 0.52, 1);
+        }
+        x: self.lead + (root.width - self.lead - self.width) / 2;
+        y: root.height - self.height - Theme.s6 + self.drop;
+        width: min(toast-box.preferred-width, root.width - self.lead - 48px);
         height: 38px;
         border-radius: 19px;
         background: Theme.text;
+        opacity: self.here && !self.leaving ? 1 : 0;
+        animate opacity { duration: toast.leaving ? 260ms : 300ms; easing: Motion.settle; }
         drop-shadow-blur: 14px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: #00000033;
@@ -239,7 +303,9 @@ export component MainWindow inherits Window {
             padding-right: 18px;
             Label { text: Api.toast; color: Theme.page; font-weight: 600; }
         }
-        Timer { interval: 3s; running: true; triggered => { Api.toast = ""; } }
+        Timer { interval: 16ms; running: !toast.here; triggered => { toast.here = true; } }
+        stay := Timer { interval: 3s; running: toast.here && !toast.leaving; triggered => { toast.leaving = true; } }
+        Timer { interval: 260ms; running: toast.leaving; triggered => { Api.toast = ""; } }
     }
 
     // Above dialogs too, as a title bar would be.

@@ -65,6 +65,13 @@ export global Theme {
     out property <length> title: 17px;
 }
 
+/// How things move. A colour answers the mouse at once. What goes to another place lands there
+/// with a little spring, and what only appears or fades settles without one.
+export global Motion {
+    out property <easing> spring: cubic-bezier(0.3, 1.45, 0.5, 1);
+    out property <easing> settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 /// What stands for a program: its colour and its sign.
 export global Brand {
     // Up to two letters of a name. Rust takes them out.

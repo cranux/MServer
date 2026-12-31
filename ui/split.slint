@@ -1,6 +1,9 @@
 // The two halves of nearly every page: what there is on the left, the chosen one on the right.
 
-import { Theme, Brand } from "theme.slint";
+// The surface of a list goes to what is chosen as the one of this sidebar does:
+// Lucian UX/UI Prompt #417 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#417
+
+import { Theme, Brand, Motion } from "theme.slint";
 import { Icon, Label, Lamp, Button, Bar, Dot, Panel, ScrollView } from "widgets.slint";
 
 /// The left half.
@@ -18,7 +21,8 @@ export component SideHead inherits HorizontalLayout {
     in property <string> note;
     height: 32px;
     padding-left: 18px;
-    padding-right: 14px;
+    // Its button ends where the rows below end.
+    padding-right: 8px;
     spacing: Theme.s2;
     Text {
         text: root.text;
@@ -120,7 +124,7 @@ export component SideList inherits Rectangle {
                         background: Theme.picked;
                         border-width: root.by-keys && keys.has-focus ? 2px : 1px;
                         border-color: root.by-keys && keys.has-focus ? Theme.accent : Theme.hairline;
-                        animate y { duration: 160ms; easing: ease-out; }
+                        animate y { duration: 550ms; easing: Motion.spring; }
                     }
                     rows := VerticalLayout {
                         alignment: start;
@@ -128,6 +132,12 @@ export component SideList inherits Rectangle {
                     }
                 }
             }
+        }
+        // There is more above.
+        if scroll.content-y < -4px: Rectangle {
+            y: 0px;
+            height: 16px;
+            background: @linear-gradient(180deg, Theme.page, Theme.page.with-alpha(0));
         }
         // There is more below.
         if scroll.content-y > scroll.visible-height - scroll.content-height + 4px: Rectangle {
@@ -316,6 +326,8 @@ export component Hero inherits VerticalLayout {
     in property <string> brand;
     in property <bool> on;
     in property <string> name;
+    // A long name is set smaller before it is cut short, as a long version number is.
+    property <int> long: root.name.character-count;
     alignment: start;
     spacing: Theme.s3;
     HorizontalLayout {
@@ -326,7 +338,7 @@ export component Hero inherits VerticalLayout {
     Text {
         text: root.name;
         color: Theme.text;
-        font-size: 30px;
+        font-size: root.long <= 22 ? 30px : root.long <= 28 ? 24px : 20px;
         font-weight: 700;
         horizontal-alignment: center;
         overflow: elide;
@@ -495,34 +507,36 @@ export component ControlRow inherits RowLine {
     in property <string> note;
     // Of a path or a command: shortened, not continued on a second line.
     in property <bool> one-line;
-    VerticalLayout {
-        HorizontalLayout {
-            min-height: 54px;
-            padding-left: 14px;
-            padding-right: 14px;
-            padding-top: 8px;
-            padding-bottom: 8px;
-            spacing: Theme.s4;
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                spacing: 2px;
-                Label { text: root.text; font-weight: 500; wrap: word-wrap; }
-                if root.note != "": Label {
-                    text: root.note;
-                    muted: true;
-                    font-size: 12.5px;
-                    wrap: root.one-line ? no-wrap : word-wrap;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 0;
-                HorizontalLayout {
-                    spacing: Theme.s2;
-                    @children
-                }
-            }
+    // The control stands beside the words while they keep a readable width, and below them when a
+    // small window or a long translation would leave them a few words to a line.
+    property <length> inner: root.width - 28px;
+    property <bool> below: root.inner - controls.preferred-width - Theme.s4 < 200px;
+    min-height: max(54px, controls.preferred-height + 16px, words.preferred-height);
+    // Placed by hand: the row asks how wide it is to decide where the control goes, so its width
+    // cannot come from what is in it.
+    words := VerticalLayout {
+        x: 0px;
+        width: root.width;
+        padding-left: 14px;
+        padding-right: root.below ? 14px : 14px + controls.preferred-width + Theme.s4;
+        padding-top: 8px;
+        padding-bottom: root.below ? 8px + controls.preferred-height + Theme.s2 : 8px;
+        alignment: center;
+        spacing: 2px;
+        Label { text: root.text; font-weight: 500; wrap: word-wrap; }
+        if root.note != "": Label {
+            text: root.note;
+            muted: true;
+            font-size: 12.5px;
+            wrap: root.one-line ? no-wrap : word-wrap;
         }
+    }
+    controls := HorizontalLayout {
+        x: root.width - 14px - self.width;
+        y: root.below ? root.height - 8px - self.height : (root.height - self.height) / 2;
+        width: min(self.preferred-width, root.inner);
+        height: self.preferred-height;
+        spacing: Theme.s2;
+        @children
     }
 }
